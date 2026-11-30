@@ -86,10 +86,10 @@ export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T
     return newContextNode;
 }
 
-export function assertNewContextDepth(state: ParseState, parentId: number | undefined): void {
+export function assertNewContextDepth(state: ParseState, parentId: number | undefined, childHeight: number = 0): void {
     const threshold: number = (state.maxDepthThreshold ?? DefaultMaxDepthThreshold).parsing;
     const parentIdById: NodeIdMap.ParentIdById = state.contextState.nodeIdMapCollection.parentIdById;
-    let depth: number = 1;
+    let depth: number = 1 + childHeight;
     let ancestorId: number | undefined = parentId;
 
     // Use live links so copying, inserting parents, and rolling back cannot stale the count.
@@ -101,6 +101,25 @@ export function assertNewContextDepth(state: ParseState, parentId: number | unde
     if (depth > threshold) {
         throw new CommonError.MaxDepthReachedError(threshold, state.locale);
     }
+}
+
+// Height includes the subtree root, so a leaf has height 1.
+export function subtreeHeight(nodeIdMapCollection: NodeIdMap.Collection, rootId: number): number {
+    const childIdsById: NodeIdMap.ChildIdsById = nodeIdMapCollection.childIdsById;
+    const pending: [nodeId: number, height: number][] = [[rootId, 1]];
+    let maxHeight: number = 1;
+    let next: [nodeId: number, height: number] | undefined;
+
+    while ((next = pending.pop()) !== undefined) {
+        const [nodeId, height]: [number, number] = next;
+        maxHeight = Math.max(maxHeight, height);
+
+        for (const childId of childIdsById.get(nodeId) ?? []) {
+            pending.push([childId, height + 1]);
+        }
+    }
+
+    return maxHeight;
 }
 
 // Inserts a new context as the parent of an existing node.
@@ -120,7 +139,13 @@ export function startContextAsParent<T extends Ast.TNode>(
 
     // We need to find the starting token for the existing node as it'll be the starting token for the new context.
     const nodeIdMapCollection: NodeIdMap.Collection = state.contextState.nodeIdMapCollection;
-    assertNewContextDepth(state, nodeIdMapCollection.parentIdById.get(existingNodeId));
+
+    assertNewContextDepth(
+        state,
+        nodeIdMapCollection.parentIdById.get(existingNodeId),
+        subtreeHeight(nodeIdMapCollection, existingNodeId),
+    );
+
     const existingNode: TXorNode = NodeIdMapUtils.assertXor(nodeIdMapCollection, existingNodeId);
 
     const tokenStart: Token.Token | undefined = XorNodeUtils.isAst(existingNode)

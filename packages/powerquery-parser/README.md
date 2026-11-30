@@ -49,6 +49,10 @@ The parser implements recursive-descent and combinatorial parsing strategies for
 [Power Query M language specification](https://docs.microsoft.com/en-us/powerquery-m/power-query-m-language-specification).
 Document deviations from the language specification in [specification.md](specification.md).
 
+`maxDepthThreshold.parsing` limits nesting during parsing, including temporary parser contexts and descendants
+that are moved deeper when operators are combined. Exceeding it returns a `CommonError` wrapping a
+`MaxDepthReachedError`.
+
 ### Style
 
 This project uses [prettier](https://github.com/prettier/prettier) as the primary source of style enforcement. Additional style requirements are located in [style.md](style.md).

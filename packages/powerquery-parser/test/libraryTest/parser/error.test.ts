@@ -90,6 +90,31 @@ describe("Parser.Error", () => {
         });
     }
 
+    for (const [description, text, parser, limit] of [
+        ["a flat binary operator chain", "1 + 1 + 1 + 1 + 1", DefaultSettings.parser, 6],
+        ["a binary operator with a deep right operand", "1 + [a=1][a][a][a]", DefaultSettings.parser, 8],
+        ["a left-associative chain in recursive descent", `1${" as number".repeat(6)}`, RecursiveDescentParser, 8],
+    ] as const) {
+        it(`counts reparented descendants in ${description}`, async () => {
+            function settings(parsing: number): Settings {
+                return {
+                    ...DefaultSettings,
+                    parser,
+                    maxDepthThreshold: { ...DefaultMaxDepthThreshold, parsing },
+                };
+            }
+
+            const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit), text);
+            expect(TaskUtils.isParseStageOk(allowed)).to.equal(true);
+
+            const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit - 1), text);
+            TaskUtils.assertIsParseStageCommonError(stopped);
+
+            expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+            expect(stopped.error.innerError).to.have.property("threshold", limit - 1);
+        });
+    }
+
     it("releases disambiguation depth between sibling reads", async () => {
         const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
             { ...DefaultSettings, maxDepthThreshold: { ...DefaultMaxDepthThreshold, disambiguation: 1 } },

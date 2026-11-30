@@ -12,6 +12,29 @@ import { ExternalType, Inspection, InspectionSettings, Library, LibraryDefinitio
 import { TestConstants, TestUtils } from "..";
 
 describe(`Inspection - Type`, () => {
+    it("preserves scope depth errors when resolving list item access through an identifier", async () => {
+        const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+            PQP.DefaultSettings,
+            "let a = {1} in a{0}",
+        );
+
+        PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+        const triedType: Inspection.TriedType = await Inspection.tryType(
+            {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 2 },
+            },
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            Inspection.TypeCacheUtils.emptyCache(),
+        );
+
+        const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(triedType).innerError;
+        expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+        expect(error).to.have.property("threshold", 2);
+    });
+
     it("enforces the configured depth of uncached type inspections and allows a retry", async () => {
         const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(PQP.DefaultSettings, "(1)");
         PQP.TaskUtils.assertIsParseStageOk(parsed);
