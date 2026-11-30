@@ -486,7 +486,17 @@ export class AnalysisBase implements Analysis {
                 return undefined;
             }
 
-            void (await this.inspectNodeScope(activeNode, trace.id, cancellationTokenOverride));
+            const triedNodeScope: Inspection.TriedNodeScope | undefined = await this.inspectNodeScope(
+                activeNode,
+                trace.id,
+                cancellationTokenOverride,
+            );
+
+            if (triedNodeScope !== undefined && ResultUtils.isError(triedNodeScope)) {
+                trace.exit({ [TraceConstant.IsThrowing]: true });
+                throw triedNodeScope.error;
+            }
+
             const leafIdentifier: TActiveLeafIdentifier = activeNode.inclusiveIdentifierUnderPosition;
             const scopeById: Inspection.ScopeById = this.typeCache.scopeById;
 
@@ -515,20 +525,13 @@ export class AnalysisBase implements Analysis {
 
                     case Ast.IdentifierContextKind.Value: {
                         // it is the identifier referring the value
-                        let nodeScope: Inspection.NodeScope | undefined = scopeById.scopes.get(identifierExpression.id);
-
-                        // there might be a chance that its scope did not get populated yet, do another try
-                        if (!nodeScope) {
-                            void (await Inspection.tryNodeScope(
-                                this.inspectionSettings,
-                                parseState.contextState.nodeIdMapCollection,
-                                this.inspectionSettings.eachScopeById,
-                                identifierExpression.id,
-                                scopeById,
-                            ));
-
-                            nodeScope = scopeById.scopes.get(identifierExpression.id);
-                        }
+                        const nodeScope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
+                            this.inspectionSettings,
+                            parseState.contextState.nodeIdMapCollection,
+                            this.inspectionSettings.eachScopeById,
+                            identifierExpression.id,
+                            scopeById,
+                        );
 
                         const scopeItem: Inspection.TScopeItem | undefined = findScopeItemByLiteral(
                             nodeScope,
@@ -946,7 +949,7 @@ export class AnalysisBase implements Analysis {
                 );
 
             // populate the scope items for each
-            await Promise.all(
+            const triedScopes: Inspection.TriedNodeScope[] = await Promise.all(
                 filteredIdentifierNodes
                     .filter(
                         (oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
@@ -963,6 +966,12 @@ export class AnalysisBase implements Analysis {
                         ),
                     ),
             );
+
+            for (const triedScope of triedScopes) {
+                if (ResultUtils.isError(triedScope)) {
+                    throw triedScope.error;
+                }
+            }
 
             filteredIdentifierNodes = filteredIdentifierNodes.filter(
                 (oneIdentifierNode: Ast.Identifier | Ast.GeneralizedIdentifier) => {

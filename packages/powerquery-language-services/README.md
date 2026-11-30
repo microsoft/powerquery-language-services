@@ -91,6 +91,7 @@ Override either limit through the inspection settings, for example
 `maxDepthThreshold: { typeResolution: 800, dereferencing: 20 }`. Omitted limits keep their defaults.
 `scopeResolution` defaults to 650 ancestry nodes. The same object also accepts the parser's
 `parsing` and `disambiguation` overrides when the language service parses the document.
+If scope resolution fails during a rename, `getRenameEdits` returns the error without any partial edits.
 
 ## Scope cache ownership
 

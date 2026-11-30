@@ -3,11 +3,12 @@
 
 import "mocha";
 
-import { Task, TaskUtils } from "@microsoft/powerquery-parser";
+import { CommonError, ResultUtils, Task, TaskUtils } from "@microsoft/powerquery-parser";
 import { expect } from "chai";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import type { TextEdit } from "vscode-languageserver-types";
 
+import type { Analysis, AnalysisSettings, Position } from "../../src";
 import { TestConstants, TestUtils } from "..";
 
 describe(`Inspection - RenameEdits - Identifiers`, () => {
@@ -23,6 +24,45 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        for (const [description, textWithPipe, scopeResolution] of [
+            ["the selected reference", "let x = 1 in x|", 1],
+            ["a deeper reference to the selected declaration", "let x| = 1 in x + (((x)))", 5],
+        ] as const) {
+            it(`returns no partial rename when scope resolution fails for ${description}`, async () => {
+                function analysisAtLimit(limit: number): [Analysis, Position] {
+                    const base: AnalysisSettings = TestConstants.SimpleLibraryAnalysisSettings;
+
+                    return TestUtils.assertAnalysisAndPositionFromText({
+                        textWithPipe,
+                        analysisSettings: {
+                            ...base,
+                            inspectionSettings: {
+                                ...base.inspectionSettings,
+                                maxDepthThreshold: { scopeResolution: limit },
+                            },
+                        },
+                    });
+                }
+
+                const [limited, position]: [Analysis, Position] = analysisAtLimit(scopeResolution);
+
+                const error: CommonError.CommonError = ResultUtils.assertError(
+                    await limited.getRenameEdits(position, "y"),
+                );
+
+                expect(error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+                expect(error.innerError).to.have.property("threshold", scopeResolution);
+
+                const [allowed]: [Analysis, Position] = analysisAtLimit(7);
+                const edits: TextEdit[] | undefined = ResultUtils.assertOk(await allowed.getRenameEdits(position, "y"));
+                const text: string = textWithPipe.replace("|", "");
+
+                expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                    text.replace(/x/g, "y"),
+                );
+            });
+        }
+
         function renameOneIdentifier(textWithPipe: string): Promise<void> {
             return runTest({
                 textWithPipe,
