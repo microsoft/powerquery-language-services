@@ -180,18 +180,27 @@ describe(`Inspection - Type`, () => {
                 const nullOrError: Type.TPowerQueryType = anyUnion([Type.NullInstance, Type.NoneInstance]);
 
                 const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
-                    ["let f = (x as nullable text) => x + 1 in f(null)", nullOrError],
-                    ["1 + (null as nullable text)", nullOrError],
-                    ["(null as nullable text) * true", Type.NoneInstance],
-                    ["(null as nullable number) & (#time(1,2,3) as time)", nullOrError],
-                    ["(#time(1,2,3) as time) & (null as nullable number)", Type.NoneInstance],
-                    ["(null as nullable list) < (null as nullable record)", nullOrError],
-                    ["(null as nullable number) and false", anyUnion([Type.LogicalInstance, Type.NoneInstance])],
-                    ["(null as nullable number) or false", nullOrError],
+                    ["(x as nullable text) => x + 1", nullOrError],
+                    ["(x as nullable text) => 1 + x", nullOrError],
+                    ["(x as nullable text) => x * true", Type.NoneInstance],
+                    ["(x as nullable number, t as time) => x & t", nullOrError],
+                    ["(x as nullable number, t as time) => t & x", Type.NoneInstance],
+                    ["(xs as nullable list, r as nullable record) => xs < r", nullOrError],
+                    ["(x as nullable number) => x and true", nullOrError],
+                    ["(x as nullable number) => x or false", nullOrError],
                 ];
 
                 for (const [text, expected] of cases) {
-                    it(text, async () => await assertEqualRootType({ text, expected }));
+                    it(text, async () => {
+                        const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                            text,
+                            inspectionSettings: ExtendedInspectionSettings,
+                        });
+                        if (!TypeUtils.isDefinedFunction(actual)) {
+                            expect.fail("Expected a function");
+                        }
+                        expect(TypeUtils.isEqualType(actual.returnType, expected), text).to.equal(true);
+                    });
                 }
             });
 
