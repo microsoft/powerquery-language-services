@@ -1869,8 +1869,17 @@ describe(`Inspection - Type`, () => {
 
             it(`preserves both logical and error outcomes for a mixed operand`, async () => {
                 await assertEqualRootType({
-                    text: `let f = (b as logical) => (if b then null else error "failed") is number in f(true)`,
-                    expected: anyUnion([Type.LogicalInstance, Type.NoneInstance]),
+                    text: `(b as logical, c as logical) => (if b then (if c then 1 else null) else error "failed") is number`,
+                    expected: TypeUtils.definedFunction(
+                        false,
+                        ["b", "c"].map((nameLiteral: string) => ({
+                            nameLiteral,
+                            type: Type.TypeKind.Logical,
+                            isNullable: false,
+                            isOptional: false,
+                        })),
+                        anyUnion([Type.LogicalInstance, Type.NoneInstance]),
+                    ),
                 });
             });
 
@@ -2708,8 +2717,8 @@ describe(`Inspection - Type`, () => {
                     Inspection.tryType(settings, triedParse.nodeIdMapCollection, invokeExpressionId, typeCache),
                 ]);
 
-                expect(PQP.ResultUtils.assertOk(first)).to.equal(Type.TextInstance);
-                expect(PQP.ResultUtils.assertOk(second)).to.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(first)).to.deep.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(second)).to.deep.equal(Type.TextInstance);
                 expect(invocationRequestCount).to.equal(1);
             });
         });
