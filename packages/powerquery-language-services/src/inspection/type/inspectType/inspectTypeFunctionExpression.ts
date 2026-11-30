@@ -123,6 +123,7 @@ function inspectReturnType(
         return annotationType;
     }
 
+    // A return annotation can narrow a value, but cannot supply one when the body produces none.
     if (expressionType.kind === Type.TypeKind.None || expressionType.kind === Type.TypeKind.NotApplicable) {
         return Type.NoneInstance;
     }
@@ -135,8 +136,10 @@ function inspectReturnType(
     if (expressionType.kind === Type.TypeKind.Null || annotationType.kind === Type.TypeKind.Null) {
         return admitsNull ? Type.NullInstance : Type.NoneInstance;
     } else if (expressionType.kind === annotationType.kind || annotationType.kind === Type.TypeKind.AnyNonNull) {
+        // The annotation accepts the body's non-null values, including any known literals or fields.
         return { ...expressionType, isNullable: admitsNull };
     } else if (expressionType.kind === Type.TypeKind.AnyNonNull) {
+        // In the reverse direction it is the annotation, not the body, that identifies the successful kind.
         return { ...annotationType, isNullable: admitsNull };
     } else {
         return admitsNull ? Type.NullInstance : Type.NoneInstance;
