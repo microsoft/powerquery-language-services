@@ -1407,13 +1407,13 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const text of [
-                `() as number => null`,
-                `(x as anynonnull) as null => x`,
-                `() as nullable number => "text"`,
-                `(condition as logical) as nullable number => if condition then 1 else "text"`,
-                `(condition as logical) as number => if condition then 1 else null`,
-                `() as number => error "failure"`,
-                `(condition as logical) as number => if condition then 1 else error "failure"`,
+                `(() as number => null)()`,
+                `((x as anynonnull) as null => x)(1)`,
+                `(() as nullable number => "text")()`,
+                `((condition as logical) as nullable number => if condition then 1 else "text")(false)`,
+                `((condition as logical) as number => if condition then 1 else null)(false)`,
+                `(() as number => error "failure")()`,
+                `((condition as logical) as number => if condition then 1 else error "failure")(false)`,
             ]) {
                 it(`rejects incompatible annotated returns: ${text}`, async () =>
                     await assertEqualRootType({
