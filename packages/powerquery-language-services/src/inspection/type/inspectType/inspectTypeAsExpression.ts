@@ -24,9 +24,11 @@ function assertType(
     annotation: Type.TPowerQueryType,
     correlationId: number,
 ): Type.TPowerQueryType {
+    // An assertion cannot recover from an operand error, and `as any` cannot reject or change a value.
     if (operand.kind === Type.TypeKind.None || annotation.kind === Type.TypeKind.Any) {
         return operand;
     } else if (TypeUtils.isAnyUnion(operand)) {
+        // Test alternatives separately: a rejected member must not erase a successful member's literal or shape.
         const results: Type.TPowerQueryType[] = operand.unionedTypePairs.map((member: Type.TPowerQueryType) =>
             assertType(state, member, annotation, correlationId),
         );
@@ -38,6 +40,7 @@ function assertType(
 
         return TypeUtils.anyUnion(results, state.traceManager, correlationId);
     } else if (annotation.kind === Type.TypeKind.Unknown) {
+        // Without a known assertion target, we cannot tell which operand values would pass.
         return annotation;
     }
 
@@ -46,12 +49,14 @@ function assertType(
     if (operand.kind === Type.TypeKind.Null) {
         return acceptsNull ? Type.NullInstance : Type.NoneInstance;
     } else if (operand.kind === Type.TypeKind.Unknown || operand.kind === Type.TypeKind.Any) {
+        // With no narrower operand information, the target describes what a successful assertion can return.
         return annotation.kind === Type.TypeKind.Null ? Type.NullInstance : annotation;
     }
 
     let nonNullResult: Type.TPowerQueryType;
 
     if (operand.kind === annotation.kind || annotation.kind === Type.TypeKind.AnyNonNull) {
+        // `as` checks rather than converts: keep the original value's detail on every accepted path.
         if (!operand.isNullable || acceptsNull) {
             return operand;
         }
@@ -63,6 +68,7 @@ function assertType(
         nonNullResult = Type.NoneInstance;
     }
 
+    // Null can pass or fail independently of the non-null value, even when the primitive kinds differ.
     return operand.isNullable
         ? TypeUtils.anyUnion(
               [nonNullResult, acceptsNull ? Type.NullInstance : Type.NoneInstance],
