@@ -544,8 +544,11 @@ folding, not a general comment-region scanner.
 
 [Partial semantic tokens](src/providers/localDocumentProvider/partialSemanticToken.ts)
 are gathered in a deliberate priority order, with identifier-expression classification last.
+Invocation tokens retain the `defaultLibrary` modifier for static library identifiers that are not
+shadowed in local scope. Overlapping ranges are removed first-wins, so a call emits a single function
+token rather than overlapping function and variable tokens.
 Each output contains an absolute `Range`, a `SemanticTokenTypes` value, and modifiers. The host must
-adapt these partial tokens to its protocol, including any sorting, overlap resolution, legend lookup,
+adapt these partial tokens to its protocol, including any sorting, legend lookup,
 and delta encoding required by its semantic-token implementation.
 
 Positions and ranges are zero-based line/character coordinates. Conversion utilities map parser token
