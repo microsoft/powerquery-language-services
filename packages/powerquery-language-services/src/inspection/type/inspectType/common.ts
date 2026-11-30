@@ -22,6 +22,7 @@ import { inspectTypeIdentifier } from "./inspectTypeIdentifier";
 import { inspectTypeIdentifierExpression } from "./inspectTypeIdentifierExpression";
 import { inspectTypeIfExpression } from "./inspectTypeIfExpression";
 import { inspectTypeInvokeExpression } from "./inspectTypeInvokeExpression";
+import { inspectTypeIsExpression } from "./inspectTypeIsExpression";
 import { inspectTypeItemAccessExpression } from "./inspectTypeItemAccessExpression";
 import { inspectTypeList } from "./inspectTypeList";
 import { inspectTypeListType } from "./inspectTypeListType";
@@ -368,24 +369,9 @@ export async function inspectXor(
             result = await inspectTypeIfExpression(state, xorNode, trace.id);
             break;
 
-        case Ast.NodeKind.IsExpression: {
-            const operand: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 0, trace.id);
-
-            // `is` needs a value to test. A definite error prevents the test; an error in a union
-            // prevents it only on that path, so the other paths can still produce a boolean.
-            if (operand.kind === Type.TypeKind.None) {
-                result = Type.NoneInstance;
-            } else if (
-                TypeUtils.isAnyUnion(operand) &&
-                !allForAnyUnion(operand, (member: Type.TPowerQueryType) => member.kind !== Type.TypeKind.None)
-            ) {
-                result = TypeUtils.anyUnion([Type.LogicalInstance, Type.NoneInstance], state.traceManager, trace.id);
-            } else {
-                result = Type.LogicalInstance;
-            }
-
+        case Ast.NodeKind.IsExpression:
+            result = await inspectTypeIsExpression(state, xorNode, trace.id);
             break;
-        }
 
         case Ast.NodeKind.InvokeExpression:
             result = await inspectTypeInvokeExpression(state, xorNode, trace.id);

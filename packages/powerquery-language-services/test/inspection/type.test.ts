@@ -2717,8 +2717,8 @@ describe(`Inspection - Type`, () => {
                     Inspection.tryType(settings, triedParse.nodeIdMapCollection, invokeExpressionId, typeCache),
                 ]);
 
-                expect(PQP.ResultUtils.assertOk(first)).to.deep.equal(Type.TextInstance);
-                expect(PQP.ResultUtils.assertOk(second)).to.deep.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(first)).to.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(second)).to.equal(Type.TextInstance);
                 expect(invocationRequestCount).to.equal(1);
             });
         });
