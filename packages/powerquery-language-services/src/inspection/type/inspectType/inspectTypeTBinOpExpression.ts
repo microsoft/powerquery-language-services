@@ -106,9 +106,9 @@ export async function inspectTypeTBinOpExpression(
             // With a null operand, the opposite boolean's value can distinguish a logical result from null.
             result = inspectBinaryOperation(
                 state,
-                rightType.kind === Type.TypeKind.Null ? refineLogicalLiteral(left, leftType) : leftType,
+                rightType.isNullable ? refineLogicalLiteral(left, leftType) : leftType,
                 operatorKind,
-                leftType.kind === Type.TypeKind.Null ? refineLogicalLiteral(right, rightType) : rightType,
+                leftType.isNullable ? refineLogicalLiteral(right, rightType) : rightType,
                 trace.id,
             );
         }
@@ -284,7 +284,44 @@ function inspectBinaryOperation(
     const resultTypeKind: Type.TypeKind | undefined = Lookup.get(key);
 
     if (resultTypeKind === undefined) {
-        return Type.NoneInstance;
+        if (!leftType.isNullable && !rightType.isNullable) {
+            return Type.NoneInstance;
+        }
+
+        // The non-null pair fails, but substituting null on either side can select a different operator rule.
+        const outcomes: Type.TPowerQueryType[] = [Type.NoneInstance];
+
+        if (leftType.isNullable) {
+            outcomes.push(
+                inspectBinaryOperation(
+                    state,
+                    Type.NullInstance,
+                    operatorKind,
+                    { ...rightType, isNullable: false },
+                    correlationId,
+                ),
+            );
+        }
+
+        if (rightType.isNullable) {
+            outcomes.push(
+                inspectBinaryOperation(
+                    state,
+                    { ...leftType, isNullable: false },
+                    operatorKind,
+                    Type.NullInstance,
+                    correlationId,
+                ),
+            );
+        }
+
+        if (leftType.isNullable && rightType.isNullable) {
+            outcomes.push(
+                inspectBinaryOperation(state, Type.NullInstance, operatorKind, Type.NullInstance, correlationId),
+            );
+        }
+
+        return TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
     } else if (
         operatorKind === Constant.ArithmeticOperator.And &&
         TypeUtils.isRecord(leftType) &&

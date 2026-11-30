@@ -176,6 +176,25 @@ describe(`Inspection - Type`, () => {
                 it(text, async () => await assertEqualRootType({ text, expected }));
             }
 
+            describe(`nullable operands with an invalid non-null pair`, () => {
+                const nullOrError: Type.TPowerQueryType = anyUnion([Type.NullInstance, Type.NoneInstance]);
+
+                const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
+                    ["let f = (x as nullable text) => x + 1 in f(null)", nullOrError],
+                    ["1 + (null as nullable text)", nullOrError],
+                    ["(null as nullable text) * true", Type.NoneInstance],
+                    ["(null as nullable number) & (#time(1,2,3) as time)", nullOrError],
+                    ["(#time(1,2,3) as time) & (null as nullable number)", Type.NoneInstance],
+                    ["(null as nullable list) < (null as nullable record)", nullOrError],
+                    ["(null as nullable number) and false", anyUnion([Type.LogicalInstance, Type.NoneInstance])],
+                    ["(null as nullable number) or false", nullOrError],
+                ];
+
+                for (const [text, expected] of cases) {
+                    it(text, async () => await assertEqualRootType({ text, expected }));
+                }
+            });
+
             describe(`equality`, () => {
                 for (const operator of [`=`, `<>`]) {
                     for (const [left, right] of [
