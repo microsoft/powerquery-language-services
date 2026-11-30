@@ -90,6 +90,19 @@ function inspectUnaryOperation(
             state.traceManager,
             correlationId,
         );
+    } else if (expressionType.kind === Type.TypeKind.Any || expressionType.kind === Type.TypeKind.AnyNonNull) {
+        const alternatives: Array<Type.TPowerQueryType> = [
+            inspectTypeUnaryNumberOrDuration(Type.NumberInstance, operators),
+            inspectTypeUnaryNumberOrDuration(Type.DurationInstance, operators),
+            inspectTypeUnaryLogical(Type.LogicalInstance, operators),
+            Type.NoneInstance, // All other non-null operand kinds raise an error.
+        ];
+
+        if (expressionType.kind === Type.TypeKind.Any || expressionType.isNullable) {
+            alternatives.push(Type.NullInstance);
+        }
+
+        return TypeUtils.anyUnion(alternatives, state.traceManager, correlationId);
     } else if (expressionType.kind === Type.TypeKind.Null) {
         return Type.NullInstance;
     }

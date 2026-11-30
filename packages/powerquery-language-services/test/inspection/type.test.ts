@@ -2448,6 +2448,12 @@ describe(`Inspection - Type`, () => {
                 [`-null`, Type.NullInstance],
                 [`not null`, Type.NullInstance],
                 [`not - null`, Type.NullInstance],
+                [`let f = (x as anynonnull) => not x in f(true)`, anyUnion([Type.LogicalInstance, Type.NoneInstance])],
+                [
+                    `let f = (x as any) => -x in f(1)`,
+                    anyUnion([Type.NumberInstance, Type.DurationInstance, Type.NoneInstance, Type.NullInstance]),
+                ],
+                [`let f = (x as any) => not -x in f(null)`, anyUnion([Type.NoneInstance, Type.NullInstance])],
                 [`let f = (x as nullable text) => -x in f(null)`, anyUnion([Type.NoneInstance, Type.NullInstance])],
                 [
                     `let f = (x as nullable number) => not x in f(null)`,
