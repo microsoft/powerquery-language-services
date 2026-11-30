@@ -92,25 +92,11 @@ export async function inspectTypeTBinOpExpression(
     else {
         const leftType: Type.TPowerQueryType = await inspectXor(state, left, trace.id);
 
-        // Only a definite false for `and` or true for `or` makes the right operand unreachable.
-        // Otherwise its type (including any error) still matters.
-        if (
-            (operatorKind === Constant.LogicalOperator.And || operatorKind === Constant.LogicalOperator.Or) &&
-            leftType.kind === Type.TypeKind.Logical &&
-            !leftType.isNullable &&
-            logicalValue(left, leftType) === (operatorKind === Constant.LogicalOperator.Or)
-        ) {
-            result = leftType;
+        if (operatorKind === Constant.LogicalOperator.And || operatorKind === Constant.LogicalOperator.Or) {
+            result = await inspectLogicalOperation(state, left, leftType, operatorKind, right, trace.id);
         } else {
             const rightType: Type.TPowerQueryType = await inspectXor(state, right, trace.id);
-            // With a null operand, the opposite boolean's value can distinguish a logical result from null.
-            result = inspectBinaryOperation(
-                state,
-                rightType.kind === Type.TypeKind.Null ? refineLogicalLiteral(left, leftType) : leftType,
-                operatorKind,
-                leftType.kind === Type.TypeKind.Null ? refineLogicalLiteral(right, rightType) : rightType,
-                trace.id,
-            );
+            result = inspectBinaryOperation(state, leftType, operatorKind, rightType, trace.id);
         }
     }
 
@@ -119,13 +105,91 @@ export async function inspectTypeTBinOpExpression(
     return result;
 }
 
-function refineLogicalLiteral(operand: TXorNode, type: Type.TPowerQueryType): Type.TPowerQueryType {
-    if (type.kind !== Type.TypeKind.Logical || TypeUtils.isLogicalLiteral(type)) {
-        return type;
+type LogicalOutcome = boolean | null | "error";
+
+async function inspectLogicalOperation(
+    state: InspectTypeState,
+    left: TXorNode,
+    leftType: Type.TPowerQueryType,
+    operator: Constant.LogicalOperator,
+    right: TXorNode,
+    correlationId: number,
+): Promise<Type.TPowerQueryType> {
+    const decisive: boolean = operator === Constant.LogicalOperator.Or;
+    const leftValues: ReadonlySet<LogicalOutcome> = logicalOutcomes(left, leftType);
+    const results: Set<LogicalOutcome> = new Set(leftValues);
+    results.delete(!decisive);
+    results.delete(null);
+
+    // Only the non-decisive boolean and null reach the right operand.
+    if (leftValues.has(!decisive) || leftValues.has(null)) {
+        const rightValues: ReadonlySet<LogicalOutcome> = logicalOutcomes(
+            right,
+            await inspectXor(state, right, correlationId),
+        );
+
+        for (const value of rightValues) {
+            if (leftValues.has(!decisive)) {
+                results.add(value);
+            }
+
+            if (leftValues.has(null)) {
+                results.add(value === decisive || value === "error" ? value : null);
+            }
+        }
     }
 
-    const value: boolean | undefined = logicalValue(operand, type);
-    return value === undefined ? type : TypeUtils.logicalLiteral(type.isNullable, value);
+    const outcomes: Type.TPowerQueryType[] = [];
+
+    for (const value of [true, false]) {
+        if (results.has(value)) {
+            outcomes.push(TypeUtils.logicalLiteral(results.has(null), value));
+        }
+    }
+
+    if (outcomes.length === 0 && results.has(null)) {
+        outcomes.push(Type.NullInstance);
+    }
+
+    if (results.has("error")) {
+        outcomes.push(Type.NoneInstance);
+    }
+
+    return TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
+}
+
+function logicalOutcomes(operand: TXorNode, type: Type.TPowerQueryType): Set<LogicalOutcome> {
+    const results: Set<LogicalOutcome> = new Set();
+
+    if (type.isNullable || type.kind === Type.TypeKind.Null) {
+        results.add(null);
+    }
+
+    if (TypeUtils.isAnyUnion(type)) {
+        for (const member of type.unionedTypePairs) {
+            for (const value of logicalOutcomes(operand, member)) {
+                results.add(value);
+            }
+        }
+    } else if (type.kind === Type.TypeKind.Any || type.kind === Type.TypeKind.AnyNonNull) {
+        results.add(true).add(false).add("error");
+
+        if (type.kind === Type.TypeKind.Any) {
+            results.add(null);
+        }
+    } else if (type.kind === Type.TypeKind.Logical) {
+        const value: boolean | undefined = logicalValue(operand, type);
+
+        if (value === undefined) {
+            results.add(true).add(false);
+        } else {
+            results.add(value);
+        }
+    } else if (type.kind !== Type.TypeKind.Null) {
+        results.add("error");
+    }
+
+    return results;
 }
 
 function logicalValue(operand: TXorNode, type: Type.TLogical): boolean | undefined {
@@ -220,22 +284,6 @@ function inspectBinaryOperation(
         const other: Type.TPowerQueryType = nullOnLeft ? rightType : leftType;
 
         switch (operatorKind) {
-            case Constant.LogicalOperator.And:
-            case Constant.LogicalOperator.Or:
-                // Two nulls yield null. With a logical partner, only false for `and` or true for `or` overrides null.
-                if (other.kind === Type.TypeKind.Null) {
-                    return Type.NullInstance;
-                } else if (!TypeUtils.isLogical(other)) {
-                    return Type.NoneInstance;
-                } else if (TypeUtils.isLogicalLiteral(other) && !other.isNullable) {
-                    return other.normalizedLiteral === (operatorKind === Constant.LogicalOperator.Or)
-                        ? Type.LogicalInstance
-                        : Type.NullInstance;
-                }
-
-                // Without a definite boolean value, both logical and null outcomes remain possible.
-                return Type.NullableLogicalInstance;
-
             case Constant.RelationalOperator.LessThan:
             case Constant.RelationalOperator.LessThanEqualTo:
             case Constant.RelationalOperator.GreaterThan:

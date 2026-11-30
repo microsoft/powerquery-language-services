@@ -117,14 +117,17 @@ describe(`Inspection - Type`, () => {
             it(`true and false`, async () =>
                 await assertEqualRootType({
                     text: `true and false`,
-                    expected: Type.LogicalInstance,
+                    expected: Type.FalseInstance,
                 }));
 
-            for (const text of ["((false)) and unreachable", "true or unreachable"]) {
+            for (const [text, expected] of [
+                ["((false)) and unreachable", Type.FalseInstance],
+                ["true or unreachable", Type.TrueInstance],
+            ] as const) {
                 it(`skips the right operand of ${text}`, async () =>
                     await assertEqualRootType({
                         text,
-                        expected: Type.LogicalInstance,
+                        expected,
                         settings: {
                             ...ExtendedInspectionSettings,
                             library: {
@@ -139,6 +142,25 @@ describe(`Inspection - Type`, () => {
 
             for (const text of ['true and (error "reachable")', 'false or (error "reachable")']) {
                 it(text, async () => await assertEqualRootType({ text, expected: Type.NoneInstance }));
+            }
+
+            for (const [parameterType, expression, expected] of [
+                ["logical", 'x and (error "bad")', anyUnion([Type.FalseInstance, Type.NoneInstance])],
+                ["logical", "x or 1", anyUnion([Type.TrueInstance, Type.NoneInstance])],
+                ["any", 'x or (error "bad")', anyUnion([Type.TrueInstance, Type.NoneInstance])],
+                ["any", "x and false", anyUnion([Type.FalseInstance, Type.NoneInstance])],
+                ["any", "x or true", anyUnion([Type.TrueInstance, Type.NoneInstance])],
+                [
+                    "nullable logical",
+                    "x and (if b then null else 1)",
+                    anyUnion([Type.NullableFalseInstance, Type.NoneInstance]),
+                ],
+            ] as const) {
+                it(`infers reachable outcomes for (${parameterType}) ${expression}`, async () =>
+                    await assertEqualRootType({
+                        text: `let f = (x as ${parameterType}, b as logical) => ${expression} in f(true, false)`,
+                        expected,
+                    }));
             }
 
             it(`"hello" & "world"`, async () =>
@@ -167,9 +189,9 @@ describe(`Inspection - Type`, () => {
                 ["null <= null", Type.NullInstance],
                 ['"a" & null', Type.NullInstance],
                 ["true and null", Type.NullInstance],
-                ["null or (true)", Type.LogicalInstance],
+                ["null or (true)", Type.TrueInstance],
                 ["null and null", Type.NullInstance],
-                ["let f = (b as logical) => b or null in f(true)", Type.NullableLogicalInstance],
+                ["let f = (b as logical) => b or null in f(true)", Type.NullableTrueInstance],
                 ["null + true", Type.NoneInstance],
                 ["{} & null", Type.NoneInstance],
             ] as const) {
