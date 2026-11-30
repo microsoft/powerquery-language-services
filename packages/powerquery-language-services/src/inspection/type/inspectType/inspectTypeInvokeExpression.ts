@@ -121,7 +121,12 @@ async function externalInvokeRequest(
         state.scopeById,
     );
 
-    if (ResultUtils.isError(triedDereferencedIdentifier) || triedDereferencedIdentifier.value === undefined) {
+    if (ResultUtils.isError(triedDereferencedIdentifier)) {
+        if (PQP.CommonError.isEarlyExitError(triedDereferencedIdentifier.error.innerError)) {
+            trace.exit({ [TraceConstant.IsThrowing]: true });
+            throw triedDereferencedIdentifier.error;
+        }
+
         return undefined;
     }
 

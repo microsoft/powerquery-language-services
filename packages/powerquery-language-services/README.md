@@ -80,6 +80,18 @@ npm test --workspace @microsoft/powerquery-language-services
 Tests use Mocha's built-in Spec and XUnit reporters through the root shared reporter to produce readable
 console output and `test-results.xml` for CI.
 
+## Inspection depth limits
+
+`maxDepthThreshold.typeResolution` defaults to 600 nested uncached type inspections.
+`maxDepthThreshold.dereferencing` defaults to 10 distinct local bindings per identifier lookup,
+including the terminal binding if it is local. Exceeding either limit returns a `CommonError`
+wrapping a `MaxDepthReachedError`.
+
+Override either limit through the inspection settings, for example
+`maxDepthThreshold: { typeResolution: 800, dereferencing: 20 }`. Omitted limits keep their defaults.
+`scopeResolution` defaults to 650 ancestry nodes. The same object also accepts the parser's
+`parsing` and `disambiguation` overrides when the language service parses the document.
+
 ## Scope cache ownership
 
 `Inspection.TypeCacheUtils.emptyCache()` creates document-local type and scope caches.

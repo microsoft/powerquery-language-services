@@ -9,19 +9,12 @@ import {
     TAmbiguousBracketNode,
     TAmbiguousParenthesisNode,
 } from "./disambiguation";
-import {
-    ArrayUtils,
-    Assert,
-    CommonError,
-    DefaultMaxDepthThreshold,
-    Result,
-    ResultUtils,
-    TypeScriptUtils,
-} from "../../common";
+import { ArrayUtils, Assert, CommonError, Result, ResultUtils, TypeScriptUtils } from "../../common";
 import { Ast, AstUtils, Constant, Token } from "../../language";
 import { Parser, ParseStateCheckpoint } from "../parser";
 import { ParseState, ParseStateUtils } from "../parseState";
 import { Trace, TraceConstant } from "../../common/trace";
+import { DefaultParseMaxDepthThreshold } from "../parseSettings";
 import { NodeIdMapUtils } from "../nodeIdMap";
 import { ParseError } from "..";
 
@@ -222,7 +215,7 @@ async function readAmbiguousParenthesisCore(
 }
 
 async function withDisambiguationDepth<T>(state: ParseState, read: () => Promise<T>): Promise<T> {
-    const threshold: number = (state.maxDepthThreshold ?? DefaultMaxDepthThreshold).disambiguation;
+    const threshold: number = state.maxDepthThreshold?.disambiguation ?? DefaultParseMaxDepthThreshold.disambiguation;
     const previousDepth: number | undefined = state.disambiguationDepth;
     const depth: number = (previousDepth ?? 0) + 1;
 

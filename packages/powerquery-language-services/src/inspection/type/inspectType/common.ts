@@ -7,7 +7,7 @@ import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquer
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
-import { Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
+import { DefaultInspectionMaxDepthThreshold, Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
 import { NodeScope, ParameterScopeItem, ScopeItemKind, tryGetOrCreateNodeScope, TScopeItem } from "../../scope";
 import { inspectTypeConstant } from "./inspectTypeConstant";
@@ -244,7 +244,9 @@ export async function inspectXor(
     }
 
     const depth: number = state.typeResolutionDepth + 1;
-    const threshold: number = (state.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).typeResolution;
+
+    const threshold: number =
+        state.maxDepthThreshold?.typeResolution ?? DefaultInspectionMaxDepthThreshold.typeResolution;
 
     if (depth > threshold) {
         trace.exit({ [TraceConstant.IsThrowing]: true });

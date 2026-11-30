@@ -6,7 +6,6 @@ import {
     Assert,
     CommonError,
     DefaultLocale,
-    DefaultMaxDepthThreshold,
     ExpiredCancellationToken,
     Result,
     ResultUtils,
@@ -126,13 +125,14 @@ describe(`Analysis`, () => {
 
         it(`propagates the error when invoke inspection exceeds the type resolution depth limit`, async () => {
             const analysisSettings: AnalysisSettings = TestConstants.SimpleLibraryAnalysisSettings;
+
             const [analysis, position]: [Analysis, Position] = TestUtils.assertAnalysisAndPositionFromText({
                 textWithPipe: `let f = (x as number) as number => x in f((1)|)`,
                 analysisSettings: {
                     ...analysisSettings,
                     inspectionSettings: {
                         ...analysisSettings.inspectionSettings,
-                        maxDepthThreshold: { ...DefaultMaxDepthThreshold, typeResolution: 1 },
+                        maxDepthThreshold: { typeResolution: 1 },
                     },
                 },
             });

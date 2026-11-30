@@ -15,6 +15,7 @@ import { ICancellationToken, MapUtils, ResultUtils } from "@microsoft/powerquery
 import { PrimitiveTypeConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/constant/constant";
 
 import { createScopeBindings, mergeScopeMaps, scopeForSelf, scopeMapEntries } from "./scopeBindingsUtils";
+import { DefaultInspectionMaxDepthThreshold, InspectionSettings } from "../../inspectionSettings";
 import { Inspection, InspectionTraceConstant, TraceUtils } from "../..";
 import {
     LetVariableScopeItem,
@@ -38,9 +39,11 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { ScopeBindings } from "./scopeBindings";
 import { TypeById } from "../typeCache";
 
+type ScopeSettings = PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">;
+
 // Builds a scope for the given node.
 export async function tryNodeScope(
-    settings: PQP.CommonSettings,
+    settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
     eachScopeById: TypeById | undefined,
     nodeId: number,
@@ -61,7 +64,7 @@ export async function tryNodeScope(
     const triedAncestry: PQP.Result<ReadonlyArray<TXorNode>, PQP.CommonError.CommonError> = AncestryUtils.tryAncestry(
         nodeIdMapCollection,
         nodeId,
-        (settings.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).scopeResolution,
+        settings.maxDepthThreshold?.scopeResolution ?? DefaultInspectionMaxDepthThreshold.scopeResolution,
         settings.locale,
     );
 
@@ -89,7 +92,7 @@ export async function tryNodeScope(
 }
 
 export async function tryGetOrCreateNodeScope(
-    settings: PQP.CommonSettings,
+    settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
     eachScopeById: TypeById | undefined,
     nodeId: number,
@@ -104,7 +107,7 @@ export async function tryGetOrCreateNodeScope(
 }
 
 export async function assertGetOrCreateNodeScope(
-    settings: PQP.CommonSettings,
+    settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
     eachScopeById: TypeById | undefined,
     nodeId: number,
@@ -117,7 +120,7 @@ export async function assertGetOrCreateNodeScope(
         settings.initialCorrelationId,
     );
 
-    const updatedSettings: PQP.CommonSettings = {
+    const updatedSettings: ScopeSettings = {
         ...settings,
         initialCorrelationId: trace.id,
     };

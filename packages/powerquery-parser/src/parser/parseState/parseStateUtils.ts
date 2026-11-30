@@ -1,11 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, Assert, CommonError, DefaultMaxDepthThreshold, MapUtils } from "../../common";
+import { ArrayUtils, Assert, CommonError, MapUtils } from "../../common";
 import { Ast, Constant, Token } from "../../language";
 import { NodeIdMap, NodeIdMapUtils, ParseContext, ParseContextUtils, ParseError, TXorNode, XorNodeUtils } from "..";
 import { NoOpTraceManagerInstance, Trace } from "../../common/trace";
 import { DefaultLocale } from "../../localization";
+import { DefaultParseMaxDepthThreshold } from "../parseSettings";
 import { Disambiguation } from "../disambiguation";
 import { LexerSnapshot } from "../../lexer";
 import { ParseBehavior } from "../parseBehavior";
@@ -87,7 +88,7 @@ export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T
 }
 
 export function assertNewContextDepth(state: ParseState, parentId: number | undefined, childHeight: number = 0): void {
-    const threshold: number = (state.maxDepthThreshold ?? DefaultMaxDepthThreshold).parsing;
+    const threshold: number = state.maxDepthThreshold?.parsing ?? DefaultParseMaxDepthThreshold.parsing;
     const parentIdById: NodeIdMap.ParentIdById = state.contextState.nodeIdMapCollection.parentIdById;
     let depth: number = 1 + childHeight;
     let ancestorId: number | undefined = parentId;

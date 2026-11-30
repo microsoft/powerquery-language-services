@@ -23,7 +23,7 @@ import {
     scopeMapHas,
     scopeMapKeys,
 } from "../../src/inspection/scope/scopeBindingsUtils";
-import { Inspection } from "../../src";
+import { Inspection, InspectionSettings } from "../../src";
 import { ScopeBindings } from "../../src/inspection/scope/scopeBindings";
 
 // Object values let these tests verify that shared maps preserve descriptor identity.
@@ -36,9 +36,10 @@ describe("Shared scope storage", () => {
         const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
         const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
         const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
-        const settings: PQP.CommonSettings = {
+
+        const settings: PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold"> = {
             ...PQP.DefaultSettings,
-            maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 },
+            maxDepthThreshold: { scopeResolution: 1 },
         };
 
         await rejects(
@@ -74,6 +75,7 @@ describe("Shared scope storage", () => {
         const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
         const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
         const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
+
         const scope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
             PQP.DefaultSettings,
             parsed.nodeIdMapCollection,
@@ -81,8 +83,9 @@ describe("Shared scope storage", () => {
             target,
             scopes,
         );
+
         const tried: Inspection.TriedNodeScope = await Inspection.tryGetOrCreateNodeScope(
-            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+            { ...PQP.DefaultSettings, maxDepthThreshold: { scopeResolution: 1 } },
             parsed.nodeIdMapCollection,
             undefined,
             target,

@@ -15,13 +15,13 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { TPowerQueryType } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 
 import { assertGetOrCreateNodeScope, NodeScope, ScopeById, ScopeItemKind, ScopeUtils, TScopeItem } from "../scope";
+import { DefaultInspectionMaxDepthThreshold, ExternalTypeUtils, InspectionSettings, TraceUtils } from "../..";
 import {
     DereferencedIdentifierExternal,
     DereferencedIdentifierKind,
     DereferencedIdentifierUndefined,
     TDereferencedIdentifier,
 } from "././dereferencedIdentifier";
-import { ExternalTypeUtils, InspectionSettings, TraceUtils } from "../..";
 import { InspectionTraceConstant } from "../../trace";
 
 // Recursively dereference the identifier until it reaches either:
@@ -139,6 +139,9 @@ async function dereferenceScopeItem(
         );
     }
 
+    const threshold: number =
+        updatedSettings.maxDepthThreshold?.dereferencing ?? DefaultInspectionMaxDepthThreshold.dereferencing;
+
     const visitedNodeIds: Set<number> = new Set<number>();
 
     while (currentScopeItem.kind) {
@@ -148,6 +151,11 @@ async function dereferenceScopeItem(
         // If we've already visited this scope item, treat it as a recursive reference.
         if (visitedNodeIds.has(currentScopeItem.nodeId)) {
             return onRecursiveIdentifierLiteral(dereferencedPath, currentXorNode, trace, currentIdentifierLiteral);
+        }
+
+        if (visitedNodeIds.size >= threshold) {
+            trace.exit({ [TraceConstant.IsThrowing]: true });
+            throw new PQP.CommonError.MaxDepthReachedError(threshold, updatedSettings.locale);
         }
 
         visitedNodeIds.add(currentScopeItem.nodeId);

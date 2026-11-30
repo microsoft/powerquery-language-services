@@ -3,7 +3,7 @@
 
 import "mocha";
 import * as JaroWinkler from "../../src/jaroWinkler";
-import { Assert, CommonError, DefaultMaxDepthThreshold, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
+import { Assert, CommonError, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
 import { Mock, mock } from "node:test";
 import { expect } from "chai";
 
@@ -101,7 +101,7 @@ describe("Validation - UnknownIdentifier", () => {
             {
                 ...UnknownIdentifierSettings,
                 checkUnknownIdentifiers: true,
-                maxDepthThreshold: { ...DefaultMaxDepthThreshold, scopeResolution: 1 },
+                maxDepthThreshold: { scopeResolution: 1 },
             },
         );
 

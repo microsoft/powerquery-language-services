@@ -7,7 +7,6 @@ import { expect } from "chai";
 import {
     Assert,
     CommonError,
-    DefaultMaxDepthThreshold,
     DefaultSettings,
     Lexer,
     Localization,
@@ -77,7 +76,7 @@ describe("Parser.Error", () => {
         it(`allows the ${kind} limit and returns a common error past it`, async () => {
             const settings: (threshold: number) => Settings = (threshold: number): Settings => ({
                 ...DefaultSettings,
-                maxDepthThreshold: { ...DefaultMaxDepthThreshold, [kind]: threshold },
+                maxDepthThreshold: { [kind]: threshold },
             });
 
             const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit), text);
@@ -100,7 +99,7 @@ describe("Parser.Error", () => {
                 return {
                     ...DefaultSettings,
                     parser,
-                    maxDepthThreshold: { ...DefaultMaxDepthThreshold, parsing },
+                    maxDepthThreshold: { parsing },
                 };
             }
 
@@ -117,7 +116,7 @@ describe("Parser.Error", () => {
 
     it("releases disambiguation depth between sibling reads", async () => {
         const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
-            { ...DefaultSettings, maxDepthThreshold: { ...DefaultMaxDepthThreshold, disambiguation: 1 } },
+            { ...DefaultSettings, maxDepthThreshold: { disambiguation: 1 } },
             "{(1), (2)}",
         );
 
@@ -128,7 +127,7 @@ describe("Parser.Error", () => {
         const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
             {
                 ...DefaultSettings,
-                maxDepthThreshold: { ...DefaultMaxDepthThreshold, parsing: 1 },
+                maxDepthThreshold: { parsing: 1 },
                 parser: {
                     ...DefaultSettings.parser,
                     readSectionDocument: () => {

@@ -12,6 +12,51 @@ import { ExternalType, Inspection, InspectionSettings, Library, LibraryDefinitio
 import { TestConstants, TestUtils } from "..";
 
 describe(`Inspection - Type`, () => {
+    for (const reference of ["a0", "a0()"]) {
+        it(`bounds identifier dereferencing while inspecting ${reference}`, async () => {
+            async function inspectChain(
+                bindingCount: number,
+                settings: InspectionSettings = ExtendedInspectionSettings,
+            ): Promise<Inspection.TriedType> {
+                const aliases: string = Array.from(
+                    { length: bindingCount - 1 },
+                    (_: unknown, index: number) => `a${index} = a${index + 1}, `,
+                ).join("");
+
+                const terminal: string = reference === "a0" ? "1" : "() => 1";
+
+                const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+                    settings,
+                    `let ${aliases}a${bindingCount - 1} = ${terminal} in ${reference}`,
+                );
+
+                PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+                return Inspection.tryType(
+                    settings,
+                    parsed.nodeIdMapCollection,
+                    parsed.ast.id,
+                    Inspection.TypeCacheUtils.emptyCache(),
+                );
+            }
+
+            const allowed: Inspection.TriedType = await inspectChain(10);
+            expect(PQP.ResultUtils.assertOk(allowed).kind).to.equal(Type.TypeKind.Number);
+
+            const rejected: Inspection.TriedType = await inspectChain(11);
+            const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(rejected).innerError;
+            expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+            expect(error).to.have.property("threshold", 10);
+
+            const overridden: Inspection.TriedType = await inspectChain(11, {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { dereferencing: 11 },
+            });
+
+            expect(PQP.ResultUtils.assertOk(overridden).kind).to.equal(Type.TypeKind.Number);
+        });
+    }
+
     it("preserves scope depth errors when resolving list item access through an identifier", async () => {
         const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
             PQP.DefaultSettings,
@@ -23,7 +68,7 @@ describe(`Inspection - Type`, () => {
         const triedType: Inspection.TriedType = await Inspection.tryType(
             {
                 ...ExtendedInspectionSettings,
-                maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 2 },
+                maxDepthThreshold: { scopeResolution: 2 },
             },
             parsed.nodeIdMapCollection,
             parsed.ast.id,
@@ -47,7 +92,7 @@ describe(`Inspection - Type`, () => {
                 isWorkspaceCacheAllowed: false,
                 library: Library.NoOpLibrary,
                 typeStrategy: TypeStrategy.Extended,
-                maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, typeResolution },
+                maxDepthThreshold: { typeResolution },
             };
         }
 
