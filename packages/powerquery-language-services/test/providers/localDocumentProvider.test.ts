@@ -7,10 +7,12 @@ import {
     CommonError,
     ExpiredCancellationToken,
     ICancellationToken,
+    NoOpCancellationToken,
     Result,
     ResultUtils,
 } from "@microsoft/powerquery-parser";
 import { FoldingRange, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
+import { Trace, TraceConstant, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import type { Range } from "vscode-languageserver-textdocument";
 
 import {
@@ -590,6 +592,46 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             };
 
             expect(() => removeOverlappingTokens([token], ExpiredCancellationToken)).to.throw();
+        });
+
+        it(`returns the cancellation error when cancelled during scope construction`, async () => {
+            let scopeConstructionStarted: boolean = false;
+
+            const cancellationToken: ICancellationToken = {
+                ...NoOpCancellationToken,
+                throwIfCancelled: () => {
+                    if (scopeConstructionStarted) {
+                        throw cancellationError;
+                    }
+                },
+            };
+
+            const cancellationError: CommonError.CancellationError = new CommonError.CancellationError(
+                cancellationToken,
+                "Cancelled during semantic token scope construction",
+            );
+
+            const traceManager: TraceManager = new (class extends TraceManager {
+                public emit(trace: Trace, message: string): void {
+                    if (trace.task === "inspectScope" && message === TraceConstant.Entry) {
+                        scopeConstructionStarted = true;
+                    }
+                }
+            })();
+
+            const analysis: Analysis = TestUtils.assertAnalysisFromText({
+                analysisSettings: {
+                    ...TestConstants.StandardLibraryAnalysisSettings,
+                    traceManager,
+                },
+                text: `let items = {1} in List.Count(items)`,
+            });
+
+            const result: Result<PartialSemanticToken[] | undefined, CommonError.CommonError> =
+                await analysis.getPartialSemanticTokens(cancellationToken);
+
+            expect(scopeConstructionStarted).to.equal(true);
+            expect(ResultUtils.assertError(result).innerError).to.equal(cancellationError);
         });
 
         it(`function invocation takes precedence over variable classification`, async () =>

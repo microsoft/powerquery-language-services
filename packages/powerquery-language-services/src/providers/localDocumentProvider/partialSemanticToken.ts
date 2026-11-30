@@ -134,13 +134,16 @@ async function getDefaultLibraryIdentifiers(
             continue;
         }
 
-        const scope: Inspection.NodeScope = ResultUtils.assertOk(
+        const triedScope: Inspection.TriedNodeScope =
             // Scope inspection mutates this request's cache; resolve candidates serially.
             // eslint-disable-next-line no-await-in-loop
-            await Inspection.assertGetOrCreateNodeScope(settings, nodeIdMapCollection, undefined, nodeId, scopeById),
-        );
+            await Inspection.tryNodeScope(settings, nodeIdMapCollection, undefined, nodeId, scopeById);
 
-        if (Inspection.ScopeUtils.findScopeItemByLiteral(scope, literal) === undefined) {
+        if (ResultUtils.isError(triedScope)) {
+            throw triedScope.error;
+        }
+
+        if (Inspection.ScopeUtils.findScopeItemByLiteral(triedScope.value, literal) === undefined) {
             identifiers.add(nodeId);
         }
     }
