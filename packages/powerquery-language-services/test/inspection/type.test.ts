@@ -158,8 +158,20 @@ describe(`Inspection - Type`, () => {
             ] as const) {
                 it(`infers reachable outcomes for (${parameterType}) ${expression}`, async () =>
                     await assertEqualRootType({
-                        text: `let f = (x as ${parameterType}, b as logical) => ${expression} in f(true, false)`,
-                        expected,
+                        text: `(x as ${parameterType}, b as logical) => ${expression}`,
+                        expected: TypeUtils.definedFunction(
+                            false,
+                            [
+                                {
+                                    nameLiteral: "x",
+                                    type: parameterType === "any" ? Type.TypeKind.Any : Type.TypeKind.Logical,
+                                    isOptional: false,
+                                    isNullable: parameterType === "nullable logical",
+                                },
+                                { nameLiteral: "b", type: Type.TypeKind.Logical, isOptional: false, isNullable: false },
+                            ],
+                            expected,
+                        ),
                     }));
             }
 
@@ -191,7 +203,14 @@ describe(`Inspection - Type`, () => {
                 ["true and null", Type.NullInstance],
                 ["null or (true)", Type.TrueInstance],
                 ["null and null", Type.NullInstance],
-                ["let f = (b as logical) => b or null in f(true)", Type.NullableTrueInstance],
+                [
+                    "(b as logical) => b or null",
+                    TypeUtils.definedFunction(
+                        false,
+                        [{ nameLiteral: "b", type: Type.TypeKind.Logical, isOptional: false, isNullable: false }],
+                        Type.NullableTrueInstance,
+                    ),
+                ],
                 ["null + true", Type.NoneInstance],
                 ["{} & null", Type.NoneInstance],
             ] as const) {
