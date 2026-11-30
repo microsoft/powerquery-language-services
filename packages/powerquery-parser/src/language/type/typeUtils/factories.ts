@@ -199,6 +199,7 @@ export function numberLiteral(isNullable: boolean, literal: string | number): Ty
     let normalizedLiteral: number;
 
     if (typeof literal === "number") {
+        // Unary inference can parse this text again. JavaScript's "Infinity" and "NaN" are not M numeric literals.
         if (literal === Infinity) {
             parsedLiteral = KeywordKind.HashInfinity;
         } else if (literal === -Infinity) {

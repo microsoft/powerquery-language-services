@@ -197,6 +197,7 @@ export function normalizeNumber(text: string): string | undefined {
     const [isPositive, charOffset]: [boolean, number] = getSign(text);
     const allButUnaryOperators: string = text.slice(charOffset);
 
+    // M spells these numbers as keywords rather than digits. Negation changes infinity's sign but leaves NaN as NaN.
     if (allButUnaryOperators === KeywordKind.HashInfinity) {
         return isPositive ? "Infinity" : "-Infinity";
     } else if (allButUnaryOperators === KeywordKind.HashNan) {
