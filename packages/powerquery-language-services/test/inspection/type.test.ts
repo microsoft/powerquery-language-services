@@ -196,9 +196,11 @@ describe(`Inspection - Type`, () => {
                             text,
                             inspectionSettings: ExtendedInspectionSettings,
                         });
+
                         if (!TypeUtils.isDefinedFunction(actual)) {
                             expect.fail("Expected a function");
                         }
+
                         expect(TypeUtils.isEqualType(actual.returnType, expected), text).to.equal(true);
                     });
                 }
