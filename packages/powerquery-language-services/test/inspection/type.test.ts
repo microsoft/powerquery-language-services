@@ -75,6 +75,17 @@ describe(`Inspection - Type`, () => {
         });
     }
 
+    async function assertFunctionReturnType(params: { text: string; expected: Type.TPowerQueryType }): Promise<void> {
+        const inferred: Type.TPowerQueryType = await TestUtils.assertRootType({
+            text: params.text,
+            inspectionSettings: ExtendedInspectionSettings,
+        });
+        if (!TypeUtils.isDefinedFunction(inferred)) {
+            expect.fail(`Expected a function for ${params.text}`);
+        }
+        expect(TypeUtils.isEqualType(inferred.returnType, params.expected), params.text).to.equal(true);
+    }
+
     async function assertEqualScopeType(params: {
         readonly textWithPipe: string;
         readonly expected: ReadonlyMap<string, Type.TPowerQueryType>;
@@ -197,8 +208,8 @@ describe(`Inspection - Type`, () => {
                         it(
                             text,
                             async () =>
-                                await assertEqualRootType({
-                                    text: `((n as nullable number, t as nullable text) => ${text})(1, "x")`,
+                                await assertFunctionReturnType({
+                                    text: `(n as nullable number, t as nullable text) => ${text}`,
                                     expected: Type.LogicalInstance,
                                 }),
                         );
@@ -240,8 +251,8 @@ describe(`Inspection - Type`, () => {
                         const text: string = `${left} ${operator} ${right}`;
 
                         it(`combines union equality results: ${text}`, async () =>
-                            await assertEqualRootType({
-                                text: `let compare = (b as logical, n as nullable number) => ${text} in compare(true, 1)`,
+                            await assertFunctionReturnType({
+                                text: `(b as logical, n as nullable number) => ${text}`,
                                 expected,
                             }));
                     }
@@ -376,17 +387,19 @@ describe(`Inspection - Type`, () => {
                 [`(1 as nullable number) ?? (error "bad")`, TypeUtils.numberLiteral(false, 1)],
                 [`null as number`, Type.NoneInstance],
                 [`null as anynonnull`, Type.NoneInstance],
-                [`let f = (x as anynonnull) => x as nullable number in f(1)`, Type.NumberInstance],
-                [
-                    `let f = (b as logical) => (if b then [k = 1] else error "x") as record in f(true)`,
-                    anyUnion([definedRecord([["k", TypeUtils.numberLiteral(false, 1)]]), Type.NoneInstance]),
-                ],
-                [
-                    `let f = (x as nullable text) => x as nullable number in f(null)`,
-                    anyUnion([Type.NullInstance, Type.NoneInstance]),
-                ],
             ] as const) {
                 it(text, async () => await assertEqualRootType({ text, expected }));
+            }
+
+            for (const [text, expected] of [
+                [`(x as anynonnull) => x as nullable number`, Type.NumberInstance],
+                [
+                    `(b as logical) => (if b then [k = 1] else error "x") as record`,
+                    anyUnion([definedRecord([["k", TypeUtils.numberLiteral(false, 1)]]), Type.NoneInstance]),
+                ],
+                [`(x as nullable text) => x as nullable number`, anyUnion([Type.NullInstance, Type.NoneInstance])],
+            ] as const) {
+                it(text, async () => await assertFunctionReturnType({ text, expected }));
             }
         });
 
@@ -610,8 +623,8 @@ describe(`Inspection - Type`, () => {
             });
 
             it(`retains generalized value types in exact rows`, async () =>
-                await assertEqualRootType({
-                    text: `((value as number) => #table({"Value"}, {{value}}))(1)`,
+                await assertFunctionReturnType({
+                    text: `(value as number) => #table({"Value"}, {{value}})`,
                     expected: definedTable(
                         [[`Value`, Type.AnyInstance]],
                         [definedRow([[`Value`, Type.NumberInstance]])],
@@ -652,8 +665,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`uses the schema for item access when rows are unknown`, async () =>
-                await assertEqualRootType({
-                    text: `((rows as list) => #table(type table [Name = text], rows){0})({})`,
+                await assertFunctionReturnType({
+                    text: `(rows as list) => #table(type table [Name = text], rows){0}`,
                     expected: definedRecord([[`Name`, Type.TextInstance]]),
                 }));
 
@@ -667,8 +680,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`projects the schema when rows are unknown`, async () =>
-                await assertEqualRootType({
-                    text: `((rows as list) => #table(type table [Name = text, Score = number], rows)[[Name]])({})`,
+                await assertFunctionReturnType({
+                    text: `(rows as list) => #table(type table [Name = text, Score = number], rows)[[Name]]`,
                     expected: definedTable([[`Name`, Type.TextInstance]]),
                 }));
 
@@ -773,8 +786,8 @@ describe(`Inspection - Type`, () => {
             });
 
             it(`preserves the schema when either concatenated operand has dynamic rows`, async () =>
-                await assertEqualRootType({
-                    text: `((rows as list) => #table({"Value"}, {{1}}) & #table({"Value"}, rows))({})`,
+                await assertFunctionReturnType({
+                    text: `(rows as list) => #table({"Value"}, {{1}}) & #table({"Value"}, rows)`,
                     expected: definedTable([[`Value`, Type.AnyInstance]]),
                 }));
 
@@ -807,14 +820,14 @@ describe(`Inspection - Type`, () => {
             });
 
             it(`preserves the schema for dynamic rows`, async () =>
-                await assertEqualRootType({
-                    text: `((rows as list) => #table({"Value"}, rows))({})`,
+                await assertFunctionReturnType({
+                    text: `(rows as list) => #table({"Value"}, rows)`,
                     expected: definedTable([[`Value`, Type.AnyInstance]]),
                 }));
 
             it(`falls back to table for an unknown schema`, async () =>
-                await assertEqualRootType({
-                    text: `((columns as list) => #table(columns, {}))({})`,
+                await assertFunctionReturnType({
+                    text: `(columns as list) => #table(columns, {})`,
                     expected: Type.TableInstance,
                 }));
 
@@ -887,8 +900,8 @@ describe(`Inspection - Type`, () => {
 
         describe(`${Ast.NodeKind.RangeExpression}`, () => {
             it(`nullable range operand returns list`, async () =>
-                await assertEqualRootType({
-                    text: `((x as nullable number) => {x..5})(1)`,
+                await assertFunctionReturnType({
+                    text: `(x as nullable number) => {x..5}`,
                     expected: Type.ListInstance,
                 }));
 
@@ -969,7 +982,6 @@ describe(`Inspection - Type`, () => {
                 `{-9007199254740991..9007199254740991}`,
                 `{1..1e309}`,
                 `{0.5..2.5}`,
-                `((x as number) => {0, x..5, "tail"})(1)`,
             ]) {
                 it(`range with unexpanded length returns a plain list: ${text}`, async () =>
                     await assertEqualRootType({
@@ -979,18 +991,24 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const text of [
-                `((x as number) => {0, x..5, "tail"}{2})(1)`,
-                `((x as number) => {0, x..5, "tail"}{2}?)(1)`,
                 `{0.5..2.5}{1}`,
                 `{9007199254740992..9007199254740994}{1}`,
                 `{-9007199254740991..9007199254740991}{1}`,
-                `(i as number) => {1..1000000000000}{i}`,
             ]) {
                 it(`unexpanded range does not imply exact positions or bounds: ${text}`, async () =>
                     await assertEqualRootType({
-                        text: text.startsWith("(i") ? `(${text})(1)` : text,
-                        expected: text.includes("}?") ? Type.NullableAnyInstance : Type.AnyInstance,
+                        text,
+                        expected: Type.AnyInstance,
                     }));
+            }
+
+            for (const [text, expected] of [
+                [`(x as number) => {0, x..5, "tail"}`, Type.ListInstance],
+                [`(x as number) => {0, x..5, "tail"}{2}`, Type.AnyInstance],
+                [`(x as number) => {0, x..5, "tail"}{2}?`, Type.NullableAnyInstance],
+                [`(i as number) => {1..1000000000000}{i}`, Type.AnyInstance],
+            ] as const) {
+                it(text, async () => await assertFunctionReturnType({ text, expected }));
             }
 
             for (const text of [
@@ -1098,14 +1116,14 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`projects from a primitive record`, async () =>
-                await assertEqualRootType({
-                    text: `((x as record) => x[[a]])([])`,
+                await assertFunctionReturnType({
+                    text: `(x as record) => x[[a]]`,
                     expected: TypeUtils.definedRecord(false, new Map([[`a`, Type.AnyInstance]]), false),
                 }));
 
             it(`optionally projects from a primitive record`, async () =>
-                await assertEqualRootType({
-                    text: `((x as record) => x[[a]]?)([])`,
+                await assertFunctionReturnType({
+                    text: `(x as record) => x[[a]]?`,
                     expected: TypeUtils.definedRecord(false, new Map([[`a`, Type.AnyInstance]]), false),
                 }));
 
@@ -1201,20 +1219,20 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`selects a column with unknown rows as a list value`, async () =>
-                await assertEqualRootType({
-                    text: `((rows as list) => #table(type table [A = number], rows)[A])({})`,
+                await assertFunctionReturnType({
+                    text: `(rows as list) => #table(type table [A = number], rows)[A]`,
                     expected: Type.ListInstance,
                 }));
 
             it(`selects a column from a nullable primitive table as a non-null list`, async () =>
-                await assertEqualRootType({
-                    text: `((t as nullable table) => t[A])(#table({"A"}, {}))`,
+                await assertFunctionReturnType({
+                    text: `(t as nullable table) => t[A]`,
                     expected: Type.ListInstance,
                 }));
 
             it(`allows null when an optional column has an unknown table schema`, async () =>
-                await assertEqualRootType({
-                    text: `((t as table) => t[B]?)(#table({"A"}, {}))`,
+                await assertFunctionReturnType({
+                    text: `(t as table) => t[B]?`,
                     expected: Type.NullableListInstance,
                 }));
 
@@ -1285,14 +1303,14 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`selects from a primitive record`, async () =>
-                await assertEqualRootType({
-                    text: `((x as record) => x[a])([])`,
+                await assertFunctionReturnType({
+                    text: `(x as record) => x[a]`,
                     expected: Type.AnyInstance,
                 }));
 
             it(`optionally selects from a primitive record`, async () =>
-                await assertEqualRootType({
-                    text: `((x as record) => x[a]?)([])`,
+                await assertFunctionReturnType({
+                    text: `(x as record) => x[a]?`,
                     expected: Type.AnyInstance,
                 }));
 
@@ -1842,8 +1860,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`an any condition preserves the common branch type`, async () =>
-                await assertEqualRootType({
-                    text: `let f = (x as any, a as text, b as text) => if x then a else b in f(true, "a", "b")`,
+                await assertFunctionReturnType({
+                    text: `(x as any, a as text, b as text) => if x then a else b`,
                     expected: Type.TextInstance,
                 }));
 
@@ -1964,8 +1982,8 @@ describe(`Inspection - Type`, () => {
 
         describe(`${Ast.NodeKind.NullCoalescingExpression}`, () => {
             it(`preserves a coalescing fallback after simplifying a nullable numeric branch`, async () =>
-                await assertEqualRootType({
-                    text: `let f = (b as logical, i as number) => (if b then i else {1}{i}?) ?? "fallback" in f(false, 1)`,
+                await assertFunctionReturnType({
+                    text: `(b as logical, i as number) => (if b then i else {1}{i}?) ?? "fallback"`,
                     expected: anyUnion([Type.NumberInstance, TypeUtils.textLiteral(false, "fallback")]),
                 }));
 
@@ -2024,8 +2042,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`null coalescing strips nullability from left operand`, async () =>
-                await assertEqualRootType({
-                    text: `((x as nullable number) => x ?? 0)(null)`,
+                await assertFunctionReturnType({
+                    text: `(x as nullable number) => x ?? 0`,
                     expected: anyUnion([
                         TypeUtils.primitiveType(false, Type.TypeKind.Number),
                         TypeUtils.numberLiteral(false, `0`),
@@ -2069,14 +2087,14 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`strips nullability from every left union member`, async () =>
-                await assertEqualRootType({
-                    text: `let select = (b as logical, n as nullable number, t as nullable text) => (if b then n else t) ?? false in select(true, null, null)`,
+                await assertFunctionReturnType({
+                    text: `(b as logical, n as nullable number, t as nullable text) => (if b then n else t) ?? false`,
                     expected: anyUnion([Type.NumberInstance, Type.TextInstance, Type.LogicalInstance]),
                 }));
 
             it(`preserves nullable right union members`, async () =>
-                await assertEqualRootType({
-                    text: `let select = (b as logical, n as nullable number) => (if b then null else n) ?? (if b then null else "fallback") in select(true, 1)`,
+                await assertFunctionReturnType({
+                    text: `(b as logical, n as nullable number) => (if b then null else n) ?? (if b then null else "fallback")`,
                     expected: anyUnion([
                         Type.NumberInstance,
                         Type.NullInstance,
@@ -2085,8 +2103,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`preserves right nullability when nullable any absorbs the right type`, async () =>
-                await assertEqualRootType({
-                    text: `let f = (x as nullable any, t as nullable text) => x ?? t in f(null, null)`,
+                await assertFunctionReturnType({
+                    text: `(x as nullable any, t as nullable text) => x ?? t`,
                     expected: Type.NullableAnyInstance,
                 }));
 
@@ -2203,8 +2221,8 @@ describe(`Inspection - Type`, () => {
                 }));
 
             it(`a primitive record combined with known fields remains open`, async () =>
-                await assertEqualRootType({
-                    text: `((r as record) => r & [foo = 1])([])`,
+                await assertFunctionReturnType({
+                    text: `(r as record) => r & [foo = 1]`,
                     expected: TypeUtils.definedRecord(
                         false,
                         new Map([[`foo`, TypeUtils.numberLiteral(false, `1`)]]),
