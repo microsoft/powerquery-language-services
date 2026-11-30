@@ -832,11 +832,7 @@ export class AnalysisBase implements Analysis {
         const triedCurrentInvokeExpression: Inspection.TriedCurrentInvokeExpression | undefined =
             await this.inspectCurrentInvokeExpression(position, trace.id, cancellationTokenOverride);
 
-        if (
-            triedCurrentInvokeExpression !== undefined &&
-            ResultUtils.isError(triedCurrentInvokeExpression) &&
-            CommonError.isEarlyExitError(triedCurrentInvokeExpression.error.innerError)
-        ) {
+        if (triedCurrentInvokeExpression !== undefined && ResultUtils.isError(triedCurrentInvokeExpression)) {
             trace.exit({ [TraceConstant.IsThrowing]: true });
             throw triedCurrentInvokeExpression.error;
         }
@@ -845,7 +841,6 @@ export class AnalysisBase implements Analysis {
             parseState === undefined ||
             activeNode === undefined ||
             triedCurrentInvokeExpression === undefined ||
-            ResultUtils.isError(triedCurrentInvokeExpression) ||
             triedCurrentInvokeExpression.value === undefined
         ) {
             trace.exit();
