@@ -16,6 +16,7 @@ import { ParseState, ParseStateUtils } from "../parseState";
 import { Trace, TraceConstant } from "../../common/trace";
 import { NodeIdMapUtils } from "../nodeIdMap";
 import { ParseError } from "..";
+import { DefaultMaxDepthThreshold } from "../../common/commonSettings";
 
 // For each given parse function it'll create a deep copy of the state then parse with the function.
 // Mutates the given state to whatever parse state which matched the most amount of tokens.
@@ -76,7 +77,18 @@ export async function readAmbiguous<T extends Ast.TNode>(
 }
 
 // Peeks at the token stream and either performs an explicit read or an ambiguous read.
-export async function readAmbiguousBracket(
+export function readAmbiguousBracket(
+    state: ParseState,
+    parser: Parser,
+    allowedVariants: ReadonlyArray<BracketDisambiguation>,
+    correlationId: number | undefined,
+): Promise<TAmbiguousBracketNode> {
+    return withDisambiguationDepth(state, () =>
+        readAmbiguousBracketCore(state, parser, allowedVariants, correlationId),
+    );
+}
+
+async function readAmbiguousBracketCore(
     state: ParseState,
     parser: Parser,
     allowedVariants: ReadonlyArray<BracketDisambiguation>,
@@ -135,7 +147,15 @@ export async function readAmbiguousBracket(
 }
 
 // Peeks at the token stream and either performs an explicit read or an ambiguous read.
-export async function readAmbiguousParenthesis(
+export function readAmbiguousParenthesis(
+    state: ParseState,
+    parser: Parser,
+    correlationId: number | undefined,
+): Promise<TAmbiguousParenthesisNode> {
+    return withDisambiguationDepth(state, () => readAmbiguousParenthesisCore(state, parser, correlationId));
+}
+
+async function readAmbiguousParenthesisCore(
     state: ParseState,
     parser: Parser,
     correlationId: number | undefined,
@@ -194,6 +214,24 @@ export async function readAmbiguousParenthesis(
     return ambiguousParenthesis;
 }
 
+async function withDisambiguationDepth<T>(state: ParseState, read: () => Promise<T>): Promise<T> {
+    const threshold: number = (state.maxDepthThreshold ?? DefaultMaxDepthThreshold).disambiguation;
+    const previousDepth: number | undefined = state.disambiguationDepth;
+    const depth: number = (previousDepth ?? 0) + 1;
+
+    if (depth > threshold) {
+        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
+
+    state.disambiguationDepth = depth;
+
+    try {
+        return await read();
+    } finally {
+        state.disambiguationDepth = previousDepth;
+    }
+}
+
 // Peeks at tokens which might give a concrete disambiguation.
 export async function disambiguateParenthesis(
     state: ParseState,
@@ -237,6 +275,10 @@ export async function disambiguateParenthesis(
                 } catch (error: unknown) {
                     Assert.isInstanceofError(error);
                     CommonError.throwIfCancellationError(error);
+
+                    if (error instanceof CommonError.MaxDepthReachedError) {
+                        throw error;
+                    }
 
                     // eslint-disable-next-line no-await-in-loop
                     await parser.restoreCheckpoint(state, checkpoint);

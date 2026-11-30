@@ -36,7 +36,13 @@ export function validate(
         };
 
         const analysis: Analysis = AnalysisUtils.analysis(textDocument, analysisSettings);
-        const parseState: ParseState | undefined = ResultUtils.assertOk(await analysis.getParseState());
+        const triedParseState: Result<ParseState | undefined, CommonError.CommonError> = await analysis.getParseState();
+
+        if (ResultUtils.isError(triedParseState)) {
+            throw triedParseState.error;
+        }
+
+        const parseState: ParseState | undefined = triedParseState.value;
         const parseError: ParseError.ParseError | undefined = ResultUtils.assertOk(await analysis.getParseError());
 
         if (parseState === undefined) {

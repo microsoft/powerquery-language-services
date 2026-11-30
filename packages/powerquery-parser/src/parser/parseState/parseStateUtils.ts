@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, Assert, CommonError, MapUtils } from "../../common";
+import { ArrayUtils, Assert, CommonError, DefaultMaxDepthThreshold, MapUtils } from "../../common";
 import { Ast, Constant, Token } from "../../language";
 import { NodeIdMap, NodeIdMapUtils, ParseContext, ParseContextUtils, ParseError, TXorNode, XorNodeUtils } from "..";
 import { NoOpTraceManagerInstance, Trace } from "../../common/trace";
@@ -71,6 +71,8 @@ export async function copyState(state: ParseState): Promise<ParseState> {
 }
 
 export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T["kind"]): ParseContext.Node<T> {
+    assertNewContextDepth(state, state.currentContextNode?.id);
+
     const newContextNode: ParseContext.Node<T> = ParseContextUtils.startContext(
         state.contextState,
         nodeKind,
@@ -82,6 +84,23 @@ export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T
     state.currentContextNode = newContextNode;
 
     return newContextNode;
+}
+
+export function assertNewContextDepth(state: ParseState, parentId: number | undefined): void {
+    const threshold: number = (state.maxDepthThreshold ?? DefaultMaxDepthThreshold).parsing;
+    const parentIdById: NodeIdMap.ParentIdById = state.contextState.nodeIdMapCollection.parentIdById;
+    let depth: number = 1;
+    let ancestorId: number | undefined = parentId;
+
+    // Use live links so copying, inserting parents, and rolling back cannot stale the count.
+    while (ancestorId !== undefined && depth <= threshold) {
+        depth += 1;
+        ancestorId = parentIdById.get(ancestorId);
+    }
+
+    if (depth > threshold) {
+        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
 }
 
 // Inserts a new context as the parent of an existing node.
@@ -101,6 +120,7 @@ export function startContextAsParent<T extends Ast.TNode>(
 
     // We need to find the starting token for the existing node as it'll be the starting token for the new context.
     const nodeIdMapCollection: NodeIdMap.Collection = state.contextState.nodeIdMapCollection;
+    assertNewContextDepth(state, nodeIdMapCollection.parentIdById.get(existingNodeId));
     const existingNode: TXorNode = NodeIdMapUtils.assertXor(nodeIdMapCollection, existingNodeId);
 
     const tokenStart: Token.Token | undefined = XorNodeUtils.isAst(existingNode)

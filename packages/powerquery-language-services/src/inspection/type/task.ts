@@ -17,12 +17,18 @@ export type TriedScopeType = PQP.Result<ScopeTypeByKey, PQP.CommonError.CommonEr
 
 export type TriedType = PQP.Result<Type.TPowerQueryType, PQP.CommonError.CommonError>;
 
-type TriedScopeTypeTaskById = Map<number, Promise<TriedScopeType>>;
-type TriedTypeTaskById = Map<number, Promise<TriedType>>;
+type TriedScopeTypeTaskById = Map<string, Promise<TriedScopeType>>;
+type TriedTypeTaskById = Map<string, Promise<TriedType>>;
 
 // Only identical roots share work; merging different roots would need dependency tracking for mutual-recursion cycles.
 const triedScopeTypeTaskByCache: WeakMap<TypeCache, TriedScopeTypeTaskById> = new WeakMap();
 const triedTypeTaskByCache: WeakMap<TypeCache, TriedTypeTaskById> = new WeakMap();
+
+function inspectionTaskKey(settings: InspectionSettings, nodeId: number): string {
+    const thresholds: PQP.MaxDepthThreshold = settings.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold;
+
+    return `${nodeId}:${thresholds.typeResolution}:${thresholds.scopeResolution}`;
+}
 
 export async function tryScopeType(
     settings: InspectionSettings,
@@ -47,7 +53,8 @@ export async function tryScopeType(
         triedScopeTypeTaskByCache.set(typeCache, triedScopeTypeTaskById);
     }
 
-    let resultTask: Promise<TriedScopeType> | undefined = triedScopeTypeTaskById.get(nodeId);
+    const taskKey: string = inspectionTaskKey(settings, nodeId);
+    let resultTask: Promise<TriedScopeType> | undefined = triedScopeTypeTaskById.get(taskKey);
     const ownsResultTask: boolean = resultTask === undefined;
 
     if (resultTask === undefined) {
@@ -61,7 +68,7 @@ export async function tryScopeType(
             settings.locale,
         );
 
-        triedScopeTypeTaskById.set(nodeId, resultTask);
+        triedScopeTypeTaskById.set(taskKey, resultTask);
     }
 
     try {
@@ -70,8 +77,8 @@ export async function tryScopeType(
 
         return result;
     } finally {
-        if (ownsResultTask && triedScopeTypeTaskById.get(nodeId) === resultTask) {
-            triedScopeTypeTaskById.delete(nodeId);
+        if (ownsResultTask && triedScopeTypeTaskById.get(taskKey) === resultTask) {
+            triedScopeTypeTaskById.delete(taskKey);
         }
     }
 }
@@ -99,7 +106,8 @@ export async function tryType(
         triedTypeTaskByCache.set(typeCache, triedTypeTaskById);
     }
 
-    let resultTask: Promise<TriedType> | undefined = triedTypeTaskById.get(nodeId);
+    const taskKey: string = inspectionTaskKey(settings, nodeId);
+    let resultTask: Promise<TriedType> | undefined = triedTypeTaskById.get(taskKey);
     const ownsResultTask: boolean = resultTask === undefined;
 
     if (resultTask === undefined) {
@@ -113,7 +121,7 @@ export async function tryType(
             settings.locale,
         );
 
-        triedTypeTaskById.set(nodeId, resultTask);
+        triedTypeTaskById.set(taskKey, resultTask);
     }
 
     try {
@@ -123,8 +131,8 @@ export async function tryType(
         return result;
     } finally {
         // Keep only completed values in typeById. A rejected, cancelled or failed request must be retryable.
-        if (ownsResultTask && triedTypeTaskById.get(nodeId) === resultTask) {
-            triedTypeTaskById.delete(nodeId);
+        if (ownsResultTask && triedTypeTaskById.get(taskKey) === resultTask) {
+            triedTypeTaskById.delete(taskKey);
         }
     }
 }

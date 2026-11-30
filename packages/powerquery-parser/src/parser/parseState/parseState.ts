@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import { Disambiguation } from "../disambiguation";
-import { ICancellationToken } from "../../common";
+import { ICancellationToken, MaxDepthThreshold } from "../../common";
 import { LexerSnapshot } from "../../lexer";
 import { ParseBehavior } from "../parseBehavior";
 import { ParseContext } from "..";
@@ -14,11 +14,13 @@ export interface ParseState {
     readonly disambiguationBehavior: Disambiguation.DismabiguationBehavior;
     readonly lexerSnapshot: LexerSnapshot;
     readonly locale: string;
+    readonly maxDepthThreshold?: MaxDepthThreshold;
     readonly parseBehavior: ParseBehavior;
     readonly traceManager: TraceManager;
     contextState: ParseContext.State;
     currentContextNode: ParseContext.TNode | undefined;
     currentToken: Token.Token | undefined;
     currentTokenKind: Token.TokenKind | undefined;
+    disambiguationDepth?: number;
     tokenIndex: number;
 }

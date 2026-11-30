@@ -59,7 +59,10 @@ export async function tryNodeScope(
     };
 
     const result: TriedNodeScope = await ResultUtils.ensureResultAsync(async () => {
-        const ancestry: ReadonlyArray<TXorNode> = AncestryUtils.assertAncestry(nodeIdMapCollection, nodeId);
+        const ancestry: ReadonlyArray<TXorNode> = AncestryUtils.assertAncestry(nodeIdMapCollection, nodeId, {
+            threshold: (settings.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).scopeResolution,
+            locale: settings.locale,
+        });
 
         if (ancestry.length === 0) {
             throw new PQP.CommonError.InvariantError(`expected ancestry to have at least one node`, { nodeId });
@@ -113,7 +116,7 @@ export async function assertGetOrCreateNodeScope(
     if (ResultUtils.isError(triedNodeScope)) {
         trace.exit({ [TraceConstant.IsThrowing]: true });
 
-        throw triedNodeScope;
+        throw triedNodeScope.error;
     }
 
     trace.exit({ [TraceConstant.IsThrowing]: false });

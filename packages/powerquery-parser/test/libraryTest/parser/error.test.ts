@@ -4,7 +4,18 @@
 import "mocha";
 import { expect } from "chai";
 
-import { Assert, DefaultSettings, Lexer, Localization, Settings, Templates } from "../../../src";
+import {
+    Assert,
+    CommonError,
+    DefaultMaxDepthThreshold,
+    DefaultSettings,
+    Lexer,
+    Localization,
+    Settings,
+    Task,
+    TaskUtils,
+    Templates,
+} from "../../../src";
 import {
     Disambiguation,
     ParseError,
@@ -41,7 +52,58 @@ async function assertGetCsvContinuationError(text: string): Promise<ParseError.E
     return innerError as ParseError.ExpectedCsvContinuationError;
 }
 
+describe("Common.MaxDepthReachedError", () => {
+    it("preserves the error and formats its threshold when the requested locale has no translation", () => {
+        const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(137, "fr-FR");
+        const commonError: CommonError.CommonError = CommonError.ensureCommonError(error, "fr-FR");
+
+        expect(commonError.innerError).to.equal(error);
+        expect(commonError.message).to.equal("The maximum depth of 137 was reached.");
+    });
+
+    it("substitutes the threshold into a supplied translation", () => {
+        expect(
+            Localization.error_common_maxDepthReached(
+                {
+                    ...Templates.DefaultTemplates,
+                    error_common_maxDepthReached: "Profondeur maximale atteinte : {threshold}.",
+                },
+                42,
+            ),
+        ).to.equal("Profondeur maximale atteinte : 42.");
+    });
+});
+
 describe("Parser.Error", () => {
+    for (const [kind, text, limit] of [
+        ["parsing", "1", 2],
+        ["disambiguation", "((1))", 2],
+    ] as const) {
+        it(`allows the ${kind} limit and returns a common error past it`, async () => {
+            const settings = (threshold: number): Settings => ({
+                ...DefaultSettings,
+                maxDepthThreshold: { ...DefaultMaxDepthThreshold, [kind]: threshold },
+            });
+
+            const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit), text);
+            expect(TaskUtils.isParseStageOk(allowed)).to.equal(true);
+
+            const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit - 1), text);
+            TaskUtils.assertIsParseStageCommonError(stopped);
+            expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+            expect(stopped.error.innerError).to.have.property("threshold", limit - 1);
+        });
+    }
+
+    it("releases disambiguation depth between sibling reads", async () => {
+        const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+            { ...DefaultSettings, maxDepthThreshold: { ...DefaultMaxDepthThreshold, disambiguation: 1 } },
+            "{(1), (2)}",
+        );
+
+        expect(TaskUtils.isParseStageOk(tried)).to.equal(true);
+    });
+
     it("RequiredParameterAfterOptionalParameterError: (optional x, y) => x", async () => {
         const text: string = "(optional x, y) => x";
 

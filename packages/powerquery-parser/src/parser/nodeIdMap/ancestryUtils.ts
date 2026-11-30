@@ -1,20 +1,27 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, Assert } from "../../common";
+import { ArrayUtils, Assert, CommonError } from "../../common";
 import { NodeIdMap, NodeIdMapIterator, XorNodeUtils } from ".";
 import { TXorNode, XorNode } from "./xorNode";
 import { Ast } from "../../language";
 
 // Builds up an TXorNode path starting from nodeId and goes up to the root of the Ast.
-export function assertAncestry(nodeIdMapCollection: NodeIdMap.Collection, nodeId: number): ReadonlyArray<TXorNode> {
-    const ancestryIds: number[] = [nodeId];
+export function assertAncestry(
+    nodeIdMapCollection: NodeIdMap.Collection,
+    nodeId: number,
+    depthLimit?: { readonly threshold: number; readonly locale: string },
+): ReadonlyArray<TXorNode> {
+    const ancestryIds: number[] = [];
+    let currentId: number | undefined = nodeId;
 
-    let parentId: number | undefined = nodeIdMapCollection.parentIdById.get(nodeId);
+    while (currentId !== undefined) {
+        if (depthLimit !== undefined && ancestryIds.length >= depthLimit.threshold) {
+            throw new CommonError.MaxDepthReachedError(depthLimit.threshold, depthLimit.locale);
+        }
 
-    while (parentId) {
-        ancestryIds.push(parentId);
-        parentId = nodeIdMapCollection.parentIdById.get(parentId);
+        ancestryIds.push(currentId);
+        currentId = nodeIdMapCollection.parentIdById.get(currentId);
     }
 
     return NodeIdMapIterator.assertIterXor(nodeIdMapCollection, ancestryIds);

@@ -31,7 +31,7 @@ export async function tryParse(parseSettings: ParseSettings, lexerSnapshot: Lexe
             ? await tryParseEntryPoint(updatedSettings.parserEntryPoint, updatedSettings, lexerSnapshot)
             : await tryParseDocument(updatedSettings, lexerSnapshot);
     } catch (caught: unknown) {
-        if (caught instanceof CommonError.CancellationError) {
+        if (caught instanceof CommonError.CancellationError || caught instanceof CommonError.MaxDepthReachedError) {
             return ResultUtils.error(new CommonError.CommonError(caught));
         }
 
@@ -120,6 +120,7 @@ function ensureParseError(state: ParseState, error: Error, locale: string): Pars
 function defaultOverrides(parseSettings: ParseSettings): Partial<ParseState> {
     return {
         locale: parseSettings.locale,
+        maxDepthThreshold: parseSettings.maxDepthThreshold,
         cancellationToken: parseSettings.cancellationToken,
         traceManager: parseSettings.traceManager,
         parseBehavior: parseSettings.parseBehavior,
@@ -300,6 +301,11 @@ async function tryParseHelper<T extends Ast.TNode>(
     } catch (error: unknown) {
         Assert.isInstanceofError(error);
         CommonError.throwIfCancellationError(error);
+
+        // A depth failure terminates the operation, not just this syntax alternative.
+        if (error instanceof CommonError.MaxDepthReachedError) {
+            throw error;
+        }
 
         const result: InternalTriedParse = ResultUtils.error({
             innerError: ensureParseError(parseState, error, parseSettings.locale),

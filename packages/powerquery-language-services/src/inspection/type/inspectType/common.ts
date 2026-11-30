@@ -147,11 +147,13 @@ export async function getOrCreateScopeItemType(
     }
 
     state.computingNodeIds.add(nodeId);
-    const scopeType: Type.TPowerQueryType = await inspectScopeItem(state, scopeItem, trace.id);
-    state.computingNodeIds.delete(nodeId);
-    trace.exit();
 
-    return scopeType;
+    try {
+        return await inspectScopeItem(state, scopeItem, trace.id);
+    } finally {
+        state.computingNodeIds.delete(nodeId);
+        trace.exit();
+    }
 }
 
 export async function inspectScopeItem(
@@ -227,21 +229,21 @@ export async function inspectTypeFromChildAttributeIndex(
 }
 
 export async function inspectXor(
-    state: InspectTypeState,
+    parentState: InspectTypeState,
     xorNode: TXorNode,
     correlationId: number | undefined,
 ): Promise<Type.TPowerQueryType> {
-    const trace: Trace = state.traceManager.entry(
+    const trace: Trace = parentState.traceManager.entry(
         InspectionTraceConstant.InspectType,
         inspectXor.name,
         correlationId,
         TraceUtils.xorNodeDetails(xorNode),
     );
 
-    state.cancellationToken?.throwIfCancelled();
+    parentState.cancellationToken?.throwIfCancelled();
 
     const xorNodeId: number = xorNode.node.id;
-    const cached: Type.TPowerQueryType | undefined = state.typeById.get(xorNodeId);
+    const cached: Type.TPowerQueryType | undefined = parentState.typeById.get(xorNodeId);
 
     if (cached !== undefined) {
         trace.exit();
@@ -249,6 +251,15 @@ export async function inspectXor(
         return Promise.resolve(cached);
     }
 
+    const depth: number = parentState.typeResolutionDepth + 1;
+    const threshold: number = (parentState.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).typeResolution;
+
+    if (depth > threshold) {
+        trace.exit({ [TraceConstant.IsThrowing]: true });
+        throw new PQP.CommonError.MaxDepthReachedError(threshold, parentState.locale);
+    }
+
+    const state: InspectTypeState = { ...parentState, typeResolutionDepth: depth };
     let result: Type.TPowerQueryType;
 
     switch (xorNode.node.kind) {

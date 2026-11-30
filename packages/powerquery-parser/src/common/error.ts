@@ -1,11 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Localization, LocalizationUtils, Templates } from "../localization";
+import { DefaultLocale, Localization, LocalizationUtils, Templates } from "../localization";
 import { Assert } from ".";
 import { ICancellationToken } from "./cancellationToken/ICancellationToken";
 
-export type TInnerCommonError = CancellationError | InvariantError | UnknownError;
+export type TInnerCommonError = CancellationError | InvariantError | MaxDepthReachedError | UnknownError;
 
 export class CommonError extends Error {
     readonly innerError: TInnerCommonError;
@@ -37,6 +37,16 @@ export class InvariantError extends Error {
     }
 }
 
+export class MaxDepthReachedError extends Error {
+    constructor(
+        readonly threshold: number,
+        locale: string = DefaultLocale,
+    ) {
+        super(Localization.error_common_maxDepthReached(LocalizationUtils.getLocalizationTemplates(locale), threshold));
+        Object.setPrototypeOf(this, MaxDepthReachedError.prototype);
+    }
+}
+
 export class UnknownError extends Error {
     constructor(
         readonly innerError: unknown,
@@ -65,7 +75,12 @@ export function isCancellationError(error: Error): error is CancellationError {
 }
 
 export function isTInnerCommonError(error: unknown): error is TInnerCommonError {
-    return error instanceof CancellationError || error instanceof InvariantError || error instanceof UnknownError;
+    return (
+        error instanceof CancellationError ||
+        error instanceof InvariantError ||
+        error instanceof MaxDepthReachedError ||
+        error instanceof UnknownError
+    );
 }
 
 export function throwIfCancellationError(error: Error): void {

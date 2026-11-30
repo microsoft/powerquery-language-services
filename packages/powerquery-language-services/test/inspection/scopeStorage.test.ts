@@ -31,6 +31,32 @@ interface Value {
 }
 
 describe("Shared scope storage", () => {
+    it("rejects scope ancestry beyond the configured depth before publishing a scope", async () => {
+        const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
+        const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
+        const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
+        const tried: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+            parsed.nodeIdMapCollection,
+            undefined,
+            target,
+            scopes,
+        );
+
+        expect(PQP.ResultUtils.assertError(tried).innerError).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+        expect(scopes.scopes.size).to.equal(0);
+
+        const root: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+            parsed.nodeIdMapCollection,
+            undefined,
+            parsed.ast.id,
+            scopes,
+        );
+
+        expect(PQP.ResultUtils.isOk(root)).to.equal(true);
+    });
+
     it("does not enumerate inherited bindings when constructing or looking up an overlay", () => {
         const parent: Map<string, Value> = new Map([["parent", { id: 1 }]]);
         const own: Map<string, Value> = new Map([["own", { id: 2 }]]);
