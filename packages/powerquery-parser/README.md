@@ -52,7 +52,8 @@ Document deviations from the language specification in [specification.md](specif
 `CommonSettings.maxDepthThreshold` is optional and contains limits for `parsing`, `disambiguation`,
 `typeResolution`, and `scopeResolution`. If omitted, the limits are `650`, `20`, `650`, and `650`,
 respectively, based on twice the connector-only benchmark maxima, rounded up. Operations may reach
-the configured depth; attempting to go deeper produces a localized `CommonError.MaxDepthReachedError`.
+the configured depth; attempting to go deeper returns a localized `CommonError.MaxDepthReachedError`
+from operations that return a result.
 These limits count parser contexts when opened, nested ambiguous reads, uncached type inspections,
 and scope ancestry nodes, respectively. They do not limit the final AST height or total heap usage.
 

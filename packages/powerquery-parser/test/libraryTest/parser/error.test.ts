@@ -53,24 +53,19 @@ async function assertGetCsvContinuationError(text: string): Promise<ParseError.E
 }
 
 describe("Common.MaxDepthReachedError", () => {
-    it("preserves the error and formats its threshold when the requested locale has no translation", () => {
+    it("preserves the error and formats its threshold in the requested locale", () => {
         const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(137, "fr-FR");
         const commonError: CommonError.CommonError = CommonError.ensureCommonError(error, "fr-FR");
 
         expect(commonError.innerError).to.equal(error);
-        expect(commonError.message).to.equal("The maximum depth of 137 was reached.");
+        expect(commonError.message).to.equal("La profondeur maximale de 137 a été atteinte.");
     });
 
-    it("substitutes the threshold into a supplied translation", () => {
-        expect(
-            Localization.error_common_maxDepthReached(
-                {
-                    ...Templates.DefaultTemplates,
-                    error_common_maxDepthReached: "Profondeur maximale atteinte : {threshold}.",
-                },
-                42,
-            ),
-        ).to.equal("Profondeur maximale atteinte : 42.");
+    it("includes the configured threshold in every supported locale", () => {
+        for (const locale of Templates.TemplatesByLocale.keys()) {
+            const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(137, locale);
+            expect(error.message, locale).to.include("137");
+        }
     });
 });
 
@@ -102,6 +97,25 @@ describe("Parser.Error", () => {
         );
 
         expect(TaskUtils.isParseStageOk(tried)).to.equal(true);
+    });
+
+    it("does not try section parsing after expression parsing reaches its depth limit", async () => {
+        const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+            {
+                ...DefaultSettings,
+                maxDepthThreshold: { ...DefaultMaxDepthThreshold, parsing: 1 },
+                parser: {
+                    ...DefaultSettings.parser,
+                    readSectionDocument: () => {
+                        throw new Error("Section fallback must not run after a depth failure");
+                    },
+                },
+            },
+            "1",
+        );
+
+        TaskUtils.assertIsParseStageCommonError(tried);
+        expect(tried.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
     });
 
     it("RequiredParameterAfterOptionalParameterError: (optional x, y) => x", async () => {

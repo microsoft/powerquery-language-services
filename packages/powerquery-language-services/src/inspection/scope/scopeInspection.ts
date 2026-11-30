@@ -58,11 +58,21 @@ export async function tryNodeScope(
         initialCorrelationId: trace.id,
     };
 
+    const triedAncestry: PQP.Result<ReadonlyArray<TXorNode>, PQP.CommonError.CommonError> = AncestryUtils.tryAncestry(
+        nodeIdMapCollection,
+        nodeId,
+        (settings.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).scopeResolution,
+        settings.locale,
+    );
+
+    if (ResultUtils.isError(triedAncestry)) {
+        trace.exit({ [TraceConstant.IsError]: true });
+
+        return triedAncestry;
+    }
+
     const result: TriedNodeScope = await ResultUtils.ensureResultAsync(async () => {
-        const ancestry: ReadonlyArray<TXorNode> = AncestryUtils.assertAncestry(nodeIdMapCollection, nodeId, {
-            threshold: (settings.maxDepthThreshold ?? PQP.DefaultMaxDepthThreshold).scopeResolution,
-            locale: settings.locale,
-        });
+        const ancestry: ReadonlyArray<TXorNode> = triedAncestry.value;
 
         if (ancestry.length === 0) {
             throw new PQP.CommonError.InvariantError(`expected ancestry to have at least one node`, { nodeId });
@@ -113,13 +123,16 @@ export async function assertGetOrCreateNodeScope(
         scopeById,
     );
 
-    if (ResultUtils.isError(triedNodeScope)) {
+    if (
+        ResultUtils.isError(triedNodeScope) &&
+        !(triedNodeScope.error.innerError instanceof PQP.CommonError.MaxDepthReachedError)
+    ) {
         trace.exit({ [TraceConstant.IsThrowing]: true });
 
         throw triedNodeScope.error;
     }
 
-    trace.exit({ [TraceConstant.IsThrowing]: false });
+    trace.exit({ [TraceConstant.IsThrowing]: false, [TraceConstant.IsError]: ResultUtils.isError(triedNodeScope) });
 
     return triedNodeScope;
 }

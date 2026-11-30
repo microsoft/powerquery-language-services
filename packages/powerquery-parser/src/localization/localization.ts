@@ -3,7 +3,7 @@
 
 import { Assert, StringUtils } from "../common";
 import { SequenceKind, TokenWithColumnNumber } from "../parser/error";
-import { DefaultTemplates, ILocalizationTemplates } from "./templates";
+import { ILocalizationTemplates } from "./templates";
 import { LexError } from "../lexer";
 import { ParseError } from "../parser";
 import { Token } from "../language";
@@ -215,7 +215,7 @@ export const Localization: ILocalization = {
 
     error_common_maxDepthReached: (templates: ILocalizationTemplates, threshold: number) =>
         StringUtils.assertGetFormatted(
-            templates.error_common_maxDepthReached ?? DefaultTemplates.error_common_maxDepthReached,
+            templates.error_common_maxDepthReached,
             new Map([["threshold", String(threshold)]]),
         ),
 

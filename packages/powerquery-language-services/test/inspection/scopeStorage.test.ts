@@ -35,7 +35,7 @@ describe("Shared scope storage", () => {
         const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
         const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
         const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
-        const tried: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+        const tried: Inspection.TriedNodeScope = await Inspection.assertGetOrCreateNodeScope(
             { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
             parsed.nodeIdMapCollection,
             undefined,

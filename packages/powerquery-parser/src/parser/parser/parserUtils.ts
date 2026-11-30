@@ -213,6 +213,17 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseExpressionResult;
     }
 
+    const expressionError: ParseError.TParseError = parseExpressionResult.error.innerError;
+
+    if (
+        expressionError instanceof CommonError.CommonError &&
+        expressionError.innerError instanceof CommonError.MaxDepthReachedError
+    ) {
+        trace.exit();
+
+        return ResultUtils.error(expressionError);
+    }
+
     // If the expression parse failed, try parsing as a section document.
     const parseSectionResult: InternalTriedParse = await tryParseSectionDocument(parseSettings, lexerSnapshot);
 
@@ -222,12 +233,16 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseSectionResult;
     }
 
-    // If both parse attempts fail then return the instance with the most tokens consumed.
-    // On ties fallback to the expression parse attempt.
+    // A depth failure takes precedence over syntax errors. Otherwise prefer the most tokens consumed.
+    const sectionError: ParseError.TParseError = parseSectionResult.error.innerError;
+    const sectionReachedDepthLimit: boolean =
+        sectionError instanceof CommonError.CommonError &&
+        sectionError.innerError instanceof CommonError.MaxDepthReachedError;
+
     const errorResult: TriedParse = ResultUtils.error(
-        parseExpressionResult.error.tokensConsumed >= parseSectionResult.error.tokensConsumed
-            ? parseExpressionResult.error.innerError
-            : parseSectionResult.error.innerError,
+        sectionReachedDepthLimit || parseSectionResult.error.tokensConsumed > parseExpressionResult.error.tokensConsumed
+            ? sectionError
+            : expressionError,
     );
 
     trace.exit();
@@ -301,11 +316,6 @@ async function tryParseHelper<T extends Ast.TNode>(
     } catch (error: unknown) {
         Assert.isInstanceofError(error);
         CommonError.throwIfCancellationError(error);
-
-        // A depth failure terminates the operation, not just this syntax alternative.
-        if (error instanceof CommonError.MaxDepthReachedError) {
-            throw error;
-        }
 
         const result: InternalTriedParse = ResultUtils.error({
             innerError: ensureParseError(parseState, error, parseSettings.locale),
