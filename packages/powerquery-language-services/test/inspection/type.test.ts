@@ -2443,17 +2443,45 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.UnaryExpression}`, () => {
+            function abstractUnaryFunction(
+                parameter: Type.TPrimitiveType,
+                outcomes: Type.TPowerQueryType[],
+            ): Type.DefinedFunction {
+                return TypeUtils.definedFunction(
+                    false,
+                    [
+                        {
+                            nameLiteral: "x",
+                            isOptional: false,
+                            isNullable: false,
+                            type: parameter.kind,
+                        },
+                    ],
+                    anyUnion(outcomes),
+                );
+            }
             const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
                 [`+null`, Type.NullInstance],
                 [`-null`, Type.NullInstance],
                 [`not null`, Type.NullInstance],
                 [`not - null`, Type.NullInstance],
-                [`let f = (x as anynonnull) => not x in f(true)`, anyUnion([Type.LogicalInstance, Type.NoneInstance])],
                 [
-                    `let f = (x as any) => -x in f(1)`,
-                    anyUnion([Type.NumberInstance, Type.DurationInstance, Type.NoneInstance, Type.NullInstance]),
+                    `(x as anynonnull) => not x`,
+                    abstractUnaryFunction(Type.AnyNonNullInstance, [Type.LogicalInstance, Type.NoneInstance]),
                 ],
-                [`let f = (x as any) => not -x in f(null)`, anyUnion([Type.NoneInstance, Type.NullInstance])],
+                [
+                    `(x as any) => -x`,
+                    abstractUnaryFunction(Type.AnyInstance, [
+                        Type.NumberInstance,
+                        Type.DurationInstance,
+                        Type.NoneInstance,
+                        Type.NullInstance,
+                    ]),
+                ],
+                [
+                    `(x as any) => not -x`,
+                    abstractUnaryFunction(Type.AnyInstance, [Type.NoneInstance, Type.NullInstance]),
+                ],
                 [`let f = (x as nullable text) => -x in f(null)`, anyUnion([Type.NoneInstance, Type.NullInstance])],
                 [
                     `let f = (x as nullable number) => not x in f(null)`,
