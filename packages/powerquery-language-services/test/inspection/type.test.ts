@@ -2460,6 +2460,7 @@ describe(`Inspection - Type`, () => {
                     anyUnion(outcomes),
                 );
             }
+
             const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
                 [`+null`, Type.NullInstance],
                 [`-null`, Type.NullInstance],
