@@ -53,7 +53,7 @@ export async function readAmbiguous<T extends Ast.TNode>(
             variantResult = ResultUtils.ok(node);
         } catch (error: unknown) {
             Assert.isInstanceofError(error);
-            CommonError.throwIfCancellationError(error);
+            CommonError.throwIfEarlyExitError(error);
 
             if (!ParseError.isTInnerParseError(error)) {
                 throw error;
