@@ -88,6 +88,21 @@ export async function tryNodeScope(
     return result;
 }
 
+export async function tryGetOrCreateNodeScope(
+    settings: PQP.CommonSettings,
+    nodeIdMapCollection: NodeIdMap.Collection,
+    eachScopeById: TypeById | undefined,
+    nodeId: number,
+    // scopeById may get mutated by adding new entries.
+    scopeById: ScopeById,
+): Promise<TriedNodeScope> {
+    const nodeScope: NodeScope | undefined = scopeById.scopes.get(nodeId);
+
+    return nodeScope !== undefined
+        ? ResultUtils.ok(nodeScope)
+        : await tryNodeScope(settings, nodeIdMapCollection, eachScopeById, nodeId, scopeById);
+}
+
 export async function assertGetOrCreateNodeScope(
     settings: PQP.CommonSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
@@ -95,7 +110,7 @@ export async function assertGetOrCreateNodeScope(
     nodeId: number,
     // scopeById may get mutated by adding new entries.
     scopeById: ScopeById,
-): Promise<Inspection.TriedNodeScope> {
+): Promise<NodeScope> {
     const trace: Trace = settings.traceManager.entry(
         InspectionTraceConstant.InspectScope,
         assertGetOrCreateNodeScope.name,
@@ -107,15 +122,7 @@ export async function assertGetOrCreateNodeScope(
         initialCorrelationId: trace.id,
     };
 
-    const nodeScope: NodeScope | undefined = scopeById.scopes.get(nodeId);
-
-    if (nodeScope !== undefined) {
-        trace.exit({ [TraceConstant.IsThrowing]: false });
-
-        return ResultUtils.ok(nodeScope);
-    }
-
-    const triedNodeScope: TriedNodeScope = await tryNodeScope(
+    const triedNodeScope: TriedNodeScope = await tryGetOrCreateNodeScope(
         updatedSettings,
         nodeIdMapCollection,
         eachScopeById,
@@ -123,18 +130,15 @@ export async function assertGetOrCreateNodeScope(
         scopeById,
     );
 
-    if (
-        ResultUtils.isError(triedNodeScope) &&
-        !(triedNodeScope.error.innerError instanceof PQP.CommonError.MaxDepthReachedError)
-    ) {
+    if (ResultUtils.isError(triedNodeScope)) {
         trace.exit({ [TraceConstant.IsThrowing]: true });
 
         throw triedNodeScope.error;
     }
 
-    trace.exit({ [TraceConstant.IsThrowing]: false, [TraceConstant.IsError]: ResultUtils.isError(triedNodeScope) });
+    trace.exit({ [TraceConstant.IsThrowing]: false });
 
-    return triedNodeScope;
+    return triedNodeScope.value;
 }
 
 interface ScopeInspectionState extends Pick<PQP.CommonSettings, "traceManager"> {

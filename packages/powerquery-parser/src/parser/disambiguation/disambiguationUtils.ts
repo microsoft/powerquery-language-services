@@ -274,11 +274,7 @@ export async function disambiguateParenthesis(
                     await parser.readNullablePrimitiveType(state, parser, trace.id);
                 } catch (error: unknown) {
                     Assert.isInstanceofError(error);
-                    CommonError.throwIfCancellationError(error);
-
-                    if (error instanceof CommonError.MaxDepthReachedError) {
-                        throw error;
-                    }
+                    CommonError.throwIfEarlyExitError(error);
 
                     // eslint-disable-next-line no-await-in-loop
                     await parser.restoreCheckpoint(state, checkpoint);

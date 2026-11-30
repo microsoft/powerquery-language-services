@@ -3,11 +3,11 @@
 
 import "mocha";
 import * as JaroWinkler from "../../src/jaroWinkler";
-import { Assert, MapUtils } from "@microsoft/powerquery-parser";
+import { Assert, CommonError, DefaultMaxDepthThreshold, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
 import { Mock, mock } from "node:test";
 import { expect } from "chai";
 
-import { Diagnostic, DiagnosticErrorCode, Library, Position, ValidationSettings } from "../../src";
+import { Diagnostic, DiagnosticErrorCode, Library, Position, validate, ValidationSettings } from "../../src";
 import { SimpleValidateNoneSettings, TestLibraryName } from "../testConstants";
 import { TestConstants, TestUtils } from "..";
 import { assertLessWhenSuppressed } from "../testUtils/validationTestUtils";
@@ -94,6 +94,20 @@ async function assertUnknownIdentifierSuggestions(
 }
 
 describe("Validation - UnknownIdentifier", () => {
+    it("returns a depth-limit error rather than skipping identifiers whose scope could not be inspected", async () => {
+        const triedValidation: Awaited<ReturnType<typeof validate>> = await validate(
+            TestUtils.mockDocument("let foo = 1 in bar"),
+            TestConstants.SimpleLibraryAnalysisSettings,
+            {
+                ...UnknownIdentifierSettings,
+                checkUnknownIdentifiers: true,
+                maxDepthThreshold: { ...DefaultMaxDepthThreshold, scopeResolution: 1 },
+            },
+        );
+
+        expect(ResultUtils.assertError(triedValidation).innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+    });
+
     describe(`checkUnknownIdentifiers = false`, () => {
         it(`argument count suppressed`, async () => {
             const text: string = `let foo = 1 in bar`;

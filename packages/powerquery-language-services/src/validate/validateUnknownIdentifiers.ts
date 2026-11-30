@@ -69,10 +69,7 @@ export async function validateUnknownIdentifiers(
             typeCache.scopeById,
         );
 
-        if (
-            ResultUtils.isError(triedNodeScope) &&
-            triedNodeScope.error.innerError instanceof CommonError.MaxDepthReachedError
-        ) {
+        if (ResultUtils.isError(triedNodeScope) && CommonError.isEarlyExitError(triedNodeScope.error.innerError)) {
             throw triedNodeScope.error;
         }
 

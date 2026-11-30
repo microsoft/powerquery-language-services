@@ -832,16 +832,13 @@ export class AnalysisBase implements Analysis {
         const triedCurrentInvokeExpression: Inspection.TriedCurrentInvokeExpression | undefined =
             await this.inspectCurrentInvokeExpression(position, trace.id, cancellationTokenOverride);
 
-        if (triedCurrentInvokeExpression !== undefined && ResultUtils.isError(triedCurrentInvokeExpression)) {
-            const error: CommonError.CommonError = triedCurrentInvokeExpression.error;
-
-            if (
-                error.innerError instanceof CommonError.CancellationError ||
-                error.innerError instanceof CommonError.MaxDepthReachedError
-            ) {
-                trace.exit({ [TraceConstant.IsThrowing]: true });
-                throw error;
-            }
+        if (
+            triedCurrentInvokeExpression !== undefined &&
+            ResultUtils.isError(triedCurrentInvokeExpression) &&
+            CommonError.isEarlyExitError(triedCurrentInvokeExpression.error.innerError)
+        ) {
+            trace.exit({ [TraceConstant.IsThrowing]: true });
+            throw triedCurrentInvokeExpression.error;
         }
 
         if (

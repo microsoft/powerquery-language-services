@@ -9,7 +9,7 @@ import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/par
 
 import { Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
-import { NodeScope, ParameterScopeItem, ScopeItemKind, tryNodeScope, TScopeItem } from "../../scope";
+import { NodeScope, ParameterScopeItem, ScopeItemKind, tryGetOrCreateNodeScope, TScopeItem } from "../../scope";
 import { inspectTypeConstant } from "./inspectTypeConstant";
 import { inspectTypeEachExpression } from "./inspectTypeEachExpression";
 import { inspectTypeErrorHandlingExpression } from "./inspectTypeErrorHandlingExpression";
@@ -98,15 +98,7 @@ export async function getOrCreateScope(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const nodeScope: NodeScope | undefined = updatedState.scopeById.scopes.get(nodeId);
-
-    if (nodeScope !== undefined) {
-        trace.exit();
-
-        return ResultUtils.ok(nodeScope);
-    }
-
-    const result: Inspection.TriedNodeScope = await tryNodeScope(
+    const result: Inspection.TriedNodeScope = await tryGetOrCreateNodeScope(
         updatedState,
         state.nodeIdMapCollection,
         state.eachScopeById,

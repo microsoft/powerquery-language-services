@@ -74,6 +74,10 @@ export function isCancellationError(error: Error): error is CancellationError {
     return error instanceof CancellationError;
 }
 
+export function isEarlyExitError(error: unknown): error is CancellationError | MaxDepthReachedError {
+    return error instanceof CancellationError || error instanceof MaxDepthReachedError;
+}
+
 export function isTInnerCommonError(error: unknown): error is TInnerCommonError {
     return (
         error instanceof CancellationError ||
@@ -85,6 +89,12 @@ export function isTInnerCommonError(error: unknown): error is TInnerCommonError 
 
 export function throwIfCancellationError(error: Error): void {
     if (isCancellationError(error)) {
+        throw error;
+    }
+}
+
+export function throwIfEarlyExitError(error: Error): void {
+    if (isEarlyExitError(error)) {
         throw error;
     }
 }

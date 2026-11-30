@@ -11,6 +11,7 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { expect } from "chai";
+import { rejects } from "node:assert/strict";
 
 import {
     createBindingScopeMap,
@@ -35,8 +36,20 @@ describe("Shared scope storage", () => {
         const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
         const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
         const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
-        const tried: Inspection.TriedNodeScope = await Inspection.assertGetOrCreateNodeScope(
-            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+        const settings: PQP.CommonSettings = {
+            ...PQP.DefaultSettings,
+            maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 },
+        };
+
+        await rejects(
+            Inspection.assertGetOrCreateNodeScope(settings, parsed.nodeIdMapCollection, undefined, target, scopes),
+            (error: unknown) =>
+                error instanceof PQP.CommonError.CommonError &&
+                error.innerError instanceof PQP.CommonError.MaxDepthReachedError,
+        );
+
+        const tried: Inspection.TriedNodeScope = await Inspection.tryGetOrCreateNodeScope(
+            settings,
             parsed.nodeIdMapCollection,
             undefined,
             target,
@@ -47,7 +60,7 @@ describe("Shared scope storage", () => {
         expect(scopes.scopes.size).to.equal(0);
 
         const root: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
-            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+            settings,
             parsed.nodeIdMapCollection,
             undefined,
             parsed.ast.id,
@@ -55,6 +68,28 @@ describe("Shared scope storage", () => {
         );
 
         expect(PQP.ResultUtils.isOk(root)).to.equal(true);
+    });
+
+    it("reuses a cached scope even when the current depth limit would prevent rebuilding it", async () => {
+        const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
+        const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
+        const scopes: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
+        const scope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
+            PQP.DefaultSettings,
+            parsed.nodeIdMapCollection,
+            undefined,
+            target,
+            scopes,
+        );
+        const tried: Inspection.TriedNodeScope = await Inspection.tryGetOrCreateNodeScope(
+            { ...PQP.DefaultSettings, maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, scopeResolution: 1 } },
+            parsed.nodeIdMapCollection,
+            undefined,
+            target,
+            scopes,
+        );
+
+        expect(PQP.ResultUtils.assertOk(tried)).to.equal(scope);
     });
 
     it("does not enumerate inherited bindings when constructing or looking up an overlay", () => {
