@@ -80,9 +80,11 @@ describe(`Inspection - Type`, () => {
             text: params.text,
             inspectionSettings: ExtendedInspectionSettings,
         });
+
         if (!TypeUtils.isDefinedFunction(inferred)) {
             expect.fail(`Expected a function for ${params.text}`);
         }
+
         expect(TypeUtils.isEqualType(inferred.returnType, params.expected), params.text).to.equal(true);
     }
 
