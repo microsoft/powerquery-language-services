@@ -91,6 +91,7 @@ function inspectUnaryOperation(
             correlationId,
         );
     } else if (expressionType.kind === Type.TypeKind.Any || expressionType.kind === Type.TypeKind.AnyNonNull) {
+        // These types describe possible operands, not a single operand kind that the operator can accept or reject.
         const alternatives: Array<Type.TPowerQueryType> = [
             inspectTypeUnaryNumberOrDuration(Type.NumberInstance, operators),
             inspectTypeUnaryNumberOrDuration(Type.DurationInstance, operators),
@@ -98,6 +99,7 @@ function inspectUnaryOperation(
             Type.NoneInstance, // All other non-null operand kinds raise an error.
         ];
 
+        // Plain `any` already includes null; `anynonnull` needs an explicit nullable wrapper to admit it.
         if (expressionType.kind === Type.TypeKind.Any || expressionType.isNullable) {
             alternatives.push(Type.NullInstance);
         }
