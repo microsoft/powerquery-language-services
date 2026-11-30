@@ -134,6 +134,7 @@ describe("StringUtils", () => {
         it(`-0x1`, () => expect(StringUtils.normalizeNumber(`-0x1`)).to.equal("-0x1"));
         it(`0X1`, () => expect(StringUtils.normalizeNumber(`0X1`)).to.equal("0x1"));
         it(`-0X1`, () => expect(StringUtils.normalizeNumber(`-0X1`)).to.equal("-0x1"));
+
         for (const [text, expected] of [
             ["-#infinity", "-Infinity"],
             ["-+-#infinity", "Infinity"],
