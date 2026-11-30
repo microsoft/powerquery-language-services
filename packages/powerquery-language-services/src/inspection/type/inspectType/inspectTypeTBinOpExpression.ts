@@ -289,6 +289,7 @@ function inspectBinaryOperation(
         }
 
         // The non-null pair fails, but substituting null on either side can select a different operator rule.
+        // Keep the opposite operand non-null in each single-null case: asymmetric operators distinguish left from right.
         const outcomes: Type.TPowerQueryType[] = [Type.NoneInstance];
 
         if (leftType.isNullable) {
@@ -316,6 +317,7 @@ function inspectBinaryOperation(
         }
 
         if (leftType.isNullable && rightType.isNullable) {
+            // Both-null is a separate case: `null < null` returns null even if neither non-null kind is orderable.
             outcomes.push(
                 inspectBinaryOperation(state, Type.NullInstance, operatorKind, Type.NullInstance, correlationId),
             );
