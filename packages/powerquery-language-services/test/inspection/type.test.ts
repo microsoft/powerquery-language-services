@@ -16,14 +16,18 @@ describe(`Inspection - Type`, () => {
         const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(PQP.DefaultSettings, "(1)");
         PQP.TaskUtils.assertIsParseStageOk(parsed);
         const cache: Inspection.TypeCache = Inspection.TypeCacheUtils.emptyCache();
-        const settings = (typeResolution: number): InspectionSettings => ({
-            ...PQP.DefaultSettings,
-            eachScopeById: undefined,
-            isWorkspaceCacheAllowed: false,
-            library: Library.NoOpLibrary,
-            typeStrategy: TypeStrategy.Extended,
-            maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, typeResolution },
-        });
+
+        function settings(typeResolution: number): InspectionSettings {
+            return {
+                ...PQP.DefaultSettings,
+                eachScopeById: undefined,
+                isWorkspaceCacheAllowed: false,
+                library: Library.NoOpLibrary,
+                typeStrategy: TypeStrategy.Extended,
+                maxDepthThreshold: { ...PQP.DefaultMaxDepthThreshold, typeResolution },
+            };
+        }
+
         const rejected: Inspection.TriedType = await Inspection.tryType(
             settings(1),
             parsed.nodeIdMapCollection,
@@ -32,6 +36,7 @@ describe(`Inspection - Type`, () => {
         );
 
         expect(PQP.ResultUtils.assertError(rejected).innerError).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+
         const allowed: Inspection.TriedType = await Inspection.tryType(
             settings(2),
             parsed.nodeIdMapCollection,

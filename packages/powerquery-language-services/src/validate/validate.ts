@@ -23,7 +23,7 @@ export async function validate(
     analysisSettings: AnalysisSettings,
     validationSettings: ValidationSettings,
 ): Promise<Result<ValidateOk | undefined, CommonError.CommonError>> {
-    const validateDocument = async (): Promise<Result<ValidateOk | undefined, CommonError.CommonError>> => {
+    async function validateDocument(): Promise<Result<ValidateOk | undefined, CommonError.CommonError>> {
         const trace: Trace = validationSettings.traceManager.entry(
             ValidationTraceConstant.Validation,
             validate.name,
@@ -115,11 +115,12 @@ export async function validate(
         trace.exit();
 
         return ResultUtils.ok(result);
-    };
+    }
 
     const triedValidation: Result<
         Result<ValidateOk | undefined, CommonError.CommonError>,
         CommonError.CommonError
     > = await ResultUtils.ensureResultAsync(validateDocument, validationSettings.locale);
+
     return ResultUtils.isOk(triedValidation) ? triedValidation.value : triedValidation;
 }

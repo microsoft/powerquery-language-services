@@ -75,7 +75,7 @@ describe("Parser.Error", () => {
         ["disambiguation", "((1))", 2],
     ] as const) {
         it(`allows the ${kind} limit and returns a common error past it`, async () => {
-            const settings = (threshold: number): Settings => ({
+            const settings: (threshold: number) => Settings = (threshold: number): Settings => ({
                 ...DefaultSettings,
                 maxDepthThreshold: { ...DefaultMaxDepthThreshold, [kind]: threshold },
             });

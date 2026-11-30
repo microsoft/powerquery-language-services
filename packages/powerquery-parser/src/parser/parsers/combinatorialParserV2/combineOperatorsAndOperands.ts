@@ -5,9 +5,9 @@ import { ArrayUtils, Assert, CommonError, MapUtils } from "../../../common";
 import { Ast, AstUtils, Constant, ConstantUtils, Token } from "../../../language";
 import { CombinatorialParserV2TraceConstant, OperatorsAndOperands, TOperand } from "./commonTypes";
 import { NodeIdMap, ParseContext, ParseContextUtils } from "../..";
+import { ParseState, ParseStateUtils } from "../../parseState";
 import { NaiveParseSteps } from "..";
 import { Parser } from "../../parser";
-import { ParseState, ParseStateUtils } from "../../parseState";
 import { Trace } from "../../../common/trace";
 
 // Takes N operators and N+1 operands.
@@ -57,6 +57,7 @@ export function combineOperatorsAndOperands(
         const right: TOperand = ArrayUtils.assertGet(operands, leftOperandIndex + 1);
 
         ParseStateUtils.assertNewContextDepth(state, placeholderContextNodeId);
+
         const binOpParseContext: ParseContext.TNode = ParseContextUtils.startContext(
             state.contextState,
             nodeKind,

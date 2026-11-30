@@ -49,15 +49,6 @@ The parser implements recursive-descent and combinatorial parsing strategies for
 [Power Query M language specification](https://docs.microsoft.com/en-us/powerquery-m/power-query-m-language-specification).
 Document deviations from the language specification in [specification.md](specification.md).
 
-`CommonSettings.maxDepthThreshold` is optional and contains limits for `parsing`, `disambiguation`,
-`typeResolution`, and `scopeResolution`. If omitted, the limits are `650`, `20`, `650`, and `650`,
-respectively, based on twice the connector-only benchmark maxima, rounded up. Operations may reach
-the configured depth; attempting to go deeper returns a localized `CommonError.MaxDepthReachedError`
-from operations that return a result. Like cancellation, exceeding the limit stops the operation
-rather than triggering a syntax fallback.
-These limits count parser contexts when opened, nested ambiguous reads, uncached type inspections,
-and scope ancestry nodes, respectively. They do not limit the final AST height or total heap usage.
-
 ### Style
 
 This project uses [prettier](https://github.com/prettier/prettier) as the primary source of style enforcement. Additional style requirements are located in [style.md](style.md).

@@ -9,14 +9,21 @@ import {
     TAmbiguousBracketNode,
     TAmbiguousParenthesisNode,
 } from "./disambiguation";
-import { ArrayUtils, Assert, CommonError, Result, ResultUtils, TypeScriptUtils } from "../../common";
+import {
+    ArrayUtils,
+    Assert,
+    CommonError,
+    DefaultMaxDepthThreshold,
+    Result,
+    ResultUtils,
+    TypeScriptUtils,
+} from "../../common";
 import { Ast, AstUtils, Constant, Token } from "../../language";
 import { Parser, ParseStateCheckpoint } from "../parser";
 import { ParseState, ParseStateUtils } from "../parseState";
 import { Trace, TraceConstant } from "../../common/trace";
 import { NodeIdMapUtils } from "../nodeIdMap";
 import { ParseError } from "..";
-import { DefaultMaxDepthThreshold } from "../../common/commonSettings";
 
 // For each given parse function it'll create a deep copy of the state then parse with the function.
 // Mutates the given state to whatever parse state which matched the most amount of tokens.
@@ -228,6 +235,8 @@ async function withDisambiguationDepth<T>(state: ParseState, read: () => Promise
     try {
         return await read();
     } finally {
+        // The nested read is awaited before restoring the caller's depth.
+        // eslint-disable-next-line require-atomic-updates
         state.disambiguationDepth = previousDepth;
     }
 }

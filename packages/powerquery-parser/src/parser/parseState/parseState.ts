@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Disambiguation } from "../disambiguation";
 import { ICancellationToken, MaxDepthThreshold } from "../../common";
+import { Disambiguation } from "../disambiguation";
 import { LexerSnapshot } from "../../lexer";
 import { ParseBehavior } from "../parseBehavior";
 import { ParseContext } from "..";
