@@ -35,6 +35,18 @@ npm test
 Run `npm run validate:release` after building when changing package metadata, exports, release tooling, or other
 packaged-consumer behavior.
 
+### Required lint check before pushing
+
+- Before every push, run the owning workspace's ESLint configuration with `--max-warnings 0` on every
+  added, renamed, or modified ESLint-covered file in the PR diff, including tests. Lint the exact revision
+  being pushed, after the last edit or autofix. Builds, tests, `git diff --check`, and green CI do not replace this check.
+- When ESLint reports autofixable findings, run ESLint with `--fix` on the affected changed files and review the diff.
+  Correct any remaining new findings manually, then rerun the final lint check without `--fix`.
+- Do not push with lint errors or new warnings. If a changed file already has warnings, compare the individual
+  diagnostics against the PR merge base using the same ESLint configuration. Proceed only if all remaining
+  warnings are pre-existing; an unchanged warning count alone is not sufficient.
+- If there are no ESLint-covered files in the diff, the check is not applicable.
+
 ### Blocking validation findings
 
 - When changing a test expectation, justify the new result from the behavior being tested, not from the current
