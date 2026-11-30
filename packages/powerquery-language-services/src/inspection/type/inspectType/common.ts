@@ -368,9 +368,22 @@ export async function inspectXor(
             result = await inspectTypeIfExpression(state, xorNode, trace.id);
             break;
 
-        case Ast.NodeKind.IsExpression:
-            result = Type.LogicalInstance;
+        case Ast.NodeKind.IsExpression: {
+            const operand: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 0, trace.id);
+
+            if (operand.kind === Type.TypeKind.None) {
+                result = Type.NoneInstance;
+            } else if (
+                TypeUtils.isAnyUnion(operand) &&
+                !allForAnyUnion(operand, (member: Type.TPowerQueryType) => member.kind !== Type.TypeKind.None)
+            ) {
+                result = TypeUtils.anyUnion([Type.LogicalInstance, Type.NoneInstance], state.traceManager, trace.id);
+            } else {
+                result = Type.LogicalInstance;
+            }
+
             break;
+        }
 
         case Ast.NodeKind.InvokeExpression:
             result = await inspectTypeInvokeExpression(state, xorNode, trace.id);

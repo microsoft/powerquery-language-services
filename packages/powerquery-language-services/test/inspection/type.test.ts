@@ -1863,6 +1863,17 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.IsExpression}`, () => {
+            it(`propagates an error evaluating the tested value`, async () => {
+                await assertEqualRootType({ text: `(error "failed") is nullable number`, expected: Type.NoneInstance });
+            });
+
+            it(`preserves both logical and error outcomes for a mixed operand`, async () => {
+                await assertEqualRootType({
+                    text: `let f = (b as logical) => (if b then null else error "failed") is number in f(true)`,
+                    expected: anyUnion([Type.LogicalInstance, Type.NoneInstance]),
+                });
+            });
+
             it(`1 is text`, async () => {
                 await assertEqualRootType({
                     text: `1 is text`,
