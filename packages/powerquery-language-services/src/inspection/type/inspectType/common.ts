@@ -371,6 +371,8 @@ export async function inspectXor(
         case Ast.NodeKind.IsExpression: {
             const operand: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 0, trace.id);
 
+            // `is` needs a value to test. A definite error prevents the test; an error in a union
+            // prevents it only on that path, so the other paths can still produce a boolean.
             if (operand.kind === Type.TypeKind.None) {
                 result = Type.NoneInstance;
             } else if (
