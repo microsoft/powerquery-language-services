@@ -1913,6 +1913,30 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.LiteralExpression}`, () => {
+            for (const [text, normalizedLiteral] of [
+                ["#infinity", Infinity],
+                ["-#infinity", -Infinity],
+                ["-+-#infinity", Infinity],
+                ["#nan", NaN],
+                ["+#nan", NaN],
+                ["-#nan", NaN],
+            ] as const) {
+                it(`infers ${text} as a number literal`, async () => {
+                    const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                        text,
+                        inspectionSettings: ExtendedInspectionSettings,
+                    });
+
+                    expect(actual).to.deep.equal({
+                        kind: Type.TypeKind.Number,
+                        extendedKind: Type.ExtendedTypeKind.NumberLiteral,
+                        isNullable: false,
+                        literal: text,
+                        normalizedLiteral,
+                    });
+                });
+            }
+
             it(`true`, async () =>
                 await assertEqualRootType({
                     text: `true`,
@@ -2477,6 +2501,7 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const [text, operand, expected] of [
+                [`-foo`, TypeUtils.numberLiteral(false, -Infinity), TypeUtils.numberLiteral(false, Infinity)],
                 [`not foo`, Type.TrueInstance, Type.FalseInstance],
                 [`not not foo`, Type.NullableFalseInstance, Type.NullableFalseInstance],
                 [

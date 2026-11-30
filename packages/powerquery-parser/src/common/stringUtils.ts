@@ -4,6 +4,7 @@
 // tslint:disable-next-line: no-require-imports
 import GraphemeSplitter = require("grapheme-splitter");
 import { Assert, CommonError, Pattern } from ".";
+import { KeywordKind } from "../language/keyword/keyword";
 
 export function assertGet(text: string, index: number, message?: string, details?: object): string {
     return Assert.asDefined(
@@ -196,7 +197,11 @@ export function normalizeNumber(text: string): string | undefined {
     const [isPositive, charOffset]: [boolean, number] = getSign(text);
     const allButUnaryOperators: string = text.slice(charOffset);
 
-    if (isHex(allButUnaryOperators)) {
+    if (allButUnaryOperators === KeywordKind.HashInfinity) {
+        return isPositive ? "Infinity" : "-Infinity";
+    } else if (allButUnaryOperators === KeywordKind.HashNan) {
+        return "NaN";
+    } else if (isHex(allButUnaryOperators)) {
         return isPositive ? allButUnaryOperators.toLocaleLowerCase() : `-${allButUnaryOperators.toLocaleLowerCase()}`;
     } else if (regexMatchLength(Pattern.Numeric, allButUnaryOperators, 0) !== allButUnaryOperators.length) {
         return undefined;
