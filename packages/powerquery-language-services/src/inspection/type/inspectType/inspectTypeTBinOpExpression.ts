@@ -130,10 +130,12 @@ async function inspectLogicalOperation(
 
         for (const value of rightValues) {
             if (leftValues.has(!decisive)) {
+                // `true and rhs` and `false or rhs` have exactly the outcome of rhs.
                 results.add(value);
             }
 
             if (leftValues.has(null)) {
+                // With null on the left, only `and false`, `or true`, or a right-side error can displace null.
                 results.add(value === decisive || value === "error" ? value : null);
             }
         }
@@ -147,6 +149,7 @@ async function inspectLogicalOperation(
         }
     }
 
+    // Boolean outcomes above already carry nullability; a bare null needs its own entry when no boolean is possible.
     if (outcomes.length === 0 && results.has(null)) {
         outcomes.push(Type.NullInstance);
     }
@@ -172,6 +175,7 @@ function logicalOutcomes(operand: TXorNode, type: Type.TPowerQueryType): Set<Log
             }
         }
     } else if (type.kind === Type.TypeKind.Any || type.kind === Type.TypeKind.AnyNonNull) {
+        // An abstract operand can be either boolean or an invalid kind; plain `any` can also be null.
         results.add(true).add(false).add("error");
 
         if (type.kind === Type.TypeKind.Any) {
