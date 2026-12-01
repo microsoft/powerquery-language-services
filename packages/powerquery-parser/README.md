@@ -52,7 +52,9 @@ Document deviations from the language specification in [specification.md](specif
 `maxDepthThreshold.parsing` limits nesting during parsing, including temporary parser contexts and descendants
 that are moved deeper when operators are combined. Exceeding it returns a `CommonError` wrapping a
 `MaxDepthReachedError`. Parser settings accept independent overrides for `parsing` (default 650)
-and `disambiguation` (default 20). Inspection limits are configured by the language-service package.
+and `disambiguation` (default 20). The disambiguation limit counts nested speculative reads only,
+not expressions whose syntax is resolved by lookahead. Inspection limits are configured by the
+language-service package.
 
 ### Style
 

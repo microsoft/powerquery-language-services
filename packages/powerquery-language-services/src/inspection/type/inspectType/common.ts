@@ -9,7 +9,7 @@ import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/par
 
 import { DefaultInspectionMaxDepthThreshold, Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
-import { NodeScope, ParameterScopeItem, ScopeItemKind, tryGetOrCreateNodeScope, TScopeItem } from "../../scope";
+import { NodeScope, ParameterScopeItem, ScopeItemKind, tryNodeScope, TScopeItem } from "../../scope";
 import { inspectTypeConstant } from "./inspectTypeConstant";
 import { inspectTypeEachExpression } from "./inspectTypeEachExpression";
 import { inspectTypeErrorHandlingExpression } from "./inspectTypeErrorHandlingExpression";
@@ -98,7 +98,7 @@ export async function getOrCreateScope(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const result: Inspection.TriedNodeScope = await tryGetOrCreateNodeScope(
+    const result: Inspection.TriedNodeScope = await tryNodeScope(
         updatedState,
         state.nodeIdMapCollection,
         state.eachScopeById,

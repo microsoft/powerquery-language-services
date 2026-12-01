@@ -53,11 +53,16 @@ async function assertGetCsvContinuationError(text: string): Promise<ParseError.E
 
 describe("Common.MaxDepthReachedError", () => {
     it("preserves the error and formats its threshold in the requested locale", () => {
-        const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(137, "fr-FR");
-        const commonError: CommonError.CommonError = CommonError.ensureCommonError(error, "fr-FR");
+        const locale: string = "fr-FR";
+        const threshold: number = 137;
+        const template: string = Assert.asDefined(
+            Templates.TemplatesByLocale.get(locale.toLowerCase()),
+        ).error_common_maxDepthReached;
+        const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(threshold, locale);
+        const commonError: CommonError.CommonError = CommonError.ensureCommonError(error, locale);
 
         expect(commonError.innerError).to.equal(error);
-        expect(commonError.message).to.equal("La profondeur maximale de 137 a été atteinte.");
+        expect(commonError.message).to.equal(template.replace("{threshold}", threshold.toString()));
     });
 
     it("includes the configured threshold in every supported locale", () => {
@@ -69,25 +74,20 @@ describe("Common.MaxDepthReachedError", () => {
 });
 
 describe("Parser.Error", () => {
-    for (const [kind, text, limit] of [
-        ["parsing", "1", 2],
-        ["disambiguation", "((1))", 2],
-    ] as const) {
-        it(`allows the ${kind} limit and returns a common error past it`, async () => {
-            const settings: (threshold: number) => Settings = (threshold: number): Settings => ({
-                ...DefaultSettings,
-                maxDepthThreshold: { [kind]: threshold },
-            });
-
-            const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit), text);
-            expect(TaskUtils.isParseStageOk(allowed)).to.equal(true);
-
-            const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(limit - 1), text);
-            TaskUtils.assertIsParseStageCommonError(stopped);
-            expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
-            expect(stopped.error.innerError).to.have.property("threshold", limit - 1);
+    it("allows the parsing limit and returns a common error past it", async () => {
+        const settings: (parsing: number) => Settings = (parsing: number): Settings => ({
+            ...DefaultSettings,
+            maxDepthThreshold: { parsing },
         });
-    }
+
+        const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(2), "1");
+        expect(TaskUtils.isParseStageOk(allowed)).to.equal(true);
+
+        const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(settings(1), "1");
+        TaskUtils.assertIsParseStageCommonError(stopped);
+        expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+        expect(stopped.error.innerError).to.have.property("threshold", 1);
+    });
 
     for (const [description, text, parser, limit] of [
         ["a flat binary operator chain", "1 + 1 + 1 + 1 + 1", DefaultSettings.parser, 6],
@@ -114,13 +114,39 @@ describe("Parser.Error", () => {
         });
     }
 
-    it("releases disambiguation depth between sibling reads", async () => {
-        const tried: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
-            { ...DefaultSettings, maxDepthThreshold: { disambiguation: 1 } },
-            "{(1), (2)}",
+    it("does not charge lookahead-resolved parentheses or brackets to the disambiguation limit", async () => {
+        const text: string = `${"(".repeat(21)}[a = [b = 1]]${")".repeat(21)}`;
+        const settings: Settings = { ...DefaultSettings, maxDepthThreshold: { disambiguation: 0 } };
+
+        expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(settings, text))).to.equal(true);
+
+        const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+            { ...settings, maxDepthThreshold: { disambiguation: 0, parsing: 10 } },
+            text,
         );
 
-        expect(TaskUtils.isParseStageOk(tried)).to.equal(true);
+        TaskUtils.assertIsParseStageCommonError(stopped);
+        expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+        expect(stopped.error.innerError).to.have.property("threshold", 10);
+    });
+
+    it("allows nested speculative reads at the limit and stops them past it", async () => {
+        const text: string = "((1";
+        const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+            { ...DefaultSettings, maxDepthThreshold: { disambiguation: 2 } },
+            text,
+        );
+
+        expect(TaskUtils.isParseStageParseError(allowed)).to.equal(true);
+
+        const stopped: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+            { ...DefaultSettings, maxDepthThreshold: { disambiguation: 1 } },
+            text,
+        );
+
+        TaskUtils.assertIsParseStageCommonError(stopped);
+        expect(stopped.error.innerError).to.be.instanceOf(CommonError.MaxDepthReachedError);
+        expect(stopped.error.innerError).to.have.property("threshold", 1);
     });
 
     it("does not try section parsing after expression parsing reaches its depth limit", async () => {

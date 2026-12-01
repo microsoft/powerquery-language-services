@@ -27,6 +27,14 @@ export async function readAmbiguous<T extends Ast.TNode>(
     parseCallbacks: ReadonlyArray<(state: ParseState, parser: Parser, correlationId: number | undefined) => Promise<T>>,
     correlationId: number | undefined,
 ): Promise<AmbiguousParse<T>> {
+    const threshold: number = state.maxDepthThreshold?.disambiguation ?? DefaultParseMaxDepthThreshold.disambiguation;
+    const previousDepth: number | undefined = state.disambiguationDepth;
+    const depth: number = (previousDepth ?? 0) + 1;
+
+    if (depth > threshold) {
+        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
+
     const trace: Trace = state.traceManager.entry(
         DisambiguationTraceConstant.Disambiguation,
         readAmbiguous.name,
@@ -43,6 +51,7 @@ export async function readAmbiguous<T extends Ast.TNode>(
     for (const parseCallback of parseCallbacks) {
         // eslint-disable-next-line no-await-in-loop
         const variantState: ParseState = await parser.copyState(state);
+        variantState.disambiguationDepth = depth;
 
         let node: T | undefined;
         let variantResult: Result<T, ParseError.ParseError>;
@@ -60,6 +69,8 @@ export async function readAmbiguous<T extends Ast.TNode>(
             }
 
             variantResult = ResultUtils.error(new ParseError.ParseError(error, variantState));
+        } finally {
+            variantState.disambiguationDepth = previousDepth;
         }
 
         const candiate: AmbiguousParse<T> = {
@@ -77,18 +88,7 @@ export async function readAmbiguous<T extends Ast.TNode>(
 }
 
 // Peeks at the token stream and either performs an explicit read or an ambiguous read.
-export function readAmbiguousBracket(
-    state: ParseState,
-    parser: Parser,
-    allowedVariants: ReadonlyArray<BracketDisambiguation>,
-    correlationId: number | undefined,
-): Promise<TAmbiguousBracketNode> {
-    return withDisambiguationDepth(state, () =>
-        readAmbiguousBracketCore(state, parser, allowedVariants, correlationId),
-    );
-}
-
-async function readAmbiguousBracketCore(
+export async function readAmbiguousBracket(
     state: ParseState,
     parser: Parser,
     allowedVariants: ReadonlyArray<BracketDisambiguation>,
@@ -147,15 +147,7 @@ async function readAmbiguousBracketCore(
 }
 
 // Peeks at the token stream and either performs an explicit read or an ambiguous read.
-export function readAmbiguousParenthesis(
-    state: ParseState,
-    parser: Parser,
-    correlationId: number | undefined,
-): Promise<TAmbiguousParenthesisNode> {
-    return withDisambiguationDepth(state, () => readAmbiguousParenthesisCore(state, parser, correlationId));
-}
-
-async function readAmbiguousParenthesisCore(
+export async function readAmbiguousParenthesis(
     state: ParseState,
     parser: Parser,
     correlationId: number | undefined,
@@ -212,26 +204,6 @@ async function readAmbiguousParenthesisCore(
     trace.exit({ [TraceConstant.IsThrowing]: false });
 
     return ambiguousParenthesis;
-}
-
-async function withDisambiguationDepth<T>(state: ParseState, read: () => Promise<T>): Promise<T> {
-    const threshold: number = state.maxDepthThreshold?.disambiguation ?? DefaultParseMaxDepthThreshold.disambiguation;
-    const previousDepth: number | undefined = state.disambiguationDepth;
-    const depth: number = (previousDepth ?? 0) + 1;
-
-    if (depth > threshold) {
-        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
-    }
-
-    state.disambiguationDepth = depth;
-
-    try {
-        return await read();
-    } finally {
-        // The nested read is awaited before restoring the caller's depth.
-        // eslint-disable-next-line require-atomic-updates
-        state.disambiguationDepth = previousDepth;
-    }
 }
 
 // Peeks at tokens which might give a concrete disambiguation.

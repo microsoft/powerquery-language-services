@@ -41,7 +41,7 @@ import { TypeById } from "../typeCache";
 
 type ScopeSettings = PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">;
 
-// Builds a scope for the given node.
+// Reuses or builds a scope for the given node.
 export async function tryNodeScope(
     settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
@@ -55,6 +55,14 @@ export async function tryNodeScope(
         tryNodeScope.name,
         settings.initialCorrelationId,
     );
+
+    const cached: NodeScope | undefined = scopeById.scopes.get(nodeId);
+
+    if (cached !== undefined) {
+        trace.exit({ [TraceConstant.Result]: "cache hit" });
+
+        return ResultUtils.ok(cached);
+    }
 
     const updatedSettings: PQP.CommonSettings = {
         ...settings,
@@ -91,21 +99,6 @@ export async function tryNodeScope(
     return result;
 }
 
-export async function tryGetOrCreateNodeScope(
-    settings: ScopeSettings,
-    nodeIdMapCollection: NodeIdMap.Collection,
-    eachScopeById: TypeById | undefined,
-    nodeId: number,
-    // scopeById may get mutated by adding new entries.
-    scopeById: ScopeById,
-): Promise<TriedNodeScope> {
-    const nodeScope: NodeScope | undefined = scopeById.scopes.get(nodeId);
-
-    return nodeScope !== undefined
-        ? ResultUtils.ok(nodeScope)
-        : await tryNodeScope(settings, nodeIdMapCollection, eachScopeById, nodeId, scopeById);
-}
-
 export async function assertGetOrCreateNodeScope(
     settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
@@ -125,7 +118,7 @@ export async function assertGetOrCreateNodeScope(
         initialCorrelationId: trace.id,
     };
 
-    const triedNodeScope: TriedNodeScope = await tryGetOrCreateNodeScope(
+    const triedNodeScope: TriedNodeScope = await tryNodeScope(
         updatedSettings,
         nodeIdMapCollection,
         eachScopeById,
@@ -249,17 +242,6 @@ async function inspectScope(
         inspectScope.name,
         correlationId,
     );
-
-    const rootId: number = ancestry[0].node.id;
-
-    // A scope for the given ancestry has already been generated.
-    const cached: NodeScope | undefined = scopeById.scopes.get(rootId);
-
-    if (cached !== undefined) {
-        trace.exit();
-
-        return;
-    }
 
     const state: ScopeInspectionState = {
         traceManager: settings.traceManager,

@@ -49,7 +49,7 @@ describe("Shared scope storage", () => {
                 error.innerError instanceof PQP.CommonError.MaxDepthReachedError,
         );
 
-        const tried: Inspection.TriedNodeScope = await Inspection.tryGetOrCreateNodeScope(
+        const tried: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
             settings,
             parsed.nodeIdMapCollection,
             undefined,
@@ -84,7 +84,7 @@ describe("Shared scope storage", () => {
             scopes,
         );
 
-        const tried: Inspection.TriedNodeScope = await Inspection.tryGetOrCreateNodeScope(
+        const tried: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
             { ...PQP.DefaultSettings, maxDepthThreshold: { scopeResolution: 1 } },
             parsed.nodeIdMapCollection,
             undefined,
