@@ -7,10 +7,12 @@ import {
     CommonError,
     ExpiredCancellationToken,
     ICancellationToken,
+    NoOpCancellationToken,
     Result,
     ResultUtils,
 } from "@microsoft/powerquery-parser";
 import { FoldingRange, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
+import { Trace, TraceConstant, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import type { Range } from "vscode-languageserver-textdocument";
 
 import {
@@ -592,6 +594,46 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             expect(() => removeOverlappingTokens([token], ExpiredCancellationToken)).to.throw();
         });
 
+        it(`returns the cancellation error when cancelled during scope construction`, async () => {
+            let scopeConstructionStarted: boolean = false;
+
+            const cancellationToken: ICancellationToken = {
+                ...NoOpCancellationToken,
+                throwIfCancelled: () => {
+                    if (scopeConstructionStarted) {
+                        throw cancellationError;
+                    }
+                },
+            };
+
+            const cancellationError: CommonError.CancellationError = new CommonError.CancellationError(
+                cancellationToken,
+                "Cancelled during semantic token scope construction",
+            );
+
+            const traceManager: TraceManager = new (class extends TraceManager {
+                public emit(trace: Trace, message: string): void {
+                    if (trace.task === "inspectScope" && message === TraceConstant.Entry) {
+                        scopeConstructionStarted = true;
+                    }
+                }
+            })();
+
+            const analysis: Analysis = TestUtils.assertAnalysisFromText({
+                analysisSettings: {
+                    ...TestConstants.StandardLibraryAnalysisSettings,
+                    traceManager,
+                },
+                text: `let items = {1} in List.Count(items)`,
+            });
+
+            const result: Result<PartialSemanticToken[] | undefined, CommonError.CommonError> =
+                await analysis.getPartialSemanticTokens(cancellationToken);
+
+            expect(scopeConstructionStarted).to.equal(true);
+            expect(ResultUtils.assertError(result).innerError).to.equal(cancellationError);
+        });
+
         it(`function invocation takes precedence over variable classification`, async () =>
             await assertSemanticTokens({
                 text: `foo()`,
@@ -606,6 +648,90 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     },
                 ],
             }));
+
+        it(`preserves defaultLibrary on a single built-in function invocation token`, async () =>
+            await TestUtils.assertEqualPartialSemanticTokensAnalysis({
+                analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
+                text: `List.Count({1})`,
+                expected: [
+                    {
+                        range: {
+                            end: { character: 10, line: 0 },
+                            start: { character: 0, line: 0 },
+                        },
+                        tokenModifiers: [SemanticTokenModifiers.defaultLibrary],
+                        tokenType: SemanticTokenTypes.function,
+                    },
+                    {
+                        range: {
+                            end: { character: 13, line: 0 },
+                            start: { character: 12, line: 0 },
+                        },
+                        tokenModifiers: [],
+                        tokenType: SemanticTokenTypes.number,
+                    },
+                ],
+            }));
+
+        for (const [text, invocation, isDefaultLibrary] of [
+            [`#"List.Count"({1})`, `#"List.Count"`, true],
+            [`@List.Count({1})`, `@List.Count`, true],
+            [`let List.Count = (items) => 0 in List.Count({1})`, `List.Count`, false],
+            [`(List.Count as function) => List.Count({1})`, `List.Count`, false],
+            [`[List.Count = (items) => 0, result = List.Count({1})]`, `List.Count`, false],
+            [
+                `section Example; shared List.Count = (items) => 0; shared Result = List.Count({1});`,
+                `List.Count`,
+                false,
+            ],
+            [`let #"List.Count" = (items) => 0 in List.Count({1})`, `List.Count`, false],
+            [`let List.Count = (items) => 0 in #"List.Count"({1})`, `#"List.Count"`, false],
+            [`let List.Count = (items) => @List.Count(items) in 0`, `@List.Count`, false],
+            [`let Count = List.Count in Count({1})`, `Count`, false],
+            [`let List.Count = List.Count({1}) in List.Count`, `List.Count({1})`, true],
+            [`let local = (List.Count as function) => List.Count({1}) in List.Count({1})`, `List.Count`, true],
+        ] as const) {
+            it(`classifies library membership by invocation scope: ${text}`, async () => {
+                const tokens: PartialSemanticToken[] = Assert.asDefined(
+                    await TestUtils.assertPartialSemanticTokens({
+                        analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
+                        text,
+                    }),
+                );
+
+                const start: number = text.lastIndexOf(invocation);
+                const end: number = start + invocation.split("(")[0].length;
+
+                const overlappingTokens: PartialSemanticToken[] = tokens.filter(
+                    (token: PartialSemanticToken) =>
+                        token.range.start.character < end && token.range.end.character > start,
+                );
+
+                expect(overlappingTokens).to.deep.equal([
+                    {
+                        range: {
+                            end: { character: end, line: 0 },
+                            start: { character: start, line: 0 },
+                        },
+                        tokenModifiers: isDefaultLibrary ? [SemanticTokenModifiers.defaultLibrary] : [],
+                        tokenType: SemanticTokenTypes.function,
+                    },
+                ]);
+            });
+        }
+
+        it(`does not mark shadowed library identifier references as defaultLibrary`, async () => {
+            const tokens: PartialSemanticToken[] | undefined = await TestUtils.assertPartialSemanticTokens({
+                analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
+                text: `let List.Count = (items) => 0 in List.Count`,
+            });
+
+            expect(
+                tokens?.filter((token: PartialSemanticToken) =>
+                    token.tokenModifiers.includes(SemanticTokenModifiers.defaultLibrary),
+                ),
+            ).to.deep.equal([]);
+        });
 
         it(`field projection`, async () =>
             await assertSemanticTokens({

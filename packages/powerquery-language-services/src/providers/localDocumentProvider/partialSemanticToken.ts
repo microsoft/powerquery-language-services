@@ -1,7 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Assert, ICancellationToken } from "@microsoft/powerquery-parser";
+import { Assert, CommonSettings, ICancellationToken, ResultUtils } from "@microsoft/powerquery-parser";
+import { Ast, AstUtils, IdentifierExpressionUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -11,23 +12,22 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
-import { Library, PositionUtils } from "../..";
+import { Inspection, Library, PositionUtils } from "../..";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
-export function createPartialSemanticTokens(
+export async function createPartialSemanticTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
     libraryDefinitions: Library.LibraryDefinitions,
-    traceManager: TraceManager,
-    correlationId: number,
-    cancellationToken: ICancellationToken | undefined,
-): PartialSemanticToken[] {
+    settings: CommonSettings,
+): Promise<PartialSemanticToken[]> {
+    const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
+
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         createPartialSemanticTokens.name,
-        correlationId,
+        initialCorrelationId,
     );
 
     const tokens: PartialSemanticToken[] = [];
@@ -59,7 +59,15 @@ export function createPartialSemanticTokens(
 
     getIdentifierPairedExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getIfExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
-    getInvokeExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
+
+    const invocationTokenIndexByIdentifierId: ReadonlyMap<number, number> = getInvokeExpressionTokens(
+        nodeIdMapCollection,
+        tokens,
+        traceManager,
+        trace.id,
+        cancellationToken,
+    );
+
     getLetExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getLiteralTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getNullablePrimitiveTypeTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
@@ -71,13 +79,12 @@ export function createPartialSemanticTokens(
     getTypePrimaryTypeTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
 
     // Should be the lowest priority
-    getIdentifierExpressionTokens(
+    await getIdentifierExpressionTokens(
         nodeIdMapCollection,
         libraryDefinitions,
+        invocationTokenIndexByIdentifierId,
         tokens,
-        traceManager,
-        trace.id,
-        cancellationToken,
+        { ...settings, initialCorrelationId: trace.id },
     );
 
     const nonOverlappingTokens: PartialSemanticToken[] = removeOverlappingTokens(tokens, cancellationToken);
@@ -85,6 +92,28 @@ export function createPartialSemanticTokens(
     trace.exit();
 
     return nonOverlappingTokens;
+}
+
+async function isUnshadowedIdentifier(
+    nodeIdMapCollection: NodeIdMap.Collection,
+    identifierId: number,
+    literal: string,
+    scopeById: Inspection.ScopeById,
+    settings: CommonSettings,
+): Promise<boolean> {
+    const triedScope: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+        settings,
+        nodeIdMapCollection,
+        undefined,
+        identifierId,
+        scopeById,
+    );
+
+    if (ResultUtils.isError(triedScope)) {
+        throw triedScope.error;
+    }
+
+    return Inspection.ScopeUtils.findScopeItemByLiteral(triedScope.value, literal) === undefined;
 }
 
 export function removeOverlappingTokens(
@@ -339,19 +368,24 @@ function getGeneralizedIdentifierPairedAnyLiteralTokens(
     );
 }
 
-function getIdentifierExpressionTokens(
+async function getIdentifierExpressionTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
     libraryDefinitions: Library.LibraryDefinitions,
+    invocationTokenIndexByIdentifierId: ReadonlyMap<number, number>,
     tokens: PartialSemanticToken[],
-    traceManager: TraceManager,
-    correlationId: number,
-    cancellationToken: ICancellationToken | undefined,
-): void {
+    settings: CommonSettings,
+): Promise<void> {
+    const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
+
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         getIdentifierExpressionTokens.name,
-        correlationId,
+        initialCorrelationId,
     );
+
+    const scopeSettings: CommonSettings = { ...settings, initialCorrelationId: trace.id };
+    // Keep binding-only scopes separate from the analysis cache's host-supplied each types.
+    const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
 
     for (const identifierId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -379,14 +413,36 @@ function getIdentifierExpressionTokens(
                 tokenType = SemanticTokenTypes.parameter;
                 break;
 
-            case Ast.IdentifierContextKind.Value:
+            case Ast.IdentifierContextKind.Value: {
                 tokenType = SemanticTokenTypes.variable;
 
-                if (libraryDefinitions.staticLibraryDefinitions.has(identifier.literal)) {
+                const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
+
+                const normalizedLiteral: string =
+                    IdentifierExpressionUtils.assertNormalizedIdentifierExpression(literal);
+
+                // Scope inspection mutates the request-local cache, so resolve candidates serially.
+                if (
+                    libraryDefinitions.staticLibraryDefinitions.has(normalizedLiteral) &&
+                    // eslint-disable-next-line no-await-in-loop
+                    (await isUnshadowedIdentifier(nodeIdMapCollection, identifierId, literal, scopeById, scopeSettings))
+                ) {
                     tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
                 }
 
+                const invocationTokenIndex: number | undefined = invocationTokenIndexByIdentifierId.get(identifierId);
+
+                if (invocationTokenIndex !== undefined) {
+                    if (tokenModifiers.length !== 0) {
+                        const invocationToken: PartialSemanticToken = Assert.asDefined(tokens[invocationTokenIndex]);
+                        tokens[invocationTokenIndex] = { ...invocationToken, tokenModifiers };
+                    }
+
+                    continue;
+                }
+
                 break;
+            }
 
             case Ast.IdentifierContextKind.Keyword:
                 continue;
@@ -454,12 +510,14 @@ function getInvokeExpressionTokens(
     traceManager: TraceManager,
     correlationId: number,
     cancellationToken: ICancellationToken | undefined,
-): void {
+): ReadonlyMap<number, number> {
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         getInvokeExpressionTokens.name,
         correlationId,
     );
+
+    const invocationTokenIndexByIdentifierId: Map<number, number> = new Map();
 
     for (const nodeId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.InvokeExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -473,6 +531,14 @@ function getInvokeExpressionTokens(
             continue;
         }
 
+        const identifierId: number = identifierXor.node.id;
+
+        if (invocationTokenIndexByIdentifierId.has(identifierId)) {
+            continue;
+        }
+
+        invocationTokenIndexByIdentifierId.set(identifierId, tokens.length);
+
         tokens.push({
             range: PositionUtils.rangeFromTokenRange(identifierXor.node.tokenRange),
             tokenModifiers: [],
@@ -481,6 +547,8 @@ function getInvokeExpressionTokens(
     }
 
     trace.exit();
+
+    return invocationTokenIndexByIdentifierId;
 }
 
 function getLetExpressionTokens(
