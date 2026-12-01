@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import { Assert, CommonSettings, ICancellationToken, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, IdentifierExpressionUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, AstUtils, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -397,10 +397,12 @@ async function getIdentifierExpressionTokens(
 
                 const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
 
-                const normalizedLiteral: string =
-                    IdentifierExpressionUtils.assertNormalizedIdentifierExpression(literal);
-
-                if (libraryDefinitions.staticLibraryDefinitions.has(normalizedLiteral)) {
+                if (
+                    libraryDefinitions.staticLibraryDefinitions.has(identifier.literal) ||
+                    IdentifierUtils.getAllowedIdentifiers(identifier.literal).some((alias: string) =>
+                        libraryDefinitions.staticLibraryDefinitions.has(alias),
+                    )
+                ) {
                     const triedScope: Inspection.TriedNodeScope =
                         // Scope inspection mutates this request's cache; resolve candidates serially.
                         // eslint-disable-next-line no-await-in-loop

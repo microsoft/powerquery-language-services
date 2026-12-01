@@ -776,6 +776,66 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             });
         }
 
+        for (const [text, reference, tokenType, isDefaultLibrary] of [
+            ["Query1()", "Query1", SemanticTokenTypes.function, true],
+            ['#"Query1"()', '#"Query1"', SemanticTokenTypes.function, true],
+            ["@Query1()", "@Query1", SemanticTokenTypes.function, true],
+            ['#"Query1"', '#"Query1"', SemanticTokenTypes.variable, true],
+            ["Query1", "Query1", SemanticTokenTypes.variable, true],
+            ["let Query1 = () => 0 in Query1()", "Query1", SemanticTokenTypes.function, false],
+            ['let Query1 = () => 0 in #"Query1"()', '#"Query1"', SemanticTokenTypes.function, false],
+            ["Dynamic1()", "Dynamic1", SemanticTokenTypes.function, false],
+        ] as const) {
+            it(`classifies quoted static-library aliases without querying dynamic definitions: ${text}`, async () => {
+                const settings: AnalysisSettings = TestConstants.StandardLibraryAnalysisSettings;
+                const library: Library.ILibrary = settings.inspectionSettings.library;
+
+                const definition: Library.TLibraryDefinition = Assert.asDefined(
+                    library.libraryDefinitions.staticLibraryDefinitions.get("List.Count"),
+                );
+
+                const tokens: PartialSemanticToken[] = Assert.asDefined(
+                    await TestUtils.assertPartialSemanticTokens({
+                        text,
+                        analysisSettings: {
+                            ...settings,
+                            inspectionSettings: {
+                                ...settings.inspectionSettings,
+                                library: {
+                                    ...library,
+                                    libraryDefinitions: {
+                                        staticLibraryDefinitions: new Map([['#"Query1"', definition]]),
+                                        dynamicLibraryDefinitions: () => {
+                                            throw new Error("Semantic tokens must not query dynamic definitions");
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    }),
+                );
+
+                const start: number = text.lastIndexOf(reference);
+                const end: number = start + reference.length;
+
+                expect(
+                    tokens.filter(
+                        (token: PartialSemanticToken) =>
+                            token.range.start.character < end && token.range.end.character > start,
+                    ),
+                ).to.deep.equal([
+                    {
+                        range: {
+                            end: { character: end, line: 0 },
+                            start: { character: start, line: 0 },
+                        },
+                        tokenModifiers: isDefaultLibrary ? [SemanticTokenModifiers.defaultLibrary] : [],
+                        tokenType,
+                    },
+                ]);
+            });
+        }
+
         it(`does not mark shadowed library identifier references as defaultLibrary`, async () => {
             const tokens: PartialSemanticToken[] | undefined = await TestUtils.assertPartialSemanticTokens({
                 analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
