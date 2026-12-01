@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import * as Pattern from "../common/patterns";
+import * as TextUtils from "./textUtils";
 
 import { Assert, StringUtils } from "../common";
 import { KeywordKind } from "./keyword/keyword";
@@ -336,7 +337,7 @@ function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptio
             return {
                 identifierKind,
                 withoutQuotes: stripQuotes(text),
-                withQuotes: text,
+                withQuotes: makeQuoted(stripQuotes(text)),
             };
 
         case IdentifierKind.Invalid:
@@ -348,13 +349,13 @@ function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptio
             return {
                 identifierKind,
                 withoutQuotes: stripQuotes(text),
-                withQuotes: text,
+                withQuotes: makeQuoted(stripQuotes(text)),
             };
 
         case IdentifierKind.RegularWithRequiredQuotes:
             return {
                 identifierKind,
-                withQuotes: text,
+                withQuotes: makeQuoted(stripQuotes(text)),
             };
 
         case IdentifierKind.Regular:
@@ -370,7 +371,7 @@ function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptio
 }
 
 function makeQuoted(text: string): string {
-    return `#"${text}"`;
+    return `#"${TextUtils.escape(text)}"`;
 }
 
 function prefixInclusiveConstant(text: string): string {
@@ -386,7 +387,7 @@ function isRegularIdentifier(text: string, options?: CommonIdentifierUtilsOption
 }
 
 function stripQuotes(text: string): string {
-    return text.slice(2, -1);
+    return TextUtils.unescape(text.slice(2, -1));
 }
 
 const DefaultAllowTrailingPeriod: boolean = false;

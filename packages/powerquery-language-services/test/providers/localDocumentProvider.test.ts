@@ -678,6 +678,8 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             [`@List.Count({1})`, `@List.Count`, true],
             [`let List.Count = (items) => 0 in List.Count({1})`, `List.Count`, false],
             [`(List.Count as function) => List.Count({1})`, `List.Count`, false],
+            [`(List.Count) => @List.Count({1})`, `@List.Count`, false],
+            [`(List.Count) => @#"List.Count"({1})`, `@#"List.Count"`, false],
             [`[List.Count = (items) => 0, result = List.Count({1})]`, `List.Count`, false],
             [
                 `section Example; shared List.Count = (items) => 0; shared Result = List.Count({1});`,
@@ -688,8 +690,11 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             [`let List.Count = (items) => 0 in #"List.Count"({1})`, `#"List.Count"`, false],
             [`let List.Count = (items) => @List.Count(items) in 0`, `@List.Count`, false],
             [`let Count = List.Count in Count({1})`, `Count`, false],
-            [`let List.Count = List.Count({1}) in List.Count`, `List.Count({1})`, true],
+            [`let List.Count = List.Count({1}) in List.Count`, `List.Count`, true],
             [`let local = (List.Count as function) => List.Count({1}) in List.Count({1})`, `List.Count`, true],
+            [`#"List#(002E)Count"({1})`, `#"List#(002E)Count"`, true],
+            [`let #"List#(002E)Count" = (x) => 0 in List.Count({1})`, `List.Count`, false],
+            [`let List.Count = (x) => 0 in #"List#(002E)Count"({1})`, `#"List#(002E)Count"`, false],
         ] as const) {
             it(`classifies library membership by invocation scope: ${text}`, async () => {
                 const tokens: PartialSemanticToken[] = Assert.asDefined(
@@ -699,8 +704,8 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     }),
                 );
 
-                const start: number = text.lastIndexOf(invocation);
-                const end: number = start + invocation.split("(")[0].length;
+                const start: number = text.lastIndexOf(`${invocation}(`);
+                const end: number = start + invocation.length;
 
                 const overlappingTokens: PartialSemanticToken[] = tokens.filter(
                     (token: PartialSemanticToken) =>
@@ -714,6 +719,57 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                             start: { character: start, line: 0 },
                         },
                         tokenModifiers: isDefaultLibrary ? [SemanticTokenModifiers.defaultLibrary] : [],
+                        tokenType: SemanticTokenTypes.function,
+                    },
+                ]);
+            });
+        }
+
+        for (const invocation of ["_", '#"_"', "@_", '@#"_"']) {
+            it(`resolves ${invocation} to the implicit each parameter instead of the library`, async () => {
+                const settings: AnalysisSettings = TestConstants.StandardLibraryAnalysisSettings;
+                const library: Library.ILibrary = settings.inspectionSettings.library;
+
+                const tokens: PartialSemanticToken[] | undefined = await TestUtils.assertPartialSemanticTokens({
+                    text: `each ${invocation}()`,
+                    analysisSettings: {
+                        ...settings,
+                        inspectionSettings: {
+                            ...settings.inspectionSettings,
+                            library: {
+                                ...library,
+                                libraryDefinitions: {
+                                    ...library.libraryDefinitions,
+                                    staticLibraryDefinitions: new Map([
+                                        ...library.libraryDefinitions.staticLibraryDefinitions,
+                                        [
+                                            "_",
+                                            Assert.asDefined(
+                                                library.libraryDefinitions.staticLibraryDefinitions.get("List.Count"),
+                                            ),
+                                        ],
+                                    ]),
+                                },
+                            },
+                        },
+                    },
+                });
+
+                expect(tokens).to.deep.equal([
+                    {
+                        range: {
+                            end: { character: 4, line: 0 },
+                            start: { character: 0, line: 0 },
+                        },
+                        tokenModifiers: [],
+                        tokenType: SemanticTokenTypes.keyword,
+                    },
+                    {
+                        range: {
+                            end: { character: 5 + invocation.length, line: 0 },
+                            start: { character: 5, line: 0 },
+                        },
+                        tokenModifiers: [],
                         tokenType: SemanticTokenTypes.function,
                     },
                 ]);

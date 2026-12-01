@@ -30,13 +30,8 @@ export async function createPartialSemanticTokens(
         initialCorrelationId,
     );
 
-    const defaultLibraryIdentifiers: ReadonlySet<number> = await getDefaultLibraryIdentifiers(
-        nodeIdMapCollection,
-        libraryDefinitions,
-        { ...settings, initialCorrelationId: trace.id },
-    );
-
     const tokens: PartialSemanticToken[] = [];
+    const invocationTokenIndexByIdentifier: Map<number, number> = new Map();
 
     // Producer order defines semantic precedence. More specific classifications are emitted before generic
     // identifiers, with invocation functions taking precedence over variable uses. Overlaps are resolved
@@ -68,7 +63,7 @@ export async function createPartialSemanticTokens(
 
     getInvokeExpressionTokens(
         nodeIdMapCollection,
-        defaultLibraryIdentifiers,
+        invocationTokenIndexByIdentifier,
         tokens,
         traceManager,
         trace.id,
@@ -86,13 +81,12 @@ export async function createPartialSemanticTokens(
     getTypePrimaryTypeTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
 
     // Should be the lowest priority
-    getIdentifierExpressionTokens(
+    await getIdentifierExpressionTokens(
         nodeIdMapCollection,
-        defaultLibraryIdentifiers,
+        libraryDefinitions,
+        invocationTokenIndexByIdentifier,
         tokens,
-        traceManager,
-        trace.id,
-        cancellationToken,
+        { ...settings, initialCorrelationId: trace.id },
     );
 
     const nonOverlappingTokens: PartialSemanticToken[] = removeOverlappingTokens(tokens, cancellationToken);
@@ -100,55 +94,6 @@ export async function createPartialSemanticTokens(
     trace.exit();
 
     return nonOverlappingTokens;
-}
-
-async function getDefaultLibraryIdentifiers(
-    nodeIdMapCollection: NodeIdMap.Collection,
-    libraryDefinitions: Library.LibraryDefinitions,
-    settings: CommonSettings,
-): Promise<ReadonlySet<number>> {
-    const identifiers: Set<number> = new Set();
-    // Classification needs bindings only, not the analysis cache's host-supplied each types.
-    const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
-
-    for (const nodeId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
-        settings.cancellationToken?.throwIfCancelled();
-
-        const identifier: Ast.IdentifierExpression | undefined = NodeIdMapUtils.astChecked<Ast.IdentifierExpression>(
-            nodeIdMapCollection,
-            nodeId,
-            Ast.NodeKind.IdentifierExpression,
-        );
-
-        if (
-            identifier === undefined ||
-            identifier.identifier.identifierContextKind !== Ast.IdentifierContextKind.Value
-        ) {
-            continue;
-        }
-
-        const literal: string = AstUtils.getIdentifierLiteral(identifier);
-        const normalizedLiteral: string = IdentifierExpressionUtils.assertNormalizedIdentifierExpression(literal);
-
-        if (!libraryDefinitions.staticLibraryDefinitions.has(normalizedLiteral)) {
-            continue;
-        }
-
-        const triedScope: Inspection.TriedNodeScope =
-            // Scope inspection mutates this request's cache; resolve candidates serially.
-            // eslint-disable-next-line no-await-in-loop
-            await Inspection.tryNodeScope(settings, nodeIdMapCollection, undefined, nodeId, scopeById);
-
-        if (ResultUtils.isError(triedScope)) {
-            throw triedScope.error;
-        }
-
-        if (Inspection.ScopeUtils.findScopeItemByLiteral(triedScope.value, literal) === undefined) {
-            identifiers.add(nodeId);
-        }
-    }
-
-    return identifiers;
 }
 
 export function removeOverlappingTokens(
@@ -403,19 +348,23 @@ function getGeneralizedIdentifierPairedAnyLiteralTokens(
     );
 }
 
-function getIdentifierExpressionTokens(
+async function getIdentifierExpressionTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
-    defaultLibraryIdentifiers: ReadonlySet<number>,
+    libraryDefinitions: Library.LibraryDefinitions,
+    invocationTokenIndexByIdentifier: ReadonlyMap<number, number>,
     tokens: PartialSemanticToken[],
-    traceManager: TraceManager,
-    correlationId: number,
-    cancellationToken: ICancellationToken | undefined,
-): void {
+    settings: CommonSettings,
+): Promise<void> {
+    const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
+
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         getIdentifierExpressionTokens.name,
-        correlationId,
+        initialCorrelationId,
     );
+
+    // Classification needs bindings only, not the analysis cache's host-supplied each types.
+    const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
 
     for (const identifierId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -443,20 +392,51 @@ function getIdentifierExpressionTokens(
                 tokenType = SemanticTokenTypes.parameter;
                 break;
 
-            case Ast.IdentifierContextKind.Value:
+            case Ast.IdentifierContextKind.Value: {
                 tokenType = SemanticTokenTypes.variable;
 
-                if (defaultLibraryIdentifiers.has(identifierId)) {
-                    tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
+                const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
+
+                const normalizedLiteral: string =
+                    IdentifierExpressionUtils.assertNormalizedIdentifierExpression(literal);
+
+                if (libraryDefinitions.staticLibraryDefinitions.has(normalizedLiteral)) {
+                    const triedScope: Inspection.TriedNodeScope =
+                        // Scope inspection mutates this request's cache; resolve candidates serially.
+                        // eslint-disable-next-line no-await-in-loop
+                        await Inspection.tryNodeScope(
+                            settings,
+                            nodeIdMapCollection,
+                            undefined,
+                            identifierId,
+                            scopeById,
+                        );
+
+                    if (ResultUtils.isError(triedScope)) {
+                        throw triedScope.error;
+                    }
+
+                    if (Inspection.ScopeUtils.findScopeItemByLiteral(triedScope.value, literal) === undefined) {
+                        tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
+                    }
                 }
 
                 break;
+            }
 
             case Ast.IdentifierContextKind.Keyword:
                 continue;
 
             default:
                 throw Assert.isNever(identifier.identifierContextKind);
+        }
+
+        const invocationIndex: number | undefined = invocationTokenIndexByIdentifier.get(identifierId);
+
+        if (invocationIndex !== undefined) {
+            tokens[invocationIndex] = { ...tokens[invocationIndex], tokenModifiers };
+
+            continue;
         }
 
         tokens.push({
@@ -514,7 +494,7 @@ function getIfExpressionTokens(
 
 function getInvokeExpressionTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
-    defaultLibraryIdentifiers: ReadonlySet<number>,
+    invocationTokenIndexByIdentifier: Map<number, number>,
     tokens: PartialSemanticToken[],
     traceManager: TraceManager,
     correlationId: number,
@@ -534,15 +514,19 @@ function getInvokeExpressionTokens(
             nodeId,
         );
 
-        if (identifierXor === undefined || !XorNodeUtils.isAst(identifierXor)) {
+        if (
+            identifierXor === undefined ||
+            !XorNodeUtils.isAst(identifierXor) ||
+            invocationTokenIndexByIdentifier.has(identifierXor.node.id)
+        ) {
             continue;
         }
 
+        invocationTokenIndexByIdentifier.set(identifierXor.node.id, tokens.length);
+
         tokens.push({
             range: PositionUtils.rangeFromTokenRange(identifierXor.node.tokenRange),
-            tokenModifiers: defaultLibraryIdentifiers.has(identifierXor.node.id)
-                ? [SemanticTokenModifiers.defaultLibrary]
-                : [],
+            tokenModifiers: [],
             tokenType: SemanticTokenTypes.function,
         });
     }
