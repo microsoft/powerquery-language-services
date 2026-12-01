@@ -55,9 +55,11 @@ describe("Common.MaxDepthReachedError", () => {
     it("preserves the error and formats its threshold in the requested locale", () => {
         const locale: string = "fr-FR";
         const threshold: number = 137;
+
         const template: string = Assert.asDefined(
             Templates.TemplatesByLocale.get(locale.toLowerCase()),
         ).error_common_maxDepthReached;
+
         const error: CommonError.MaxDepthReachedError = new CommonError.MaxDepthReachedError(threshold, locale);
         const commonError: CommonError.CommonError = CommonError.ensureCommonError(error, locale);
 
@@ -132,6 +134,7 @@ describe("Parser.Error", () => {
 
     it("allows nested speculative reads at the limit and stops them past it", async () => {
         const text: string = "((1";
+
         const allowed: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
             { ...DefaultSettings, maxDepthThreshold: { disambiguation: 2 } },
             text,
