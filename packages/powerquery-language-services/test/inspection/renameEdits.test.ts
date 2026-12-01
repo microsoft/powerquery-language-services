@@ -55,7 +55,7 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
 
                 const [allowed]: [Analysis, Position] = analysisAtLimit(7);
                 const edits: TextEdit[] | undefined = ResultUtils.assertOk(await allowed.getRenameEdits(position, "y"));
-                const text: string = textWithPipe.replace("|", "");
+                const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
 
                 expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
                     text.replace(/x/g, "y"),

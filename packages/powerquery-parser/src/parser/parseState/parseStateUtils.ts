@@ -124,12 +124,14 @@ export function subtreeHeight(nodeIdMapCollection: NodeIdMap.Collection, rootId:
 }
 
 // Inserts a new context as the parent of an existing node.
-// Requires a re-calculation of all nodeIds associated with or under the inserted context.
+// Check the full subtree because inserting a parent moves every node in it one level deeper.
+// Callers that already know the subtree's height can pass it to avoid a traversal.
 export function startContextAsParent<T extends Ast.TNode>(
     state: ParseState,
     nodeKind: T["kind"],
     existingNodeId: number,
     correlationId: number | undefined,
+    existingNodeHeight?: number,
 ): ParseContext.Node<T> {
     const trace: Trace = state.traceManager.entry(
         ParseStateUtilsTraceConstant.ParseStateUtils,
@@ -144,7 +146,7 @@ export function startContextAsParent<T extends Ast.TNode>(
     assertNewContextDepth(
         state,
         nodeIdMapCollection.parentIdById.get(existingNodeId),
-        subtreeHeight(nodeIdMapCollection, existingNodeId),
+        existingNodeHeight ?? subtreeHeight(nodeIdMapCollection, existingNodeId),
     );
 
     const existingNode: TXorNode = NodeIdMapUtils.assertXor(nodeIdMapCollection, existingNodeId);

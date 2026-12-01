@@ -213,7 +213,8 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseExpressionResult;
     }
 
-    // If the expression parse failed, try parsing as a section document.
+    // Fall back to a section only if the expression attempt returns an error.
+    // Early-exit errors such as cancellation and depth-limit errors propagate instead.
     const parseSectionResult: InternalTriedParse = await tryParseSectionDocument(parseSettings, lexerSnapshot);
 
     if (ResultUtils.isOk(parseSectionResult)) {
@@ -222,7 +223,7 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseSectionResult;
     }
 
-    // On ties fallback to the expression parse attempt.
+    // If both attempts return errors, report the one that consumed more tokens; ties favor the expression.
     const errorResult: TriedParse = ResultUtils.error(
         parseExpressionResult.error.tokensConsumed >= parseSectionResult.error.tokensConsumed
             ? parseExpressionResult.error.innerError

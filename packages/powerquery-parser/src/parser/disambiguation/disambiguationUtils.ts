@@ -18,9 +18,9 @@ import { DefaultParseMaxDepthThreshold } from "../parseSettings";
 import { NodeIdMapUtils } from "../nodeIdMap";
 import { ParseError } from "..";
 
-// For each given parse function it'll create a deep copy of the state then parse with the function.
-// Mutates the given state to whatever parse state which matched the most amount of tokens.
-// Ties are resolved by the ordering of the given parse functions.
+// Runs each callback on a copy of the state and returns the result and state that consumed the most tokens.
+// On ties, a success beats a failure; otherwise the earlier callback wins.
+// Early-exit errors such as cancellation and depth-limit errors abort the search.
 export async function readAmbiguous<T extends Ast.TNode>(
     state: ParseState,
     parser: Parser,
@@ -373,7 +373,6 @@ const enum DisambiguationTraceConstant {
 
 // Copy the current state and attempt to read for each of the following:
 //  FieldProjection, FieldSelection, and RecordExpression.
-// Mutates the given state with the read attempt which matched the most tokens.
 async function thoroughReadAmbiguousBracket(
     state: ParseState,
     parser: Parser,
@@ -400,7 +399,6 @@ async function thoroughReadAmbiguousBracket(
 
 // Copy the current state and attempt to read for each of the following:
 //  FunctionExpression, ParenthesisExpression.
-// Mutates the given state with the read attempt which matched the most tokens.
 function thoroughReadAmbiguousParenthesis(
     state: ParseState,
     parser: Parser,
