@@ -92,7 +92,7 @@ function getFieldSelectorType(
             outcomes.push(Type.NoneInstance);
         }
 
-        return TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
+        return unionSelectionOutcomes(state, outcomes, correlationId);
     }
 
     if (receiverType.kind === Type.TypeKind.Record || receiverType.kind === Type.TypeKind.Table) {
@@ -100,7 +100,7 @@ function getFieldSelectorType(
 
         // Optional selection tolerates a missing field, not a null receiver.
         return receiverType.isNullable
-            ? TypeUtils.anyUnion([selectedType, Type.NoneInstance], state.traceManager, correlationId)
+            ? unionSelectionOutcomes(state, [selectedType, Type.NoneInstance], correlationId)
             : selectedType;
     } else if (receiverType.kind === Type.TypeKind.Any || receiverType.kind === Type.TypeKind.AnyNonNull) {
         // Without a known receiver shape, we can't rule out a successful selection.
@@ -112,22 +112,49 @@ function getFieldSelectorType(
     return Type.NoneInstance;
 }
 
+function unionSelectionOutcomes(
+    state: InspectTypeState,
+    outcomes: ReadonlyArray<Type.TPowerQueryType>,
+    correlationId: number,
+): Type.TPowerQueryType {
+    const result: Type.TPowerQueryType = TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
+
+    if (result.kind !== Type.TypeKind.Any || result.extendedKind !== undefined) {
+        return result;
+    }
+
+    // An unconstrained successful value must not erase a separate null or failure outcome.
+    const isNullable: boolean =
+        result.isNullable || outcomes.some((outcome: Type.TPowerQueryType) => outcome.isNullable);
+    const hasError: boolean = outcomes.some((outcome: Type.TPowerQueryType) => outcome.kind === Type.TypeKind.None);
+    const value: Type.Any = isNullable ? Type.NullableAnyInstance : Type.AnyInstance;
+
+    return hasError
+        ? {
+              kind: Type.TypeKind.Any,
+              extendedKind: Type.ExtendedTypeKind.AnyUnion,
+              isNullable,
+              unionedTypePairs: [value, Type.NoneInstance],
+          }
+        : value;
+}
+
 function inspectRecordOrTable(
     fieldType: Type.TRecord | Type.TTable,
     fieldName: string,
     isOptional: boolean,
 ): Type.TPowerQueryType {
-    if (fieldType.extendedKind === undefined || (fieldType.isOpen && !fieldType.fields.has(fieldName))) {
-        if (fieldType.kind === Type.TypeKind.Table) {
-            return TypeUtils.primitiveType(isOptional, Type.TypeKind.List);
-        }
-
-        return Type.AnyInstance;
+    if (fieldType.extendedKind === undefined) {
+        return unknownFieldType(fieldType, isOptional);
     }
 
     const namedField: Type.TPowerQueryType | undefined = fieldType.fields.get(fieldName);
 
     if (namedField === undefined) {
+        if (fieldType.isOpen) {
+            return unknownFieldType(fieldType, isOptional);
+        }
+
         if (isOptional) {
             return Type.NullInstance;
         }
@@ -147,4 +174,10 @@ function inspectRecordOrTable(
         false,
         fieldType.rows.map((row: Type.UnorderedFields) => MapUtils.assertGet(row, fieldName)),
     );
+}
+
+function unknownFieldType(fieldType: Type.TRecord | Type.TTable, isOptional: boolean): Type.TPowerQueryType {
+    return fieldType.kind === Type.TypeKind.Table
+        ? TypeUtils.primitiveType(isOptional, Type.TypeKind.List)
+        : Type.AnyInstance;
 }

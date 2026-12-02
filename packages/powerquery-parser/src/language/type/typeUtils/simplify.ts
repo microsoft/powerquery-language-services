@@ -141,7 +141,15 @@ function simplifyRecordCategory(category: RecordCategory | undefined): ReadonlyA
 }
 
 function simplifyTableCategory(category: TableCategory | undefined): ReadonlyArray<Type.TTable> {
-    return category ? simplifyExtendedType(category.primitives, [...category.definedTables.values()]) : [];
+    if (category === undefined) {
+        return [];
+    }
+
+    // A broad table type describes possible columns, but a known schema can prove a selection fails.
+    const primitive: Type.Table | undefined = firstNullableElseFirst(category.primitives);
+    const defined: ReadonlyArray<Type.DefinedTable> = [...category.definedTables.values()];
+
+    return primitive === undefined ? defined : [primitive, ...defined];
 }
 
 function simplifyTextCategory(category: TextCategory | undefined): ReadonlyArray<Type.TText> {

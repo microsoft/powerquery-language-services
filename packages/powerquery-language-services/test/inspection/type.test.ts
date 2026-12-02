@@ -1367,6 +1367,35 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            it(`retains an optional null outcome alongside an unconstrained field`, async () =>
+                await assertFunctionReturnType({
+                    text: `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]?`,
+                    expected: Type.NullableAnyInstance,
+                }));
+
+            it(`keeps a null-coalescing fallback reachable after optional selection`, async () =>
+                await assertFunctionReturnType({
+                    text: `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]? ?? null`,
+                    expected: Type.NullableAnyInstance,
+                }));
+
+            it(`retains invalid-receiver errors without introducing a successful null`, async () =>
+                await assertFunctionReturnType({
+                    text: `(f as logical, v as any) => (if f then [X=v] else null)[X]?`,
+                    expected: {
+                        kind: Type.TypeKind.Any,
+                        extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                        isNullable: false,
+                        unionedTypePairs: [Type.AnyInstance, Type.NoneInstance],
+                    },
+                }));
+
+            it(`does not let an abstract table hide a known missing column`, async () =>
+                await assertFunctionReturnType({
+                    text: `(f as logical, t as table) => (if f then t else #table({"Y"}, {{2}}))[X]`,
+                    expected: anyUnion([Type.ListInstance, Type.NoneInstance]),
+                }));
+
             const one: Type.TPowerQueryType = TypeUtils.numberLiteral(false, 1);
             const textX: Type.TPowerQueryType = TypeUtils.textLiteral(false, `"x"`);
 
