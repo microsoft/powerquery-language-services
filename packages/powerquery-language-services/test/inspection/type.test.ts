@@ -12,6 +12,109 @@ import { ExternalType, Inspection, InspectionSettings, Library, LibraryDefinitio
 import { TestConstants, TestUtils } from "..";
 
 describe(`Inspection - Type`, () => {
+    for (const reference of ["a0", "a0()"]) {
+        it(`bounds identifier dereferencing while inspecting ${reference}`, async () => {
+            async function inspectChain(
+                bindingCount: number,
+                settings: InspectionSettings = ExtendedInspectionSettings,
+            ): Promise<Inspection.TriedType> {
+                const aliases: string = Array.from(
+                    { length: bindingCount - 1 },
+                    (_: unknown, index: number) => `a${index} = a${index + 1}, `,
+                ).join("");
+
+                const terminal: string = reference === "a0" ? "1" : "() => 1";
+
+                const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+                    settings,
+                    `let ${aliases}a${bindingCount - 1} = ${terminal} in ${reference}`,
+                );
+
+                PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+                return Inspection.tryType(
+                    settings,
+                    parsed.nodeIdMapCollection,
+                    parsed.ast.id,
+                    Inspection.TypeCacheUtils.emptyCache(),
+                );
+            }
+
+            const allowed: Inspection.TriedType = await inspectChain(10);
+            expect(PQP.ResultUtils.assertOk(allowed).kind).to.equal(Type.TypeKind.Number);
+
+            const rejected: Inspection.TriedType = await inspectChain(11);
+            const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(rejected).innerError;
+            expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+            expect(error).to.have.property("threshold", 10);
+
+            const overridden: Inspection.TriedType = await inspectChain(11, {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { dereferencing: 11 },
+            });
+
+            expect(PQP.ResultUtils.assertOk(overridden).kind).to.equal(Type.TypeKind.Number);
+        });
+    }
+
+    it("preserves scope depth errors when resolving list item access through an identifier", async () => {
+        const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+            PQP.DefaultSettings,
+            "let a = {1} in a{0}",
+        );
+
+        PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+        const triedType: Inspection.TriedType = await Inspection.tryType(
+            {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { scopeResolution: 2 },
+            },
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            Inspection.TypeCacheUtils.emptyCache(),
+        );
+
+        const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(triedType).innerError;
+        expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+        expect(error).to.have.property("threshold", 2);
+    });
+
+    it("enforces the configured depth of uncached type inspections and allows a retry", async () => {
+        const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(PQP.DefaultSettings, "(1)");
+        PQP.TaskUtils.assertIsParseStageOk(parsed);
+        const cache: Inspection.TypeCache = Inspection.TypeCacheUtils.emptyCache();
+
+        function settings(typeResolution: number): InspectionSettings {
+            return {
+                ...PQP.DefaultSettings,
+                eachScopeById: undefined,
+                isWorkspaceCacheAllowed: false,
+                library: Library.NoOpLibrary,
+                typeStrategy: TypeStrategy.Extended,
+                maxDepthThreshold: { typeResolution },
+            };
+        }
+
+        const rejected: Inspection.TriedType = await Inspection.tryType(
+            settings(1),
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            cache,
+        );
+
+        expect(PQP.ResultUtils.assertError(rejected).innerError).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+
+        const allowed: Inspection.TriedType = await Inspection.tryType(
+            settings(2),
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            cache,
+        );
+
+        expect(PQP.ResultUtils.isOk(allowed)).to.equal(true);
+    });
+
     const ExternalTypeResolver: ExternalType.TExternalTypeResolverFn = (request: ExternalType.TExternalTypeRequest) => {
         switch (request.kind) {
             case ExternalType.ExternalTypeRequestKind.Invocation: {
@@ -1381,6 +1484,30 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.definedFunction(false, [], Type.NumberInstance),
                 }));
 
+            for (const [text, parameterType, returnType] of [
+                [`(x as anynonnull) as number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
+                [`(x as nullable number) as anynonnull => x`, Type.NullableNumberInstance, Type.NumberInstance],
+                [`(x as anynonnull) as nullable number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
+                [`(x as nullable number) as nullable text => x`, Type.NullableNumberInstance, Type.NullInstance],
+            ] as const) {
+                it(`infers the overlap with the return annotation: ${text}`, async () =>
+                    await assertEqualRootType({
+                        text,
+                        expected: TypeUtils.definedFunction(
+                            false,
+                            [
+                                {
+                                    nameLiteral: `x`,
+                                    isNullable: parameterType.isNullable,
+                                    isOptional: false,
+                                    type: parameterType.kind,
+                                },
+                            ],
+                            returnType,
+                        ),
+                    }));
+            }
+
             for (const [text, returnType] of [
                 [`() as nullable number => null`, Type.NullInstance],
                 [`() as nullable number => 1`, TypeUtils.numberLiteral(false, `1`)],
@@ -1424,12 +1551,13 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const text of [
-                `() as number => null`,
-                `() as nullable number => "text"`,
-                `(condition as logical) as nullable number => if condition then 1 else "text"`,
-                `(condition as logical) as number => if condition then 1 else null`,
-                `() as number => error "failure"`,
-                `(condition as logical) as number => if condition then 1 else error "failure"`,
+                `(() as number => null)()`,
+                `((x as anynonnull) as null => x)(1)`,
+                `(() as nullable number => "text")()`,
+                `((condition as logical) as nullable number => if condition then 1 else "text")(false)`,
+                `((condition as logical) as number => if condition then 1 else null)(false)`,
+                `(() as number => error "failure")()`,
+                `((condition as logical) as number => if condition then 1 else error "failure")(false)`,
             ]) {
                 it(`rejects incompatible annotated returns: ${text}`, async () =>
                     await assertEqualRootType({
@@ -1904,6 +2032,26 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.IsExpression}`, () => {
+            it(`propagates an error evaluating the tested value`, async () => {
+                await assertEqualRootType({ text: `(error "failed") is nullable number`, expected: Type.NoneInstance });
+            });
+
+            it(`preserves both logical and error outcomes for a mixed operand`, async () => {
+                await assertEqualRootType({
+                    text: `(b as logical, c as logical) => (if b then (if c then 1 else null) else error "failed") is number`,
+                    expected: TypeUtils.definedFunction(
+                        false,
+                        ["b", "c"].map((nameLiteral: string) => ({
+                            nameLiteral,
+                            type: Type.TypeKind.Logical,
+                            isNullable: false,
+                            isOptional: false,
+                        })),
+                        anyUnion([Type.LogicalInstance, Type.NoneInstance]),
+                    ),
+                });
+            });
+
             it(`1 is text`, async () => {
                 await assertEqualRootType({
                     text: `1 is text`,
@@ -1954,6 +2102,30 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.LiteralExpression}`, () => {
+            for (const [text, normalizedLiteral] of [
+                ["#infinity", Infinity],
+                ["-#infinity", -Infinity],
+                ["-+-#infinity", Infinity],
+                ["#nan", NaN],
+                ["+#nan", NaN],
+                ["-#nan", NaN],
+            ] as const) {
+                it(`infers ${text} as a number literal`, async () => {
+                    const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                        text,
+                        inspectionSettings: ExtendedInspectionSettings,
+                    });
+
+                    expect(actual).to.deep.equal({
+                        kind: Type.TypeKind.Number,
+                        extendedKind: Type.ExtendedTypeKind.NumberLiteral,
+                        isNullable: false,
+                        literal: text,
+                        normalizedLiteral,
+                    });
+                });
+            }
+
             it(`true`, async () =>
                 await assertEqualRootType({
                     text: `true`,
@@ -2484,11 +2656,46 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.UnaryExpression}`, () => {
+            function abstractUnaryFunction(
+                parameter: Type.TPrimitiveType,
+                outcomes: Type.TPowerQueryType[],
+            ): Type.DefinedFunction {
+                return TypeUtils.definedFunction(
+                    false,
+                    [
+                        {
+                            nameLiteral: "x",
+                            isOptional: false,
+                            isNullable: false,
+                            type: parameter.kind,
+                        },
+                    ],
+                    anyUnion(outcomes),
+                );
+            }
+
             const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
                 [`+null`, Type.NullInstance],
                 [`-null`, Type.NullInstance],
                 [`not null`, Type.NullInstance],
                 [`not - null`, Type.NullInstance],
+                [
+                    `(x as anynonnull) => not x`,
+                    abstractUnaryFunction(Type.AnyNonNullInstance, [Type.LogicalInstance, Type.NoneInstance]),
+                ],
+                [
+                    `(x as any) => -x`,
+                    abstractUnaryFunction(Type.AnyInstance, [
+                        Type.NumberInstance,
+                        Type.DurationInstance,
+                        Type.NoneInstance,
+                        Type.NullInstance,
+                    ]),
+                ],
+                [
+                    `(x as any) => not -x`,
+                    abstractUnaryFunction(Type.AnyInstance, [Type.NoneInstance, Type.NullInstance]),
+                ],
                 [`let f = (x as nullable text) => -x in f(null)`, anyUnion([Type.NoneInstance, Type.NullInstance])],
                 [
                     `let f = (x as nullable number) => not x in f(null)`,
@@ -2518,6 +2725,7 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const [text, operand, expected] of [
+                [`-foo`, TypeUtils.numberLiteral(false, -Infinity), TypeUtils.numberLiteral(false, Infinity)],
                 [`not foo`, Type.TrueInstance, Type.FalseInstance],
                 [`not not foo`, Type.NullableFalseInstance, Type.NullableFalseInstance],
                 [

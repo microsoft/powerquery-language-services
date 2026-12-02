@@ -2,13 +2,13 @@
 // Licensed under the MIT license.
 
 import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import {
     NodeIdMapIterator,
     NodeIdMapUtils,
     TXorNode,
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { ResultUtils } from "@microsoft/powerquery-parser";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { DereferencedIdentifierKind, TDereferencedIdentifier } from "../../dereferencedIdentifier";
@@ -59,16 +59,20 @@ export async function tryGetListItem(
             case Ast.NodeKind.Identifier:
             case Ast.NodeKind.IdentifierExpression:
                 {
-                    const path: ReadonlyArray<TDereferencedIdentifier> = ResultUtils.assertOk(
+                    const triedPath: Result<ReadonlyArray<TDereferencedIdentifier>, CommonError.CommonError> =
                         // eslint-disable-next-line no-await-in-loop
                         await tryBuildDereferencedIdentifierPath(
                             InspectTypeStateUtils.toInspectionSettings(state, trace),
                             state.nodeIdMapCollection,
                             current,
                             state.scopeById,
-                        ),
-                    );
+                        );
 
+                    if (ResultUtils.isError(triedPath)) {
+                        throw triedPath.error;
+                    }
+
+                    const path: ReadonlyArray<TDereferencedIdentifier> = triedPath.value;
                     const last: TDereferencedIdentifier | undefined = path[path.length - 1];
 
                     // Reuse external resolution if item access falls back to the collection's type.

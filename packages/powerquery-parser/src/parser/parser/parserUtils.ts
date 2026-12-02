@@ -31,7 +31,7 @@ export async function tryParse(parseSettings: ParseSettings, lexerSnapshot: Lexe
             ? await tryParseEntryPoint(updatedSettings.parserEntryPoint, updatedSettings, lexerSnapshot)
             : await tryParseDocument(updatedSettings, lexerSnapshot);
     } catch (caught: unknown) {
-        if (caught instanceof CommonError.CancellationError) {
+        if (CommonError.isEarlyExitError(caught)) {
             return ResultUtils.error(new CommonError.CommonError(caught));
         }
 
@@ -120,6 +120,7 @@ function ensureParseError(state: ParseState, error: Error, locale: string): Pars
 function defaultOverrides(parseSettings: ParseSettings): Partial<ParseState> {
     return {
         locale: parseSettings.locale,
+        maxDepthThreshold: parseSettings.maxDepthThreshold,
         cancellationToken: parseSettings.cancellationToken,
         traceManager: parseSettings.traceManager,
         parseBehavior: parseSettings.parseBehavior,
@@ -153,7 +154,7 @@ async function tryParseEntryPoint(
         });
     } catch (caught: unknown) {
         Assert.isInstanceofError(caught);
-        CommonError.throwIfCancellationError(caught);
+        CommonError.throwIfEarlyExitError(caught);
 
         const result: TriedParse = ResultUtils.error(ensureParseError(parseState, caught, parseSettings.locale));
 
@@ -212,7 +213,8 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseExpressionResult;
     }
 
-    // If the expression parse failed, try parsing as a section document.
+    // Fall back to a section only if the expression attempt returns an error.
+    // Early-exit errors such as cancellation and depth-limit errors propagate instead.
     const parseSectionResult: InternalTriedParse = await tryParseSectionDocument(parseSettings, lexerSnapshot);
 
     if (ResultUtils.isOk(parseSectionResult)) {
@@ -221,8 +223,7 @@ async function tryParseExpressionDocumentOrSectionDocument(
         return parseSectionResult;
     }
 
-    // If both parse attempts fail then return the instance with the most tokens consumed.
-    // On ties fallback to the expression parse attempt.
+    // If both attempts return errors, report the one that consumed more tokens; ties favor the expression.
     const errorResult: TriedParse = ResultUtils.error(
         parseExpressionResult.error.tokensConsumed >= parseSectionResult.error.tokensConsumed
             ? parseExpressionResult.error.innerError
@@ -299,7 +300,7 @@ async function tryParseHelper<T extends Ast.TNode>(
         });
     } catch (error: unknown) {
         Assert.isInstanceofError(error);
-        CommonError.throwIfCancellationError(error);
+        CommonError.throwIfEarlyExitError(error);
 
         const result: InternalTriedParse = ResultUtils.error({
             innerError: ensureParseError(parseState, error, parseSettings.locale),

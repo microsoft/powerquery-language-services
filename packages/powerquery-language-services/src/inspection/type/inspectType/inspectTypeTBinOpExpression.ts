@@ -96,6 +96,7 @@ export async function inspectTypeTBinOpExpression(
             result = await inspectLogicalOperation(state, left, leftType, operatorKind, right, trace.id);
         } else {
             const rightType: Type.TPowerQueryType = await inspectXor(state, right, trace.id);
+
             result = inspectBinaryOperation(state, leftType, operatorKind, rightType, trace.id);
         }
     }
@@ -118,6 +119,7 @@ async function inspectLogicalOperation(
     const decisive: boolean = operator === Constant.LogicalOperator.Or;
     const leftValues: ReadonlySet<LogicalOutcome> = logicalOutcomes(left, leftType);
     const results: Set<LogicalOutcome> = new Set(leftValues);
+
     results.delete(!decisive);
     results.delete(null);
 

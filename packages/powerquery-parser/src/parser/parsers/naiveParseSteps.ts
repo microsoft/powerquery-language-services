@@ -3088,9 +3088,11 @@ export async function readLeftBasedBinOpExpression<
     );
 
     let left: Node | Node["left"] = initialLeft;
+    let leftHeight: number | undefined;
 
     while (state.currentTokenKind === operatorTokenKind) {
-        state.currentContextNode = ParseStateUtils.startContextAsParent(state, nodeKind, left.id, trace.id);
+        leftHeight ??= ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, left.id);
+        state.currentContextNode = ParseStateUtils.startContextAsParent(state, nodeKind, left.id, trace.id, leftHeight);
 
         const operatorConstant: Ast.IConstant<Node["operatorConstant"]["constantKind"]> =
             NaiveParseSteps.readTokenKindAsConstant(state, operatorTokenKind, operatorConstantKind, trace.id);
@@ -3108,6 +3110,13 @@ export async function readLeftBasedBinOpExpression<
         } as Node;
 
         ParseStateUtils.endContext(state, left);
+
+        if (state.currentTokenKind === operatorTokenKind) {
+            // The operator is a leaf; only the new right subtree needs to be measured.
+            const rightHeight: number = ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, right.id);
+
+            leftHeight = 1 + Math.max(leftHeight, rightHeight);
+        }
     }
 
     trace.exit();
