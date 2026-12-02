@@ -10,6 +10,7 @@ import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/par
 import { DefaultInspectionMaxDepthThreshold, Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
 import { NodeScope, ParameterScopeItem, ScopeItemKind, tryNodeScope, TScopeItem } from "../../scope";
+import { inspectTypeAsExpression } from "./inspectTypeAsExpression";
 import { inspectTypeConstant } from "./inspectTypeConstant";
 import { inspectTypeEachExpression } from "./inspectTypeEachExpression";
 import { inspectTypeErrorHandlingExpression } from "./inspectTypeErrorHandlingExpression";
@@ -288,13 +289,7 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.AsExpression:
-            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 2, trace.id);
-
-            // Every value satisfies `as any`; the assertion cannot change its type or suppress an error.
-            if (result.kind === Type.TypeKind.Any && result.extendedKind === undefined) {
-                result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 0, trace.id);
-            }
-
+            result = await inspectTypeAsExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.SectionMember:
