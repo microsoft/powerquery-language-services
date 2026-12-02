@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import { Ast, Keyword, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { CommonError } from "@microsoft/powerquery-parser";
 import {
     NodeIdMapUtils,
     TXorNode,
@@ -39,15 +40,27 @@ export async function inspectTypeIfExpression(
         !state.isInferringCondition &&
         condition !== undefined &&
         XorNodeUtils.isAst(condition)
-            ? { ...state, isInferringCondition: true, typeById: new Map() }
+            ? {
+                  ...state,
+                  isInferringCondition: true,
+                  typeById: state.conditionTypeById,
+              }
             : state;
 
-    const conditionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(
-        conditionState,
-        xorNode,
-        1,
-        trace.id,
-    );
+    let conditionType: Type.TPowerQueryType;
+    let didInferConditionPrecisely: boolean = conditionState.isInferringCondition === true;
+
+    try {
+        conditionType = await inspectTypeFromChildAttributeIndex(conditionState, xorNode, 1, trace.id);
+    } catch (error: unknown) {
+        if (conditionState === state || !(error instanceof CommonError.MaxDepthReachedError)) {
+            throw error;
+        }
+
+        // The ordinary cache may already have a usable conservative condition type.
+        conditionType = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
+        didInferConditionPrecisely = false;
+    }
 
     let result: Type.TPowerQueryType;
 
@@ -71,7 +84,12 @@ export async function inspectTypeIfExpression(
     } else if (conditionType.kind !== Type.TypeKind.Logical) {
         result = Type.NoneInstance;
     } else {
-        const literalCondition: boolean | undefined = literalConditionValue(conditionState, condition, conditionType);
+        const literalCondition: boolean | undefined = literalConditionValue(
+            state,
+            condition,
+            conditionType,
+            didInferConditionPrecisely,
+        );
 
         if (literalCondition === undefined) {
             result = await createAnyUnion(state, xorNode, trace.id);
@@ -97,11 +115,12 @@ function literalConditionValue(
     state: InspectTypeState,
     condition: TXorNode | undefined,
     conditionType: Type.TLogical,
+    didInferConditionPrecisely: boolean,
 ): boolean | undefined {
     // A partial expression can provisionally infer a literal, and a nullable literal still has
     // an invalid condition path. Neither proves that exactly one branch is reachable.
     if (
-        state.isInferringCondition &&
+        didInferConditionPrecisely &&
         condition !== undefined &&
         XorNodeUtils.isAst(condition) &&
         TypeUtils.isLogicalLiteral(conditionType) &&

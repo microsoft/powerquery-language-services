@@ -2009,6 +2009,60 @@ describe(`Inspection - Type`, () => {
                     },
                 }));
 
+            for (const condition of [
+                `((x) => true)(error "boom")`,
+                `((x) => true)()`,
+                `((x as number) => true)("bad")`,
+                `1.0000000000000001 = 1`,
+                `1e-400 = 0`,
+            ]) {
+                it(`does not treat ${condition} as proof that one branch runs`, async () => {
+                    const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                        text: `if ${condition} then 1 else "x"`,
+                        inspectionSettings: ExtendedInspectionSettings,
+                    });
+
+                    // A call validator can prove that neither branch runs instead.
+                    if (!condition.startsWith("((") || actual.kind !== Type.TypeKind.None) {
+                        expect(actual).to.deep.equal(
+                            anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "x")]),
+                        );
+                    }
+                });
+            }
+
+            it(`retains the ordinary cached condition type when precise inference exceeds the depth limit`, async () => {
+                const text: string = `let a = (((true))) in if a then 1 else "x"`;
+                const settings: InspectionSettings = {
+                    ...ExtendedInspectionSettings,
+                    maxDepthThreshold: { typeResolution: 5 },
+                };
+                const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(settings, text);
+                PQP.TaskUtils.assertIsParseStageOk(parsed);
+                const conditionExpression: Ast.IdentifierExpression | undefined = [
+                    ...parsed.nodeIdMapCollection.astNodeById.values(),
+                ].find(
+                    (node: Ast.TNode): node is Ast.IdentifierExpression =>
+                        node.kind === Ast.NodeKind.IdentifierExpression,
+                );
+                const cache: Inspection.TypeCache = Inspection.TypeCacheUtils.emptyCache();
+
+                PQP.ResultUtils.assertOk(
+                    await Inspection.tryType(
+                        settings,
+                        parsed.nodeIdMapCollection,
+                        Assert.asDefined(conditionExpression).id,
+                        cache,
+                    ),
+                );
+
+                expect(
+                    PQP.ResultUtils.assertOk(
+                        await Inspection.tryType(settings, parsed.nodeIdMapCollection, parsed.ast.id, cache),
+                    ),
+                ).to.deep.equal(anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "x")]));
+            });
+
             it(`does not prune on a nullable logical literal`, async () =>
                 await assertFunctionReturnType({
                     text: `(b as nullable logical) => if b and null then 1 else "x"`,

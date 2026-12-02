@@ -8,6 +8,7 @@ import { ScopeById } from "../../../scope";
 import { TypeById } from "../../../typeCache";
 
 export interface InspectTypeState extends InspectionSettings {
+    readonly conditionTypeById: TypeById;
     readonly isInferringCondition?: boolean;
     readonly typeResolutionDepth: number;
     readonly typeById: TypeById;

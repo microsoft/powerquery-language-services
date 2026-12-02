@@ -375,6 +375,12 @@ export async function inspectXor(
 
         case Ast.NodeKind.InvokeExpression:
             result = await inspectTypeInvokeExpression(nestedState, xorNode, trace.id);
+
+            // A declared or inferred return describes successful calls, not proof this call succeeds.
+            if (state.isInferringCondition && TypeUtils.isLogicalLiteral(result)) {
+                result = TypeUtils.primitiveType(result.isNullable, Type.TypeKind.Logical);
+            }
+
             break;
 
         case Ast.NodeKind.IsNullablePrimitiveType:
