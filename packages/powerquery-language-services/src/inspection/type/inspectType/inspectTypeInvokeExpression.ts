@@ -102,6 +102,7 @@ async function canInvokeDefinedFunction(
     const args: ReadonlyArray<TXorNode> = NodeIdMapIterator.iterInvokeExpression(state.nodeIdMapCollection, xorNode);
     const parameters: ReadonlyArray<Type.FunctionParameter> = functionType.parameters;
 
+    // Omitted arguments are valid only when all remaining parameters are optional.
     if (
         args.length > parameters.length ||
         parameters.slice(args.length).some((parameter: Type.FunctionParameter) => !parameter.isOptional)
@@ -127,12 +128,14 @@ function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.Funct
         return false;
     }
 
+    // Missing type information is not proof that the call must fail.
     if (argument.kind === Type.TypeKind.Unknown || parameter.type === Type.TypeKind.Unknown) {
         return true;
     }
 
     const argumentCanBeNull: boolean = argument.isNullable || argument.kind === Type.TypeKind.Null;
 
+    // Null can satisfy the parameter even when the argument's non-null kind does not.
     if (
         argumentCanBeNull &&
         (parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable)
@@ -140,6 +143,7 @@ function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.Funct
         return true;
     }
 
+    // One compatible alternative is enough for the call to have a possible return value.
     if (argument.extendedKind === Type.ExtendedTypeKind.AnyUnion) {
         return argument.unionedTypePairs.some((type: Type.TPowerQueryType) => canMatchParameter(type, parameter));
     }

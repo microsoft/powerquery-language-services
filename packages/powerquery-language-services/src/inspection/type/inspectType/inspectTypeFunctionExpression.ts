@@ -67,6 +67,7 @@ export async function inspectTypeFunctionExpression(
                 });
             }
 
+            // Creating the closure doesn't evaluate its body; errors belong in the return type.
             result = {
                 kind: Type.TypeKind.Function,
                 extendedKind: Type.ExtendedTypeKind.DefinedFunction,
@@ -79,6 +80,7 @@ export async function inspectTypeFunctionExpression(
         }
 
         case TypeStrategy.Primitive:
+            // Primitive inference describes the callable value, not what invoking it might return.
             result = Type.FunctionInstance;
             break;
 
