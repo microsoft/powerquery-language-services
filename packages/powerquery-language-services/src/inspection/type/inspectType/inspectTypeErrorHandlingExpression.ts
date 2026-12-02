@@ -2,7 +2,13 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    Keyword,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMapUtils,
     TXorNode,
@@ -12,7 +18,7 @@ import {
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { InspectionTraceConstant, TraceUtils } from "../../..";
-import { inspectTypeFromChildAttributeIndex } from "./common";
+import { inspectTypeFromChildAttributeIndex, inspectXor } from "./common";
 import { InspectTypeState } from "./inspectTypeState";
 
 export async function inspectTypeErrorHandlingExpression(
@@ -46,8 +52,67 @@ export async function inspectTypeErrorHandlingExpression(
         return Type.RecordInstance;
     }
 
-    let errorHandlerResult: Type.TPowerQueryType;
+    const protectedExpression: TXorNode | undefined = NodeIdMapUtils.nthChildXor(
+        state.nodeIdMapCollection,
+        xorNode.node.id,
+        1,
+    );
 
+    const protectedType: Type.TPowerQueryType =
+        protectedExpression === undefined
+            ? Type.UnknownInstance
+            : await inspectXor(state, protectedExpression, trace.id);
+
+    // Keep an incomplete handler visible to editor inference, even after a literal.
+    if (
+        XorNodeUtils.isAst(handler) &&
+        protectedExpression !== undefined &&
+        XorNodeUtils.isAst(protectedExpression) &&
+        isGuaranteedToSucceed(state, protectedExpression.node)
+    ) {
+        trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(protectedType) });
+
+        return protectedType;
+    }
+
+    const errorHandlerResult: Type.TPowerQueryType = await inspectHandler(state, handler, trace.id);
+
+    // Only strip errors at the protected expression's evaluation boundary.
+    // None inside a record, list, or function still describes delayed evaluation.
+    const result: Type.TPowerQueryType = TypeUtils.anyUnion(
+        [...successfulOutcomes(protectedType), errorHandlerResult],
+        state.traceManager,
+        trace.id,
+    );
+
+    trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
+
+    return result;
+}
+
+function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPowerQueryType> {
+    if (TypeUtils.isAnyUnion(type)) {
+        const outcomes: Type.TPowerQueryType[] = type.unionedTypePairs.flatMap(successfulOutcomes);
+
+        if (type.isNullable && !outcomes.some((outcome: Type.TPowerQueryType) => outcome.isNullable)) {
+            outcomes.push(Type.NullInstance);
+        }
+
+        return outcomes;
+    }
+
+    if (type.kind === Type.TypeKind.None) {
+        return type.isNullable ? [Type.NullInstance] : [];
+    }
+
+    return [type];
+}
+
+async function inspectHandler(
+    state: InspectTypeState,
+    handler: XorNode<Ast.CatchExpression | Ast.OtherwiseExpression>,
+    correlationId: number,
+): Promise<Type.TPowerQueryType> {
     // If it's a catch handler, i.e. `try 1/0 catch () => "div by 0"`
     if (handler.node.kind === Ast.NodeKind.CatchExpression) {
         // We care about the evaluation of the function,
@@ -57,29 +122,88 @@ export async function inspectTypeErrorHandlingExpression(
                 Ast.NodeKind.FunctionExpression,
             ]);
 
-        // If there's no function expression, i.e. `try 1/0 catch`
-        if (fnExpression === undefined) {
-            errorHandlerResult = Type.UnknownInstance;
-        }
-        // Else examine Ast.FunctionExpression.expression
-        else {
-            errorHandlerResult = await inspectTypeFromChildAttributeIndex(state, fnExpression, 3, trace.id);
-        }
-    }
-    // Much easier here, simply return the paired expression.
-    else if (handler.node.kind === Ast.NodeKind.OtherwiseExpression) {
-        errorHandlerResult = await inspectTypeFromChildAttributeIndex(state, handler, 1, trace.id);
-    } else {
-        throw new PQP.CommonError.InvariantError(`should never be reached`);
+        return fnExpression === undefined
+            ? Type.UnknownInstance
+            : await inspectTypeFromChildAttributeIndex(state, fnExpression, 3, correlationId);
     }
 
-    const result: Type.TPowerQueryType = TypeUtils.anyUnion(
-        [await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id), errorHandlerResult],
-        state.traceManager,
-        trace.id,
-    );
+    if (handler.node.kind === Ast.NodeKind.OtherwiseExpression) {
+        return await inspectTypeFromChildAttributeIndex(state, handler, 1, correlationId);
+    }
 
-    trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
+    throw new PQP.CommonError.InvariantError(`should never be reached`);
+}
 
-    return result;
+// A value type is not proof of success: e.g. a call can fail even with a known return type.
+function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): boolean {
+    state.cancellationToken?.throwIfCancelled();
+
+    switch (expression.kind) {
+        case Ast.NodeKind.LiteralExpression:
+        case Ast.NodeKind.EachExpression:
+            return true;
+
+        case Ast.NodeKind.ParenthesizedExpression:
+            return isGuaranteedToSucceed(state, expression.content);
+
+        case Ast.NodeKind.ListExpression:
+            // Ordinary items are deferred; don't assume that range bounds are.
+            return expression.content.elements.every(
+                (item: Ast.ICsv<Ast.TListItem>) => item.node.kind !== Ast.NodeKind.RangeExpression,
+            );
+
+        case Ast.NodeKind.RecordExpression:
+            // Field evaluation is deferred, but the record constructor requires unique names.
+            return hasUniqueNames(expression.content.elements, true);
+
+        case Ast.NodeKind.LetExpression:
+            return (
+                hasUniqueNames(expression.variableList.elements, false) &&
+                isGuaranteedToSucceed(state, expression.expression)
+            );
+
+        case Ast.NodeKind.IfExpression: {
+            let condition: Ast.TExpression = expression.condition;
+
+            while (condition.kind === Ast.NodeKind.ParenthesizedExpression) {
+                state.cancellationToken?.throwIfCancelled();
+                condition = condition.content;
+            }
+
+            return (
+                condition.kind === Ast.NodeKind.LiteralExpression &&
+                condition.literalKind === Ast.LiteralKind.Logical &&
+                isGuaranteedToSucceed(
+                    state,
+                    condition.literal === Keyword.KeywordKind.True
+                        ? expression.trueExpression
+                        : expression.falseExpression,
+                )
+            );
+        }
+
+        default:
+            return false;
+    }
+}
+
+function hasUniqueNames(
+    elements: ReadonlyArray<Ast.ICsv<Ast.GeneralizedIdentifierPairedExpression | Ast.IdentifierPairedExpression>>,
+    allowGeneralizedIdentifier: boolean,
+): boolean {
+    const names: Set<string> = new Set();
+
+    for (const { node } of elements) {
+        const name: string | undefined = IdentifierUtils.getNormalizedIdentifier(node.key.literal, {
+            allowGeneralizedIdentifier,
+        });
+
+        if (name === undefined || names.has(name)) {
+            return false;
+        }
+
+        names.add(name);
+    }
+
+    return true;
 }
