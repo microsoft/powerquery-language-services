@@ -143,6 +143,7 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
     switch (expression.kind) {
         case Ast.NodeKind.LiteralExpression:
         case Ast.NodeKind.EachExpression:
+        case Ast.NodeKind.FunctionExpression:
             return true;
 
         case Ast.NodeKind.ParenthesizedExpression:
@@ -199,6 +200,11 @@ function hasUniqueNames(
     const names: Set<string> = new Set();
 
     for (const { node } of elements) {
+        // Identifier normalization does not decode all M character escapes.
+        if (node.key.literal.startsWith('#"') && node.key.literal.includes("#(")) {
+            return false;
+        }
+
         const name: string | undefined = IdentifierUtils.getNormalizedIdentifier(node.key.literal, {
             allowGeneralizedIdentifier,
         });

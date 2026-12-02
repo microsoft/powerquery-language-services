@@ -48,12 +48,6 @@ export async function inspectTypeFunctionExpression(
                 trace.id,
             );
 
-            if (returnType.kind === Type.TypeKind.None && pseudoReturnType.kind !== Type.TypeKind.Any) {
-                trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.NoneInstance) });
-
-                return Type.NoneInstance;
-            }
-
             const parameters: Type.FunctionParameter[] = [];
 
             for (const pseudoParameter of pseudoType.parameters) {

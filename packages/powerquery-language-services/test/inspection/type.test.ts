@@ -1067,7 +1067,11 @@ describe(`Inspection - Type`, () => {
             it(`preserves null carried by the protected union itself`, async () =>
                 await assertEqualRootType({
                     text: `try Protected otherwise "fallback"`,
-                    expected: anyUnion([Type.NumberInstance, Type.NullInstance, TypeUtils.textLiteral(false, "fallback")]),
+                    expected: anyUnion([
+                        Type.NumberInstance,
+                        Type.NullInstance,
+                        TypeUtils.textLiteral(false, "fallback"),
+                    ]),
                     settings: {
                         ...ExtendedInspectionSettings,
                         library: {
@@ -1116,6 +1120,41 @@ describe(`Inspection - Type`, () => {
                 await assertEqualRootType({
                     text: `try error "x" otherwise error "handler failed"`,
                     expected: Type.NoneInstance,
+                }));
+
+            it(`does not catch an error deferred in an annotated function`, async () =>
+                await assertEqualRootType({
+                    text: `try (() as number => error "later") otherwise "caught"`,
+                    expected: TypeUtils.definedFunction(false, [], Type.NoneInstance),
+                }));
+
+            it(`retains a closure reached through a binding as a possible successful outcome`, async () =>
+                await assertEqualRootType({
+                    text: `let f = () as number => error "later" in try f otherwise "caught"`,
+                    expected: anyUnion([
+                        TypeUtils.definedFunction(false, [], Type.NoneInstance),
+                        TypeUtils.textLiteral(false, "caught"),
+                    ]),
+                }));
+
+            for (const protectedExpression of [`[A = 1, #"#(0041)" = 2][A]`, `(let A = 1, #"#(0041)" = 2 in 1)`]) {
+                it(`retains the fallback when an escaped name might collide: ${protectedExpression}`, async () =>
+                    await assertEqualRootType({
+                        text: `try ${protectedExpression} otherwise 3`,
+                        expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.numberLiteral(false, 3)]),
+                    }));
+            }
+
+            it(`does not assume a record with escaped field names has unique fields`, async () =>
+                await assertEqualRootType({
+                    text: `try [A = 1, #"#(0041)" = 2] otherwise 3`,
+                    expected: anyUnion([
+                        definedRecord([
+                            ["A", TypeUtils.numberLiteral(false, 1)],
+                            ['#"#(0041)"', TypeUtils.numberLiteral(false, 2)],
+                        ]),
+                        TypeUtils.numberLiteral(false, 3),
+                    ]),
                 }));
 
             it(`try 1 otherwise`, async () =>
