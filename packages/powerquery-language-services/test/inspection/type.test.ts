@@ -12,6 +12,109 @@ import { ExternalType, Inspection, InspectionSettings, Library, LibraryDefinitio
 import { TestConstants, TestUtils } from "..";
 
 describe(`Inspection - Type`, () => {
+    for (const reference of ["a0", "a0()"]) {
+        it(`bounds identifier dereferencing while inspecting ${reference}`, async () => {
+            async function inspectChain(
+                bindingCount: number,
+                settings: InspectionSettings = ExtendedInspectionSettings,
+            ): Promise<Inspection.TriedType> {
+                const aliases: string = Array.from(
+                    { length: bindingCount - 1 },
+                    (_: unknown, index: number) => `a${index} = a${index + 1}, `,
+                ).join("");
+
+                const terminal: string = reference === "a0" ? "1" : "() => 1";
+
+                const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+                    settings,
+                    `let ${aliases}a${bindingCount - 1} = ${terminal} in ${reference}`,
+                );
+
+                PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+                return Inspection.tryType(
+                    settings,
+                    parsed.nodeIdMapCollection,
+                    parsed.ast.id,
+                    Inspection.TypeCacheUtils.emptyCache(),
+                );
+            }
+
+            const allowed: Inspection.TriedType = await inspectChain(10);
+            expect(PQP.ResultUtils.assertOk(allowed).kind).to.equal(Type.TypeKind.Number);
+
+            const rejected: Inspection.TriedType = await inspectChain(11);
+            const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(rejected).innerError;
+            expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+            expect(error).to.have.property("threshold", 10);
+
+            const overridden: Inspection.TriedType = await inspectChain(11, {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { dereferencing: 11 },
+            });
+
+            expect(PQP.ResultUtils.assertOk(overridden).kind).to.equal(Type.TypeKind.Number);
+        });
+    }
+
+    it("preserves scope depth errors when resolving list item access through an identifier", async () => {
+        const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(
+            PQP.DefaultSettings,
+            "let a = {1} in a{0}",
+        );
+
+        PQP.TaskUtils.assertIsParseStageOk(parsed);
+
+        const triedType: Inspection.TriedType = await Inspection.tryType(
+            {
+                ...ExtendedInspectionSettings,
+                maxDepthThreshold: { scopeResolution: 2 },
+            },
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            Inspection.TypeCacheUtils.emptyCache(),
+        );
+
+        const error: PQP.CommonError.TInnerCommonError = PQP.ResultUtils.assertError(triedType).innerError;
+        expect(error).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+        expect(error).to.have.property("threshold", 2);
+    });
+
+    it("enforces the configured depth of uncached type inspections and allows a retry", async () => {
+        const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(PQP.DefaultSettings, "(1)");
+        PQP.TaskUtils.assertIsParseStageOk(parsed);
+        const cache: Inspection.TypeCache = Inspection.TypeCacheUtils.emptyCache();
+
+        function settings(typeResolution: number): InspectionSettings {
+            return {
+                ...PQP.DefaultSettings,
+                eachScopeById: undefined,
+                isWorkspaceCacheAllowed: false,
+                library: Library.NoOpLibrary,
+                typeStrategy: TypeStrategy.Extended,
+                maxDepthThreshold: { typeResolution },
+            };
+        }
+
+        const rejected: Inspection.TriedType = await Inspection.tryType(
+            settings(1),
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            cache,
+        );
+
+        expect(PQP.ResultUtils.assertError(rejected).innerError).to.be.instanceOf(PQP.CommonError.MaxDepthReachedError);
+
+        const allowed: Inspection.TriedType = await Inspection.tryType(
+            settings(2),
+            parsed.nodeIdMapCollection,
+            parsed.ast.id,
+            cache,
+        );
+
+        expect(PQP.ResultUtils.isOk(allowed)).to.equal(true);
+    });
+
     const ExternalTypeResolver: ExternalType.TExternalTypeResolverFn = (request: ExternalType.TExternalTypeRequest) => {
         switch (request.kind) {
             case ExternalType.ExternalTypeRequestKind.Invocation: {

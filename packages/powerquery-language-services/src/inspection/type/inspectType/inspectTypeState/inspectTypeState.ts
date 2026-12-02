@@ -8,6 +8,7 @@ import { ScopeById } from "../../../scope";
 import { TypeById } from "../../../typeCache";
 
 export interface InspectTypeState extends InspectionSettings {
+    readonly typeResolutionDepth: number;
     readonly typeById: TypeById;
     readonly nodeIdMapCollection: NodeIdMap.Collection;
     readonly scopeById: ScopeById;

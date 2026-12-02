@@ -13,7 +13,20 @@ export enum TypeStrategy {
     Primitive = "Primitive",
 }
 
+export interface InspectionMaxDepthThreshold {
+    readonly typeResolution: number;
+    readonly scopeResolution: number;
+    readonly dereferencing: number;
+}
+
+export const DefaultInspectionMaxDepthThreshold: InspectionMaxDepthThreshold = Object.freeze({
+    typeResolution: 600,
+    scopeResolution: 650,
+    dereferencing: 10,
+});
+
 export interface InspectionSettings extends PQP.Settings {
+    readonly maxDepthThreshold?: Partial<PQP.Parser.ParseMaxDepthThreshold & InspectionMaxDepthThreshold>;
     // Allows the caching of scope and Power Query type datastructures built during an inspection.
     readonly isWorkspaceCacheAllowed: boolean;
     readonly library: Library.ILibrary;

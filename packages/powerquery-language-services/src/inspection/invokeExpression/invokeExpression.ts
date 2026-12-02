@@ -89,9 +89,13 @@ async function inspectInvokeExpression(
         invokeExpressionId,
     );
 
-    const functionType: Type.TPowerQueryType = ResultUtils.assertOk(
-        await tryType(settings, nodeIdMapCollection, previousNode.node.id, typeCache),
-    );
+    const triedFunctionType: TriedType = await tryType(settings, nodeIdMapCollection, previousNode.node.id, typeCache);
+
+    if (ResultUtils.isError(triedFunctionType)) {
+        throw triedFunctionType.error;
+    }
+
+    const functionType: Type.TPowerQueryType = triedFunctionType.value;
 
     let invokeExpressionArgs: InvokeExpressionArguments | undefined;
 
@@ -169,14 +173,12 @@ async function getIsNameInLocalScope(
     // Try to find out if the identifier is a local or external name.
     if (name !== undefined) {
         // Seed local scope
-        const scope: NodeScope = ResultUtils.assertOk(
-            await assertGetOrCreateNodeScope(
-                updatedSettings,
-                nodeIdMapCollection,
-                updatedSettings.eachScopeById,
-                invokeExpressionXorNode.node.id,
-                typeCache.scopeById,
-            ),
+        const scope: NodeScope = await assertGetOrCreateNodeScope(
+            updatedSettings,
+            nodeIdMapCollection,
+            updatedSettings.eachScopeById,
+            invokeExpressionXorNode.node.id,
+            typeCache.scopeById,
         );
 
         const nameScopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(scope, name);
@@ -215,7 +217,7 @@ async function getArgumentTypes(
         const triedArgType: TriedType = await tryType(settings, nodeIdMapCollection, xorNode.node.id, typeCache);
 
         if (ResultUtils.isError(triedArgType)) {
-            throw triedArgType;
+            throw triedArgType.error;
         }
 
         const argType: Type.TPowerQueryType = triedArgType.value;

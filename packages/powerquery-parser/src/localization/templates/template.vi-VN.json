@@ -1,4 +1,5 @@
 {
+  "error_common_maxDepthReached": "Đã đạt đến độ sâu tối đa là {threshold}.",
   "error_common_cancellationError": "CancellationError: {reason}",
   "error_common_invariantError_1_details": "InvariantError: {invariantBroken} - {details}",
   "error_common_invariantError_2_noDetails": "InvariantError: {invariantBroken}",
