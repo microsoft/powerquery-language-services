@@ -14,18 +14,27 @@ import { Ast, AstUtils, Constant, Token } from "../../language";
 import { Parser, ParseStateCheckpoint } from "../parser";
 import { ParseState, ParseStateUtils } from "../parseState";
 import { Trace, TraceConstant } from "../../common/trace";
+import { DefaultParseMaxDepthThreshold } from "../parseSettings";
 import { NodeIdMapUtils } from "../nodeIdMap";
 import { ParseError } from "..";
 
-// For each given parse function it'll create a deep copy of the state then parse with the function.
-// Mutates the given state to whatever parse state which matched the most amount of tokens.
-// Ties are resolved by the ordering of the given parse functions.
+// Runs each callback on a copy of the state and returns the result and state that consumed the most tokens.
+// On ties, a success beats a failure; otherwise the earlier callback wins.
+// Early-exit errors such as cancellation and depth-limit errors abort the search.
 export async function readAmbiguous<T extends Ast.TNode>(
     state: ParseState,
     parser: Parser,
     parseCallbacks: ReadonlyArray<(state: ParseState, parser: Parser, correlationId: number | undefined) => Promise<T>>,
     correlationId: number | undefined,
 ): Promise<AmbiguousParse<T>> {
+    const threshold: number = state.maxDepthThreshold?.disambiguation ?? DefaultParseMaxDepthThreshold.disambiguation;
+    const previousDepth: number | undefined = state.disambiguationDepth;
+    const depth: number = (previousDepth ?? 0) + 1;
+
+    if (depth > threshold) {
+        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
+
     const trace: Trace = state.traceManager.entry(
         DisambiguationTraceConstant.Disambiguation,
         readAmbiguous.name,
@@ -42,6 +51,7 @@ export async function readAmbiguous<T extends Ast.TNode>(
     for (const parseCallback of parseCallbacks) {
         // eslint-disable-next-line no-await-in-loop
         const variantState: ParseState = await parser.copyState(state);
+        variantState.disambiguationDepth = depth;
 
         let node: T | undefined;
         let variantResult: Result<T, ParseError.ParseError>;
@@ -52,13 +62,15 @@ export async function readAmbiguous<T extends Ast.TNode>(
             variantResult = ResultUtils.ok(node);
         } catch (error: unknown) {
             Assert.isInstanceofError(error);
-            CommonError.throwIfCancellationError(error);
+            CommonError.throwIfEarlyExitError(error);
 
             if (!ParseError.isTInnerParseError(error)) {
                 throw error;
             }
 
             variantResult = ResultUtils.error(new ParseError.ParseError(error, variantState));
+        } finally {
+            variantState.disambiguationDepth = previousDepth;
         }
 
         const candiate: AmbiguousParse<T> = {
@@ -236,7 +248,7 @@ export async function disambiguateParenthesis(
                     await parser.readNullablePrimitiveType(state, parser, trace.id);
                 } catch (error: unknown) {
                     Assert.isInstanceofError(error);
-                    CommonError.throwIfCancellationError(error);
+                    CommonError.throwIfEarlyExitError(error);
 
                     // eslint-disable-next-line no-await-in-loop
                     await parser.restoreCheckpoint(state, checkpoint);
@@ -333,7 +345,6 @@ const enum DisambiguationTraceConstant {
 
 // Copy the current state and attempt to read for each of the following:
 //  FieldProjection, FieldSelection, and RecordExpression.
-// Mutates the given state with the read attempt which matched the most tokens.
 async function thoroughReadAmbiguousBracket(
     state: ParseState,
     parser: Parser,
@@ -360,7 +371,6 @@ async function thoroughReadAmbiguousBracket(
 
 // Copy the current state and attempt to read for each of the following:
 //  FunctionExpression, ParenthesisExpression.
-// Mutates the given state with the read attempt which matched the most tokens.
 function thoroughReadAmbiguousParenthesis(
     state: ParseState,
     parser: Parser,

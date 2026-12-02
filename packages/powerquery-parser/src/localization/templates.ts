@@ -139,6 +139,7 @@ export interface ILocalizationTemplates {
     readonly error_common_cancellationError: string;
     readonly error_common_invariantError_1_details: string;
     readonly error_common_invariantError_2_noDetails: string;
+    readonly error_common_maxDepthReached: string;
     readonly error_common_unknown: string;
     readonly error_lex_endOfStreamPartwayRead: string;
     readonly error_lex_expectedKind_1_hex: string;

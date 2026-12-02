@@ -455,13 +455,15 @@ function visitListOrRecordNode(
 
 function isAnyListOrRecord(nodes: ReadonlyArray<Ast.TNode>): boolean {
     for (const node of nodes) {
-        // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
         switch (node.kind) {
             case Ast.NodeKind.ListExpression:
             case Ast.NodeKind.ListLiteral:
             case Ast.NodeKind.RecordExpression:
             case Ast.NodeKind.RecordLiteral:
                 return true;
+
+            default:
+                break;
         }
     }
 

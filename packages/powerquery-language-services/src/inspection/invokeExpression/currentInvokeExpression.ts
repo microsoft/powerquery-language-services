@@ -109,7 +109,7 @@ async function inspectInvokeExpression(
     if (ResultUtils.isError(triedInvokeExpression)) {
         trace.exit({ [TraceConstant.IsThrowing]: true });
 
-        throw triedInvokeExpression;
+        throw triedInvokeExpression.error;
     }
 
     const invokeExpression: InvokeExpression = triedInvokeExpression.value;

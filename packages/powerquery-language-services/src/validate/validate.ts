@@ -18,12 +18,12 @@ import { validateUnknownIdentifiers } from "./validateUnknownIdentifiers";
 import type { ValidationSettings } from "./validationSettings";
 import { ValidationTraceConstant } from "../trace";
 
-export function validate(
+export async function validate(
     textDocument: TextDocument,
     analysisSettings: AnalysisSettings,
     validationSettings: ValidationSettings,
 ): Promise<Result<ValidateOk | undefined, CommonError.CommonError>> {
-    return ResultUtils.ensureResultAsync(async () => {
+    async function validateDocument(): Promise<Result<ValidateOk | undefined, CommonError.CommonError>> {
         const trace: Trace = validationSettings.traceManager.entry(
             ValidationTraceConstant.Validation,
             validate.name,
@@ -36,13 +36,21 @@ export function validate(
         };
 
         const analysis: Analysis = AnalysisUtils.analysis(textDocument, analysisSettings);
-        const parseState: ParseState | undefined = ResultUtils.assertOk(await analysis.getParseState());
+        const triedParseState: Result<ParseState | undefined, CommonError.CommonError> = await analysis.getParseState();
+
+        if (ResultUtils.isError(triedParseState)) {
+            trace.exit();
+
+            return triedParseState;
+        }
+
+        const parseState: ParseState | undefined = triedParseState.value;
         const parseError: ParseError.ParseError | undefined = ResultUtils.assertOk(await analysis.getParseError());
 
         if (parseState === undefined) {
             trace.exit();
 
-            return undefined;
+            return ResultUtils.ok(undefined);
         }
 
         // If we have a parse error and checkDiagnosticsOnParseError is false,
@@ -55,7 +63,7 @@ export function validate(
 
             trace.exit();
 
-            return result;
+            return ResultUtils.ok(result);
         }
 
         let functionExpressionDiagnostics: Diagnostic[];
@@ -106,6 +114,13 @@ export function validate(
 
         trace.exit();
 
-        return result;
-    }, validationSettings.locale);
+        return ResultUtils.ok(result);
+    }
+
+    const triedValidation: Result<
+        Result<ValidateOk | undefined, CommonError.CommonError>,
+        CommonError.CommonError
+    > = await ResultUtils.ensureResultAsync(validateDocument, validationSettings.locale);
+
+    return ResultUtils.isOk(triedValidation) ? triedValidation.value : triedValidation;
 }

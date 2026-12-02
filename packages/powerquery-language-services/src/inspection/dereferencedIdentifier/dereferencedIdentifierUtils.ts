@@ -14,14 +14,14 @@ import {
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { TPowerQueryType } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 
-import { assertGetOrCreateNodeScope, ScopeById, ScopeItemKind, ScopeUtils, TScopeItem } from "../scope";
+import { assertGetOrCreateNodeScope, NodeScope, ScopeById, ScopeItemKind, ScopeUtils, TScopeItem } from "../scope";
+import { DefaultInspectionMaxDepthThreshold, ExternalTypeUtils, InspectionSettings, TraceUtils } from "../..";
 import {
     DereferencedIdentifierExternal,
     DereferencedIdentifierKind,
     DereferencedIdentifierUndefined,
     TDereferencedIdentifier,
 } from "././dereferencedIdentifier";
-import { ExternalTypeUtils, Inspection, InspectionSettings, TraceUtils } from "../..";
 import { InspectionTraceConstant } from "../../trace";
 
 // Recursively dereference the identifier until it reaches either:
@@ -114,7 +114,7 @@ async function dereferenceScopeItem(
 
     const dereferencedPath: TDereferencedIdentifier[] = [];
 
-    const initialTriedNodeScope: Inspection.TriedNodeScope = await assertGetOrCreateNodeScope(
+    const initialNodeScope: NodeScope = await assertGetOrCreateNodeScope(
         updatedSettings,
         nodeIdMapCollection,
         updatedSettings.eachScopeById,
@@ -122,14 +122,8 @@ async function dereferenceScopeItem(
         scopeById,
     );
 
-    if (ResultUtils.isError(initialTriedNodeScope)) {
-        trace.exit({ [TraceConstant.Result]: initialTriedNodeScope.kind });
-
-        return initialTriedNodeScope;
-    }
-
     let currentScopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-        initialTriedNodeScope.value,
+        initialNodeScope,
         AstUtils.getIdentifierLiteral(initialIdentifierXorNode.node),
     );
 
@@ -145,6 +139,9 @@ async function dereferenceScopeItem(
         );
     }
 
+    const threshold: number =
+        updatedSettings.maxDepthThreshold?.dereferencing ?? DefaultInspectionMaxDepthThreshold.dereferencing;
+
     const visitedNodeIds: Set<number> = new Set<number>();
 
     while (currentScopeItem.kind) {
@@ -154,6 +151,11 @@ async function dereferenceScopeItem(
         // If we've already visited this scope item, treat it as a recursive reference.
         if (visitedNodeIds.has(currentScopeItem.nodeId)) {
             return onRecursiveIdentifierLiteral(dereferencedPath, currentXorNode, trace, currentIdentifierLiteral);
+        }
+
+        if (visitedNodeIds.size >= threshold) {
+            trace.exit({ [TraceConstant.IsThrowing]: true });
+            throw new PQP.CommonError.MaxDepthReachedError(threshold, updatedSettings.locale);
         }
 
         visitedNodeIds.add(currentScopeItem.nodeId);
@@ -191,7 +193,7 @@ async function dereferenceScopeItem(
                         if (!currentScopeItem.isRecursive) {
                             // Generate the scope for the next dereference (if needed)
                             // eslint-disable-next-line no-await-in-loop
-                            const triedNodeScope: Inspection.TriedNodeScope = await assertGetOrCreateNodeScope(
+                            const nodeScope: NodeScope = await assertGetOrCreateNodeScope(
                                 updatedSettings,
                                 nodeIdMapCollection,
                                 updatedSettings.eachScopeById,
@@ -199,14 +201,8 @@ async function dereferenceScopeItem(
                                 scopeById,
                             );
 
-                            if (ResultUtils.isError(triedNodeScope)) {
-                                trace.exit({ [TraceConstant.Result]: triedNodeScope.kind });
-
-                                return triedNodeScope;
-                            }
-
                             const nextScopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-                                triedNodeScope.value,
+                                nodeScope,
                                 currentIdentifierLiteral,
                             );
 

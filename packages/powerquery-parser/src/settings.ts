@@ -4,6 +4,7 @@
 import { CombinatorialParserV2, ParseSettings, ParseState, ParseStateUtils } from "./parser";
 import { LexerSnapshot, LexSettings } from "./lexer";
 import { DefaultLocale } from "./localization";
+import { DefaultParseMaxDepthThreshold } from "./parser/parseSettings";
 import { NoOpTraceManagerInstance } from "./common/trace";
 import { ParseBehavior } from "./parser/parseBehavior";
 
@@ -17,6 +18,7 @@ export const DefaultSettings: Settings = {
     cancellationToken: undefined,
     isTypeDirectiveAllowed: false,
     initialCorrelationId: undefined,
+    maxDepthThreshold: DefaultParseMaxDepthThreshold,
     parserEntryPoint: undefined,
     parseBehavior: ParseBehavior.ParseEitherExpressionOrSection,
     parser: CombinatorialParserV2,

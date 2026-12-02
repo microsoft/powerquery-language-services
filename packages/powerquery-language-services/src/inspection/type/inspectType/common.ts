@@ -7,7 +7,7 @@ import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquer
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
-import { Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
+import { DefaultInspectionMaxDepthThreshold, Inspection, InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
 import { NodeScope, ParameterScopeItem, ScopeItemKind, tryNodeScope, TScopeItem } from "../../scope";
 import { inspectTypeConstant } from "./inspectTypeConstant";
@@ -22,6 +22,7 @@ import { inspectTypeIdentifier } from "./inspectTypeIdentifier";
 import { inspectTypeIdentifierExpression } from "./inspectTypeIdentifierExpression";
 import { inspectTypeIfExpression } from "./inspectTypeIfExpression";
 import { inspectTypeInvokeExpression } from "./inspectTypeInvokeExpression";
+import { inspectTypeIsExpression } from "./inspectTypeIsExpression";
 import { inspectTypeItemAccessExpression } from "./inspectTypeItemAccessExpression";
 import { inspectTypeList } from "./inspectTypeList";
 import { inspectTypeListType } from "./inspectTypeListType";
@@ -98,14 +99,6 @@ export async function getOrCreateScope(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const nodeScope: NodeScope | undefined = updatedState.scopeById.scopes.get(nodeId);
-
-    if (nodeScope !== undefined) {
-        trace.exit();
-
-        return ResultUtils.ok(nodeScope);
-    }
-
     const result: Inspection.TriedNodeScope = await tryNodeScope(
         updatedState,
         state.nodeIdMapCollection,
@@ -147,11 +140,13 @@ export async function getOrCreateScopeItemType(
     }
 
     state.computingNodeIds.add(nodeId);
-    const scopeType: Type.TPowerQueryType = await inspectScopeItem(state, scopeItem, trace.id);
-    state.computingNodeIds.delete(nodeId);
-    trace.exit();
 
-    return scopeType;
+    try {
+        return await inspectScopeItem(state, scopeItem, trace.id);
+    } finally {
+        state.computingNodeIds.delete(nodeId);
+        trace.exit();
+    }
 }
 
 export async function inspectScopeItem(
@@ -249,6 +244,17 @@ export async function inspectXor(
         return Promise.resolve(cached);
     }
 
+    const depth: number = state.typeResolutionDepth + 1;
+
+    const threshold: number =
+        state.maxDepthThreshold?.typeResolution ?? DefaultInspectionMaxDepthThreshold.typeResolution;
+
+    if (depth > threshold) {
+        trace.exit({ [TraceConstant.IsThrowing]: true });
+        throw new PQP.CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
+
+    const nestedState: InspectTypeState = { ...state, typeResolutionDepth: depth };
     let result: Type.TPowerQueryType;
 
     switch (xorNode.node.kind) {
@@ -271,44 +277,44 @@ export async function inspectXor(
         case Ast.NodeKind.OtherwiseExpression:
         case Ast.NodeKind.ParenthesizedExpression:
         case Ast.NodeKind.TypePrimaryType:
-            result = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
+            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 1, trace.id);
             break;
 
         case Ast.NodeKind.ArithmeticExpression:
         case Ast.NodeKind.EqualityExpression:
         case Ast.NodeKind.LogicalExpression:
         case Ast.NodeKind.RelationalExpression:
-            result = await inspectTypeTBinOpExpression(state, xorNode, trace.id);
+            result = await inspectTypeTBinOpExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.AsExpression:
-            result = await inspectTypeFromChildAttributeIndex(state, xorNode, 2, trace.id);
+            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 2, trace.id);
 
             // Every value satisfies `as any`; the assertion cannot change its type or suppress an error.
             if (result.kind === Type.TypeKind.Any && result.extendedKind === undefined) {
-                result = await inspectTypeFromChildAttributeIndex(state, xorNode, 0, trace.id);
+                result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 0, trace.id);
             }
 
             break;
 
         case Ast.NodeKind.SectionMember:
-            result = await inspectTypeFromChildAttributeIndex(state, xorNode, 2, trace.id);
+            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 2, trace.id);
             break;
 
         case Ast.NodeKind.Csv:
         case Ast.NodeKind.MetadataExpression:
-            result = await inspectTypeFromChildAttributeIndex(state, xorNode, 0, trace.id);
+            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 0, trace.id);
             break;
 
         case Ast.NodeKind.ListExpression:
         case Ast.NodeKind.ListLiteral:
-            result = await inspectTypeList(state, xorNode, trace.id);
+            result = await inspectTypeList(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.NullableType:
         case Ast.NodeKind.NullablePrimitiveType:
             result = {
-                ...(await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id)),
+                ...(await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 1, trace.id)),
                 isNullable: true,
             };
 
@@ -316,7 +322,7 @@ export async function inspectXor(
 
         case Ast.NodeKind.RecordLiteral:
         case Ast.NodeKind.RecordExpression:
-            result = await inspectTypeRecord(state, xorNode, trace.id);
+            result = await inspectTypeRecord(nestedState, xorNode, trace.id);
             break;
 
         // Error expressions never return a value — they always throw.
@@ -329,51 +335,51 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.EachExpression:
-            result = await inspectTypeEachExpression(state, xorNode, trace.id);
+            result = await inspectTypeEachExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.ErrorHandlingExpression:
-            result = await inspectTypeErrorHandlingExpression(state, xorNode, trace.id);
+            result = await inspectTypeErrorHandlingExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FieldProjection:
-            result = await inspectTypeFieldProjection(state, xorNode, trace.id);
+            result = await inspectTypeFieldProjection(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FieldSelector:
-            result = await inspectTypeFieldSelector(state, xorNode, trace.id);
+            result = await inspectTypeFieldSelector(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FieldSpecification:
-            result = await inspectTypeFieldSpecification(state, xorNode, trace.id);
+            result = await inspectTypeFieldSpecification(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FunctionExpression:
-            result = await inspectTypeFunctionExpression(state, xorNode, trace.id);
+            result = await inspectTypeFunctionExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FunctionType:
-            result = await inspectTypeFunctionType(state, xorNode, trace.id);
+            result = await inspectTypeFunctionType(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.Identifier:
-            result = await inspectTypeIdentifier(state, xorNode, trace.id);
+            result = await inspectTypeIdentifier(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.IdentifierExpression:
-            result = await inspectTypeIdentifierExpression(state, xorNode, trace.id);
+            result = await inspectTypeIdentifierExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.IfExpression:
-            result = await inspectTypeIfExpression(state, xorNode, trace.id);
+            result = await inspectTypeIfExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.IsExpression:
-            result = Type.LogicalInstance;
+            result = await inspectTypeIsExpression(state, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.InvokeExpression:
-            result = await inspectTypeInvokeExpression(state, xorNode, trace.id);
+            result = await inspectTypeInvokeExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.IsNullablePrimitiveType:
@@ -381,19 +387,19 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.ItemAccessExpression:
-            result = await inspectTypeItemAccessExpression(state, xorNode, trace.id);
+            result = await inspectTypeItemAccessExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.LetExpression:
-            result = await inspectTypeFromChildAttributeIndex(state, xorNode, 3, trace.id);
+            result = await inspectTypeFromChildAttributeIndex(nestedState, xorNode, 3, trace.id);
             break;
 
         case Ast.NodeKind.ListType:
-            result = await inspectTypeListType(state, xorNode, trace.id);
+            result = await inspectTypeListType(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.LiteralExpression:
-            result = inspectTypeLiteralExpression(state, xorNode, trace.id);
+            result = inspectTypeLiteralExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.NotImplementedExpression:
@@ -401,35 +407,35 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.NullCoalescingExpression:
-            result = await inspectTypeNullCoalescingExpression(state, xorNode, trace.id);
+            result = await inspectTypeNullCoalescingExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.Parameter:
-            result = await inspectTypeParameter(state, xorNode, trace.id);
+            result = await inspectTypeParameter(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.PrimitiveType:
-            result = inspectTypePrimitiveType(state, xorNode, trace.id);
+            result = inspectTypePrimitiveType(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.RangeExpression:
-            result = await inspectTypeRangeExpression(state, xorNode, trace.id);
+            result = await inspectTypeRangeExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.RecordType:
-            result = await inspectTypeRecordType(state, xorNode, trace.id);
+            result = await inspectTypeRecordType(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.RecursivePrimaryExpression:
-            result = await inspectTypeRecursivePrimaryExpression(state, xorNode, trace.id);
+            result = await inspectTypeRecursivePrimaryExpression(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.TableType:
-            result = await inspectTypeTableType(state, xorNode, trace.id);
+            result = await inspectTypeTableType(nestedState, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.UnaryExpression:
-            result = await inspectTypeUnaryExpression(state, xorNode, trace.id);
+            result = await inspectTypeUnaryExpression(nestedState, xorNode, trace.id);
             break;
 
         default:
