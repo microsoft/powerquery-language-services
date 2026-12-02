@@ -1443,6 +1443,30 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.definedFunction(false, [], Type.NumberInstance),
                 }));
 
+            for (const [text, parameterType, returnType] of [
+                [`(x as anynonnull) as number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
+                [`(x as nullable number) as anynonnull => x`, Type.NullableNumberInstance, Type.NumberInstance],
+                [`(x as anynonnull) as nullable number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
+                [`(x as nullable number) as nullable text => x`, Type.NullableNumberInstance, Type.NullInstance],
+            ] as const) {
+                it(`infers the overlap with the return annotation: ${text}`, async () =>
+                    await assertEqualRootType({
+                        text,
+                        expected: TypeUtils.definedFunction(
+                            false,
+                            [
+                                {
+                                    nameLiteral: `x`,
+                                    isNullable: parameterType.isNullable,
+                                    isOptional: false,
+                                    type: parameterType.kind,
+                                },
+                            ],
+                            returnType,
+                        ),
+                    }));
+            }
+
             for (const [text, returnType] of [
                 [`() as nullable number => null`, Type.NullInstance],
                 [`() as nullable number => 1`, TypeUtils.numberLiteral(false, `1`)],
@@ -1486,12 +1510,13 @@ describe(`Inspection - Type`, () => {
             }
 
             for (const text of [
-                `() as number => null`,
-                `() as nullable number => "text"`,
-                `(condition as logical) as nullable number => if condition then 1 else "text"`,
-                `(condition as logical) as number => if condition then 1 else null`,
-                `() as number => error "failure"`,
-                `(condition as logical) as number => if condition then 1 else error "failure"`,
+                `(() as number => null)()`,
+                `((x as anynonnull) as null => x)(1)`,
+                `(() as nullable number => "text")()`,
+                `((condition as logical) as nullable number => if condition then 1 else "text")(false)`,
+                `((condition as logical) as number => if condition then 1 else null)(false)`,
+                `(() as number => error "failure")()`,
+                `((condition as logical) as number => if condition then 1 else error "failure")(false)`,
             ]) {
                 it(`rejects incompatible annotated returns: ${text}`, async () =>
                     await assertEqualRootType({
