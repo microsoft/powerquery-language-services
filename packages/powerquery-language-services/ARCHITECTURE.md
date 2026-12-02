@@ -309,9 +309,11 @@ field/item access, operators, conditionals, null coalescing, ranges, and error h
 parser `Type` and `TypeUtils` contracts rather than evaluating M expressions.
 
 For `try` with an `otherwise` or `catch` handler, the inspector replaces top-level failure outcomes
-with the handler's result type. It omits the fallback only when the protected syntax proves success,
-not merely when its inferred type is concrete. Errors deferred in record fields or list items remain
-part of the returned value's type.
+with the handler's result type. It omits the fallback only when the whole `try` parsed successfully
+and the protected syntax proves success, not merely when its inferred type is concrete. Unverified
+declaration names or text escapes keep the fallback as an editor inference option, not a claim that
+the engine can catch invalid syntax. Errors deferred in a record field, list item, or function body
+remain part of the returned value's type.
 
 Parameter annotations marked `RequiresResolution` by the parser are retained rather than omitted
 from signatures. Type inspection resolves these annotations through the same dispatcher, including

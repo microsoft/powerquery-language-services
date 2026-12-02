@@ -63,10 +63,10 @@ export async function inspectTypeErrorHandlingExpression(
             ? Type.UnknownInstance
             : await inspectXor(state, protectedExpression, trace.id);
 
-    // A provably successful expression cannot enter its handler, but while the handler is
-    // incomplete we retain its provisional type for editor inference.
+    // A handler can be an AST node even when the enclosing try failed validation (e.g. catch arity).
+    // Keep the provisional handler type for editor recovery unless the whole try parsed successfully.
     if (
-        XorNodeUtils.isAst(handler) &&
+        XorNodeUtils.isAst(xorNode) &&
         protectedExpression !== undefined &&
         XorNodeUtils.isAst(protectedExpression) &&
         isGuaranteedToSucceed(state, protectedExpression.node)
@@ -142,9 +142,21 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
 
     switch (expression.kind) {
         case Ast.NodeKind.LiteralExpression:
+            // Text tokens can contain character escapes that this proof does not validate.
+            return expression.literalKind !== Ast.LiteralKind.Text || !expression.literal.includes("#(");
+
         case Ast.NodeKind.EachExpression:
-        case Ast.NodeKind.FunctionExpression:
             return true;
+
+        case Ast.NodeKind.FunctionExpression:
+            // The body is deferred, but the parameter names must still be distinct.
+            return hasUniqueNames(
+                expression.parameters.content.elements.map(
+                    (parameter: Ast.ICsv<Ast.IParameter<Ast.AsNullablePrimitiveType | undefined>>) =>
+                        parameter.node.name.literal,
+                ),
+                false,
+            );
 
         case Ast.NodeKind.ParenthesizedExpression:
             return isGuaranteedToSucceed(state, expression.content);
@@ -157,13 +169,22 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
 
         case Ast.NodeKind.RecordExpression:
             // Field evaluation is deferred, but the record constructor requires unique names.
-            return hasUniqueNames(expression.content.elements, true);
+            return hasUniqueNames(
+                expression.content.elements.map(
+                    (field: Ast.ICsv<Ast.GeneralizedIdentifierPairedExpression>) => field.node.key.literal,
+                ),
+                true,
+            );
 
         case Ast.NodeKind.LetExpression:
             // Bindings are lazy, so only the body must succeed once binding names are valid.
             return (
-                hasUniqueNames(expression.variableList.elements, false) &&
-                isGuaranteedToSucceed(state, expression.expression)
+                hasUniqueNames(
+                    expression.variableList.elements.map(
+                        (binding: Ast.ICsv<Ast.IdentifierPairedExpression>) => binding.node.key.literal,
+                    ),
+                    false,
+                ) && isGuaranteedToSucceed(state, expression.expression)
             );
 
         case Ast.NodeKind.IfExpression: {
@@ -193,19 +214,16 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
     }
 }
 
-function hasUniqueNames(
-    elements: ReadonlyArray<Ast.ICsv<Ast.GeneralizedIdentifierPairedExpression | Ast.IdentifierPairedExpression>>,
-    allowGeneralizedIdentifier: boolean,
-): boolean {
+function hasUniqueNames(literals: ReadonlyArray<string>, allowGeneralizedIdentifier: boolean): boolean {
     const names: Set<string> = new Set();
 
-    for (const { node } of elements) {
+    for (const literal of literals) {
         // Identifier normalization does not decode all M character escapes.
-        if (node.key.literal.startsWith('#"') && node.key.literal.includes("#(")) {
+        if (literal.startsWith('#"') && literal.includes("#(")) {
             return false;
         }
 
-        const name: string | undefined = IdentifierUtils.getNormalizedIdentifier(node.key.literal, {
+        const name: string | undefined = IdentifierUtils.getNormalizedIdentifier(literal, {
             allowGeneralizedIdentifier,
         });
 

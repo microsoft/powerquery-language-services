@@ -1128,6 +1128,13 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.definedFunction(false, [], Type.NoneInstance),
                 }));
 
+            it(`keeps the annotated closure value in primitive inference`, async () =>
+                await assertEqualRootType({
+                    text: `try (() as number => error "later") otherwise "caught"`,
+                    expected: Type.FunctionInstance,
+                    settings: PrimitiveInspectionSettings,
+                }));
+
             it(`retains a closure reached through a binding as a possible successful outcome`, async () =>
                 await assertEqualRootType({
                     text: `let f = () as number => error "later" in try f otherwise "caught"`,
@@ -1135,6 +1142,51 @@ describe(`Inspection - Type`, () => {
                         TypeUtils.definedFunction(false, [], Type.NoneInstance),
                         TypeUtils.textLiteral(false, "caught"),
                     ]),
+                }));
+
+            for (const parameters of [`x, x`, `x, #"x"`, `x, #"#(0078)"`]) {
+                it(`retains the editor fallback for unverified function parameters: (${parameters})`, async () =>
+                    await assertEqualRootType({
+                        text: `try ((${parameters}) => 1) otherwise 3`,
+                        expected: anyUnion([
+                            TypeUtils.definedFunction(
+                                false,
+                                parameters.split(", ").map((nameLiteral: string) => ({
+                                    nameLiteral,
+                                    isNullable: true,
+                                    isOptional: false,
+                                    type: undefined,
+                                })),
+                                TypeUtils.numberLiteral(false, 1),
+                            ),
+                            TypeUtils.numberLiteral(false, 3),
+                        ]),
+                    }));
+            }
+
+            it(`prunes the fallback for distinct quoted and unquoted function parameters`, async () =>
+                await assertEqualRootType({
+                    text: `try ((x, #"y") => 1) otherwise 3`,
+                    expected: TypeUtils.definedFunction(
+                        false,
+                        [
+                            { nameLiteral: "x", isNullable: true, isOptional: false, type: undefined },
+                            { nameLiteral: '#"y"', isNullable: true, isOptional: false, type: undefined },
+                        ],
+                        TypeUtils.numberLiteral(false, 1),
+                    ),
+                }));
+
+            it(`retains the editor fallback for an unverified text escape`, async () =>
+                await assertEqualRootType({
+                    text: `try "#(garbage)" otherwise 3`,
+                    expected: anyUnion([TypeUtils.textLiteral(false, "#(garbage)"), TypeUtils.numberLiteral(false, 3)]),
+                }));
+
+            it(`prunes the fallback for a text literal with no character escape`, async () =>
+                await assertEqualRootType({
+                    text: `try "a ""quote"" #" otherwise 3`,
+                    expected: TypeUtils.textLiteral(false, `"a ""quote"" #"`),
                 }));
 
             for (const protectedExpression of [`[A = 1, #"#(0041)" = 2][A]`, `(let A = 1, #"#(0041)" = 2 in 1)`]) {
@@ -1179,6 +1231,12 @@ describe(`Inspection - Type`, () => {
                 await assertEqualRootType({
                     text: `try (error "x") catch (exc) => 1`,
                     expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`retains the provisional body type for an invalid two-parameter catch`, async () =>
+                await assertEqualRootType({
+                    text: `try 1 catch (x, y) => "recovery"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "recovery")]),
                 }));
 
             it(`try true catch`, async () =>

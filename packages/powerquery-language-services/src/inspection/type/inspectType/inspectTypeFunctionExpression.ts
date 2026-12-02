@@ -77,7 +77,8 @@ export async function inspectTypeFunctionExpression(
         }
 
         case TypeStrategy.Primitive:
-            result = pseudoReturnType;
+            // Primitive inference describes the callable value, not what invoking it might return.
+            result = Type.FunctionInstance;
             break;
 
         default:
