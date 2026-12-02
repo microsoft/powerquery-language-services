@@ -338,7 +338,46 @@ function inspectBinaryOperation(
     const resultTypeKind: Type.TypeKind | undefined = Lookup.get(key);
 
     if (resultTypeKind === undefined) {
-        return Type.NoneInstance;
+        if (!leftType.isNullable && !rightType.isNullable) {
+            return Type.NoneInstance;
+        }
+
+        // The non-null pair fails, but substituting null on either side can select a different operator rule.
+        // Keep the opposite operand non-null in each single-null case: asymmetric operators distinguish left from right.
+        const outcomes: Type.TPowerQueryType[] = [Type.NoneInstance];
+
+        if (leftType.isNullable) {
+            outcomes.push(
+                inspectBinaryOperation(
+                    state,
+                    Type.NullInstance,
+                    operatorKind,
+                    { ...rightType, isNullable: false },
+                    correlationId,
+                ),
+            );
+        }
+
+        if (rightType.isNullable) {
+            outcomes.push(
+                inspectBinaryOperation(
+                    state,
+                    { ...leftType, isNullable: false },
+                    operatorKind,
+                    Type.NullInstance,
+                    correlationId,
+                ),
+            );
+        }
+
+        if (leftType.isNullable && rightType.isNullable) {
+            // Both-null is a separate case: `null < null` returns null even if neither non-null kind is orderable.
+            outcomes.push(
+                inspectBinaryOperation(state, Type.NullInstance, operatorKind, Type.NullInstance, correlationId),
+            );
+        }
+
+        return TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
     } else if (
         operatorKind === Constant.ArithmeticOperator.And &&
         TypeUtils.isRecord(leftType) &&

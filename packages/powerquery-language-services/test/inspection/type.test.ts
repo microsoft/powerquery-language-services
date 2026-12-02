@@ -333,6 +333,36 @@ describe(`Inspection - Type`, () => {
                 it(text, async () => await assertEqualRootType({ text, expected }));
             }
 
+            describe(`nullable operands with an invalid non-null pair`, () => {
+                const nullOrError: Type.TPowerQueryType = anyUnion([Type.NullInstance, Type.NoneInstance]);
+
+                const cases: ReadonlyArray<[string, Type.TPowerQueryType]> = [
+                    ["(x as nullable text) => x + 1", nullOrError],
+                    ["(x as nullable text) => 1 + x", nullOrError],
+                    ["(x as nullable text) => x * true", Type.NoneInstance],
+                    ["(x as nullable number, t as time) => x & t", nullOrError],
+                    ["(x as nullable number, t as time) => t & x", Type.NoneInstance],
+                    ["(xs as nullable list, r as nullable record) => xs < r", nullOrError],
+                    ["(x as nullable number) => x and true", nullOrError],
+                    ["(x as nullable number) => x or false", nullOrError],
+                ];
+
+                for (const [text, expected] of cases) {
+                    it(text, async () => {
+                        const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                            text,
+                            inspectionSettings: ExtendedInspectionSettings,
+                        });
+
+                        if (!TypeUtils.isDefinedFunction(actual)) {
+                            expect.fail("Expected a function");
+                        }
+
+                        expect(TypeUtils.isEqualType(actual.returnType, expected), text).to.equal(true);
+                    });
+                }
+            });
+
             describe(`equality`, () => {
                 for (const operator of [`=`, `<>`]) {
                     for (const [left, right] of [
