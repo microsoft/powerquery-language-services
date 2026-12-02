@@ -106,11 +106,7 @@ function inspectReturnType(
             (type: Type.TPowerQueryType) => inspectReturnType(state, type, annotationType, correlationId),
         );
 
-        // Do not discard invalid alternatives, including errors, when applying the annotation.
-        if (returnTypes.some((type: Type.TPowerQueryType) => type.kind === Type.TypeKind.None)) {
-            return Type.NoneInstance;
-        }
-
+        // A failing alternative must not erase a separate branch that satisfies the annotation.
         const returnType: Type.TPowerQueryType = TypeUtils.anyUnion(returnTypes, state.traceManager, correlationId);
 
         return {

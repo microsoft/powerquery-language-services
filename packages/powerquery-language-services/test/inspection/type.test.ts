@@ -1614,15 +1614,25 @@ describe(`Inspection - Type`, () => {
                 `(() as number => null)()`,
                 `((x as anynonnull) as null => x)(1)`,
                 `(() as nullable number => "text")()`,
-                `((condition as logical) as nullable number => if condition then 1 else "text")(false)`,
-                `((condition as logical) as number => if condition then 1 else null)(false)`,
                 `(() as number => error "failure")()`,
-                `((condition as logical) as number => if condition then 1 else error "failure")(false)`,
             ]) {
                 it(`rejects incompatible annotated returns: ${text}`, async () =>
                     await assertEqualRootType({
                         text,
                         expected: Type.NoneInstance,
+                    }));
+            }
+
+            for (const [body, value] of [
+                [`if b then 0 else ((x as number) => x)("bad")`, 0],
+                [`if b then 1 else null`, 1],
+                [`if b then 1 else "text"`, 1],
+                [`if b then 1 else error "failure"`, 1],
+            ] as const) {
+                it(`retains successful and failing annotated return alternatives: ${body}`, async () =>
+                    await assertEqualRootType({
+                        text: `((b as logical) as number => ${body})(true)`,
+                        expected: anyUnion([TypeUtils.numberLiteral(false, value), Type.NoneInstance]),
                     }));
             }
 
@@ -2907,6 +2917,11 @@ describe(`Inspection - Type`, () => {
     });
 
     describe(`primitive static analysis`, () => {
+        for (const text of [`(each 1)()`, `((_) => 1)()`]) {
+            it(`does not track a local signature in primitive mode: ${text}`, async () =>
+                await assertEqualRootType({ text, expected: Type.AnyInstance, settings: PrimitiveInspectionSettings }));
+        }
+
         it(`infers an annotated function value as function, not its return type`, async () =>
             await assertEqualRootType({
                 text: `() as number => 1`,
