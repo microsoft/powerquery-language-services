@@ -78,12 +78,13 @@ function getFieldSelectorType(
     isOptional: boolean,
     correlationId: number,
 ): Type.TPowerQueryType {
+    // Each possible receiver can select a different value or fail independently.
     if (TypeUtils.isAnyUnion(receiverType)) {
         const outcomes: Type.TPowerQueryType[] = receiverType.unionedTypePairs.map((member: Type.TPowerQueryType) =>
             getFieldSelectorType(state, member, fieldName, isOptional, correlationId),
         );
 
-        // The union can admit null independently of its members.
+        // A union-level null path may not be represented by any member. Selecting from null fails.
         if (
             receiverType.isNullable &&
             !receiverType.unionedTypePairs.some((member: Type.TPowerQueryType) => member.isNullable)
@@ -102,6 +103,7 @@ function getFieldSelectorType(
             ? TypeUtils.anyUnion([selectedType, Type.NoneInstance], state.traceManager, correlationId)
             : selectedType;
     } else if (receiverType.kind === Type.TypeKind.Any || receiverType.kind === Type.TypeKind.AnyNonNull) {
+        // Without a known receiver shape, we can't rule out a successful selection.
         return Type.AnyInstance;
     } else if (receiverType.kind === Type.TypeKind.Unknown) {
         return Type.UnknownInstance;
