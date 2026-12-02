@@ -6,6 +6,7 @@ import { Ast, Constant, Token } from "../../language";
 import { NodeIdMap, NodeIdMapUtils, ParseContext, ParseContextUtils, ParseError, TXorNode, XorNodeUtils } from "..";
 import { NoOpTraceManagerInstance, Trace } from "../../common/trace";
 import { DefaultLocale } from "../../localization";
+import { DefaultParseMaxDepthThreshold } from "../parseSettings";
 import { Disambiguation } from "../disambiguation";
 import { LexerSnapshot } from "../../lexer";
 import { ParseBehavior } from "../parseBehavior";
@@ -71,6 +72,8 @@ export async function copyState(state: ParseState): Promise<ParseState> {
 }
 
 export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T["kind"]): ParseContext.Node<T> {
+    assertNewContextDepth(state, state.currentContextNode?.id);
+
     const newContextNode: ParseContext.Node<T> = ParseContextUtils.startContext(
         state.contextState,
         nodeKind,
@@ -84,13 +87,51 @@ export function startContext<T extends Ast.TNode>(state: ParseState, nodeKind: T
     return newContextNode;
 }
 
+export function assertNewContextDepth(state: ParseState, parentId: number | undefined, childHeight: number = 0): void {
+    const threshold: number = state.maxDepthThreshold?.parsing ?? DefaultParseMaxDepthThreshold.parsing;
+    const parentIdById: NodeIdMap.ParentIdById = state.contextState.nodeIdMapCollection.parentIdById;
+    let depth: number = 1 + childHeight;
+    let ancestorId: number | undefined = parentId;
+
+    // Use live links so copying, inserting parents, and rolling back cannot stale the count.
+    while (ancestorId !== undefined && depth <= threshold) {
+        depth += 1;
+        ancestorId = parentIdById.get(ancestorId);
+    }
+
+    if (depth > threshold) {
+        throw new CommonError.MaxDepthReachedError(threshold, state.locale);
+    }
+}
+
+// Height includes the subtree root, so a leaf has height 1.
+export function subtreeHeight(nodeIdMapCollection: NodeIdMap.Collection, rootId: number): number {
+    const childIdsById: NodeIdMap.ChildIdsById = nodeIdMapCollection.childIdsById;
+    const pending: [nodeId: number, height: number][] = [[rootId, 1]];
+    let maxHeight: number = 1;
+    let next: [nodeId: number, height: number] | undefined;
+
+    while ((next = pending.pop()) !== undefined) {
+        const [nodeId, height]: [number, number] = next;
+        maxHeight = Math.max(maxHeight, height);
+
+        for (const childId of childIdsById.get(nodeId) ?? []) {
+            pending.push([childId, height + 1]);
+        }
+    }
+
+    return maxHeight;
+}
+
 // Inserts a new context as the parent of an existing node.
-// Requires a re-calculation of all nodeIds associated with or under the inserted context.
+// Check the full subtree because inserting a parent moves every node in it one level deeper.
+// Callers that already know the subtree's height can pass it to avoid a traversal.
 export function startContextAsParent<T extends Ast.TNode>(
     state: ParseState,
     nodeKind: T["kind"],
     existingNodeId: number,
     correlationId: number | undefined,
+    existingNodeHeight?: number,
 ): ParseContext.Node<T> {
     const trace: Trace = state.traceManager.entry(
         ParseStateUtilsTraceConstant.ParseStateUtils,
@@ -101,6 +142,13 @@ export function startContextAsParent<T extends Ast.TNode>(
 
     // We need to find the starting token for the existing node as it'll be the starting token for the new context.
     const nodeIdMapCollection: NodeIdMap.Collection = state.contextState.nodeIdMapCollection;
+
+    assertNewContextDepth(
+        state,
+        nodeIdMapCollection.parentIdById.get(existingNodeId),
+        existingNodeHeight ?? subtreeHeight(nodeIdMapCollection, existingNodeId),
+    );
+
     const existingNode: TXorNode = NodeIdMapUtils.assertXor(nodeIdMapCollection, existingNodeId);
 
     const tokenStart: Token.Token | undefined = XorNodeUtils.isAst(existingNode)

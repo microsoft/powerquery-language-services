@@ -35,6 +35,23 @@ npm test
 Run `npm run validate:release` after building when changing package metadata, exports, release tooling, or other
 packaged-consumer behavior.
 
+### Required zero-warning lint check
+
+- While editing, lint changed files, including tests, with the owning workspace's ESLint configuration. From the
+  repository root, for example:
+
+  ```powershell
+  npm exec --workspace packages/powerquery-parser -- eslint --max-warnings 0 src/example.ts
+  ```
+
+  Substitute the owning workspace and pass paths relative to that workspace. To lint an entire workspace, use
+  `npm run lint --workspace packages/powerquery-parser` (substituting the workspace as needed).
+- For autofixable findings, add `--fix` to the targeted ESLint command and review the diff. Fix remaining findings
+  manually rather than weakening rules or adding suppressions.
+- After the last edit or autofix, run root `npm run lint` without `--fix` before handing off or pushing.
+  This is the PR CI gate: it typechecks scripts and lints all workspaces. Any ESLint warning or error blocks
+  the gate, including pre-existing warnings. If it cannot pass, report the blocker instead of treating lint as clean.
+
 ### Blocking validation findings
 
 - When changing a test expectation, justify the new result from the behavior being tested, not from the current
