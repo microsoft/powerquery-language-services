@@ -32,7 +32,8 @@ export async function inspectTypeIfExpression(
 
     const condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
 
-    // Keep types inferred with condition-only precision out of the ordinary type cache.
+    // Don't reuse ordinary cached types: they may have widened literals. Keep the more precise
+    // results separate so they don't change hover types. Nested conditions can reuse this cache.
     const conditionState: InspectTypeState =
         state.typeStrategy === TypeStrategy.Extended &&
         !state.isInferringCondition &&
@@ -97,7 +98,8 @@ function literalConditionValue(
     condition: TXorNode | undefined,
     conditionType: Type.TLogical,
 ): boolean | undefined {
-    // Incomplete expressions can provisionally infer a literal from just the parsed portion.
+    // A partial expression can provisionally infer a literal, and a nullable literal still has
+    // an invalid condition path. Neither proves that exactly one branch is reachable.
     if (
         state.isInferringCondition &&
         condition !== undefined &&

@@ -256,6 +256,8 @@ function inspectBinaryOperation(
     }
 
     if (operatorKind === Constant.EqualityOperator.EqualTo || operatorKind === Constant.EqualityOperator.NotEqualTo) {
+        // Prune branches only when the comparison is exact. Safe integers avoid rounding-based
+        // equality, and nullable operands can have a different result on the null path.
         if (
             state.isInferringCondition &&
             TypeUtils.isNumberLiteral(leftType) &&

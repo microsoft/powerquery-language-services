@@ -35,6 +35,7 @@ export function inspectTypeLiteralExpression(
 
             switch (typeKind) {
                 case Type.TypeKind.Logical:
+                    // Branch selection needs the value, but ordinary inspection exposes the primitive type.
                     result = state.isInferringCondition
                         ? TypeUtils.logicalLiteral(false, literalExpression.literal)
                         : Type.LogicalInstance;
