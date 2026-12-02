@@ -8,6 +8,7 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectTypeState } from "./inspectTypeState";
+import { unionExpressionOutcomes } from "./expressionTypeOutcomes";
 
 export async function inspectTypeNullCoalescingExpression(
     state: InspectTypeState,
@@ -51,7 +52,7 @@ export async function inspectTypeNullCoalescingExpression(
         // left value; if no such value exists, the fallback alone determines the result.
         result = nonNullableLeft.length
             ? {
-                  ...TypeUtils.anyUnion([...nonNullableLeft, rightType], state.traceManager, trace.id),
+                  ...unionExpressionOutcomes([...nonNullableLeft, rightType], state.traceManager, trace.id),
                   // Simplification can absorb a nullable RHS into a non-nullable left member.
                   isNullable: rightType.isNullable,
               }

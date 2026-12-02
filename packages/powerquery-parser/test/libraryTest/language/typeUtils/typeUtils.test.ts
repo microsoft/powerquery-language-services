@@ -88,6 +88,7 @@ describe(`TypeUtils`, () => {
             [Type.TextInstance, TypeUtils.textLiteral(true, "value")],
             [Type.ListInstance, TypeUtils.definedList(true, [])],
             [Type.RecordInstance, TypeUtils.definedRecord(true, new Map(), false)],
+            [Type.TableInstance, TypeUtils.definedTable(true, new OrderedMap())],
             [Type.FunctionInstance, TypeUtils.definedFunction(true, [], Type.NumberInstance)],
             [Type.TypePrimitiveInstance, TypeUtils.listType(true, Type.NumberInstance)],
         ];
@@ -100,18 +101,6 @@ describe(`TypeUtils`, () => {
                 expect(noopCreateAnyUnion([subtype, primitive])).to.deep.equal(expected);
             });
         }
-
-        it(`preserves a nullable defined table alongside an abstract table`, () => {
-            const defined: Type.DefinedTable = TypeUtils.definedTable(true, new OrderedMap());
-
-            expect(noopSimplify([Type.TableInstance, defined])).to.deep.equal([Type.TableInstance, defined]);
-            expect(noopCreateAnyUnion([defined, Type.TableInstance])).to.deep.equal({
-                kind: Type.TypeKind.Any,
-                extendedKind: Type.ExtendedTypeKind.AnyUnion,
-                isNullable: true,
-                unionedTypePairs: [Type.TableInstance, defined],
-            });
-        });
 
         it(`generic, identical nullability should reduce to single type`, () => {
             const actual: ReadonlyArray<AbridgedType> = createAbridgedTypes(

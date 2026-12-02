@@ -7,9 +7,9 @@ import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
 import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
 
+import { Inspection, TypeStrategy } from "../../src";
 import { TestConstants, TestUtils } from "..";
 import { CurrentInvokeExpressionArguments } from "../../src/inspection";
-import { Inspection } from "../../src";
 
 function expectNoParameters_givenExtraneousParameter(inspected: Inspection.CurrentInvokeExpression): void {
     expect(inspected.name).to.equal(TestConstants.TestLibraryName.CreateFooAndBarRecord);
@@ -221,6 +221,23 @@ describe(`subset Inspection - InvokeExpression`, () => {
             expectNumberParameter_missingParameter(
                 await assertCurrentInvokeExpression(`${TestConstants.TestLibraryName.SquareIfNumber}(|)`),
             ));
+
+        it("rejects an all-table conditional for a number parameter", async () => {
+            const inspected: Inspection.Inspected = await TestUtils.assertInspected({
+                textWithPipe: `(f as logical, t as table) => ${TestConstants.TestLibraryName.CombineNumberAndOptionalText}(if f then t| else #table({"Y"}, {{2}}))`,
+                inspectionSettings: { ...TestConstants.SimpleInspectionSettings, typeStrategy: TypeStrategy.Extended },
+            });
+
+            const invocation: Inspection.CurrentInvokeExpression = Assert.asDefined(
+                ResultUtils.assertOk(await inspected.triedCurrentInvokeExpression),
+            );
+
+            expect(invocation.name).to.equal(TestConstants.TestLibraryName.CombineNumberAndOptionalText);
+
+            const invokeArgs: CurrentInvokeExpressionArguments = Assert.asDefined(invocation.arguments);
+            expect([...invokeArgs.typeChecked.invalid.keys()]).to.deep.equal([0]);
+            expect(invokeArgs.typeChecked.valid).not.to.include(0);
+        });
 
         it("expects required and optional, given required", async () =>
             expectRequiredAndOptional_givenRequired(

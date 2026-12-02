@@ -1258,6 +1258,12 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldProjection}`, () => {
+            it(`keeps a projection of an all-table conditional table-only`, async () =>
+                await assertFunctionReturnType({
+                    text: `(f as logical, t as table) => (if f then t else #table({"Y"}, {{2}}))[[X]]`,
+                    expected: definedTable([[`X`, Type.AnyInstance]]),
+                }));
+
             for (const suffix of ["", "?"]) {
                 it(`projects known and undeclared fields from an open record${suffix}`, async () =>
                     await assertEqualRootType({
@@ -1367,6 +1373,32 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            for (const [description, text] of [
+                [
+                    `nested field selection`,
+                    `(f as logical, g as logical, v as any) => (if g then [A=(if f then [X=v] else null)[X]?] else [A=v])[A]`,
+                ],
+                [
+                    `chained optional field selection`,
+                    `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]?[Y]?`,
+                ],
+                [
+                    `an error fallback after optional field selection`,
+                    `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]? ?? (error "bad")`,
+                ],
+            ] as const) {
+                it(`retains an error alongside any after ${description}`, async () =>
+                    await assertFunctionReturnType({
+                        text,
+                        expected: {
+                            kind: Type.TypeKind.Any,
+                            extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                            isNullable: false,
+                            unionedTypePairs: [Type.AnyInstance, Type.NoneInstance],
+                        },
+                    }));
+            }
+
             it(`retains an optional null outcome alongside an unconstrained field`, async () =>
                 await assertFunctionReturnType({
                     text: `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]?`,

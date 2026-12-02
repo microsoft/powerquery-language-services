@@ -9,6 +9,8 @@ import { MapUtils } from "@microsoft/powerquery-parser";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
 import { inspectFieldType } from "./common";
 import { InspectTypeState } from "../inspectTypeState";
+import { tableSchemasForSelection } from "./tableSelectionAlternatives";
+import { unionExpressionOutcomes } from "../expressionTypeOutcomes";
 
 // A field selection/projection is an operation done on some value.
 // The target can be either an EachExpression or a RecursivePrimaryExpression.
@@ -79,6 +81,37 @@ function getFieldSelectorType(
     correlationId: number,
 ): Type.TPowerQueryType {
     // Each possible receiver can select a different value or fail independently.
+    const visibleOutcome: Type.TPowerQueryType = getVisibleFieldSelectorType(
+        state,
+        receiverType,
+        fieldName,
+        isOptional,
+        correlationId,
+    );
+
+    const tableSchemas: ReadonlyArray<Type.DefinedTable> = tableSchemasForSelection(receiverType);
+
+    return tableSchemas.length === 0
+        ? visibleOutcome
+        : unionExpressionOutcomes(
+              [
+                  visibleOutcome,
+                  ...tableSchemas.map((table: Type.DefinedTable) =>
+                      getVisibleFieldSelectorType(state, table, fieldName, isOptional, correlationId),
+                  ),
+              ],
+              state.traceManager,
+              correlationId,
+          );
+}
+
+function getVisibleFieldSelectorType(
+    state: InspectTypeState,
+    receiverType: Type.TPowerQueryType,
+    fieldName: string,
+    isOptional: boolean,
+    correlationId: number,
+): Type.TPowerQueryType {
     if (TypeUtils.isAnyUnion(receiverType)) {
         const outcomes: Type.TPowerQueryType[] = receiverType.unionedTypePairs.map((member: Type.TPowerQueryType) =>
             getFieldSelectorType(state, member, fieldName, isOptional, correlationId),
@@ -92,7 +125,7 @@ function getFieldSelectorType(
             outcomes.push(Type.NoneInstance);
         }
 
-        return unionSelectionOutcomes(state, outcomes, correlationId);
+        return unionExpressionOutcomes(outcomes, state.traceManager, correlationId);
     }
 
     if (receiverType.kind === Type.TypeKind.Record || receiverType.kind === Type.TypeKind.Table) {
@@ -100,43 +133,18 @@ function getFieldSelectorType(
 
         // Optional selection tolerates a missing field, not a null receiver.
         return receiverType.isNullable
-            ? unionSelectionOutcomes(state, [selectedType, Type.NoneInstance], correlationId)
+            ? unionExpressionOutcomes([selectedType, Type.NoneInstance], state.traceManager, correlationId)
             : selectedType;
     } else if (receiverType.kind === Type.TypeKind.Any || receiverType.kind === Type.TypeKind.AnyNonNull) {
         // Without a known receiver shape, we can't rule out a successful selection.
-        return Type.AnyInstance;
+        return receiverType.isNullable
+            ? unionExpressionOutcomes([Type.AnyInstance, Type.NoneInstance], state.traceManager, correlationId)
+            : Type.AnyInstance;
     } else if (receiverType.kind === Type.TypeKind.Unknown) {
         return Type.UnknownInstance;
     }
 
     return Type.NoneInstance;
-}
-
-function unionSelectionOutcomes(
-    state: InspectTypeState,
-    outcomes: ReadonlyArray<Type.TPowerQueryType>,
-    correlationId: number,
-): Type.TPowerQueryType {
-    const result: Type.TPowerQueryType = TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
-
-    if (result.kind !== Type.TypeKind.Any || result.extendedKind !== undefined) {
-        return result;
-    }
-
-    // An unconstrained successful value must not erase a separate null or failure outcome.
-    const isNullable: boolean =
-        result.isNullable || outcomes.some((outcome: Type.TPowerQueryType) => outcome.isNullable);
-    const hasError: boolean = outcomes.some((outcome: Type.TPowerQueryType) => outcome.kind === Type.TypeKind.None);
-    const value: Type.Any = isNullable ? Type.NullableAnyInstance : Type.AnyInstance;
-
-    return hasError
-        ? {
-              kind: Type.TypeKind.Any,
-              extendedKind: Type.ExtendedTypeKind.AnyUnion,
-              isNullable,
-              unionedTypePairs: [value, Type.NoneInstance],
-          }
-        : value;
 }
 
 function inspectRecordOrTable(

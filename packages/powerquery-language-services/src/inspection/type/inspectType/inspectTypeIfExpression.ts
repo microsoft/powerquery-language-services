@@ -13,6 +13,7 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { allForAnyUnion, inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState } from "./inspectTypeState";
+import { retainTableSchemasForSelection } from "./inspectTypeField/tableSelectionAlternatives";
 
 export async function inspectTypeIfExpression(
     state: InspectTypeState,
@@ -46,7 +47,7 @@ export async function inspectTypeIfExpression(
 
             // A mixed condition can reach a branch or raise an error before choosing one.
             if (TypeUtils.isAnyUnion(conditionType) && !allForAnyUnion(conditionType, isLogicalCandidate)) {
-                result = TypeUtils.anyUnion([result, Type.NoneInstance], state.traceManager, trace.id);
+                result = unionConditionalBranches([result, Type.NoneInstance], state, trace.id);
             }
         }
     } else if (conditionType.kind !== Type.TypeKind.Logical) {
@@ -108,13 +109,17 @@ async function createAnyUnion(
     const trueExprType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 3, trace.id);
     const falseExprType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 5, trace.id);
 
-    const result: Type.TPowerQueryType = TypeUtils.anyUnion(
-        [trueExprType, falseExprType],
-        state.traceManager,
-        trace.id,
-    );
+    const result: Type.TPowerQueryType = unionConditionalBranches([trueExprType, falseExprType], state, trace.id);
 
     trace.exit();
 
     return result;
+}
+
+function unionConditionalBranches(
+    branches: ReadonlyArray<Type.TPowerQueryType>,
+    state: InspectTypeState,
+    correlationId: number,
+): Type.TPowerQueryType {
+    return retainTableSchemasForSelection(TypeUtils.anyUnion(branches, state.traceManager, correlationId), branches);
 }
