@@ -2,7 +2,6 @@
 // Licensed under the MIT license.
 
 import { Ast, Keyword, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import { CommonError } from "@microsoft/powerquery-parser";
 import {
     NodeIdMapUtils,
     TXorNode,
@@ -10,6 +9,7 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
+import { CommonError } from "@microsoft/powerquery-parser";
 
 import { allForAnyUnion, inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
@@ -33,8 +33,8 @@ export async function inspectTypeIfExpression(
 
     const condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
 
-    // Don't reuse ordinary cached types: they may have widened literals. Keep the more precise
-    // results separate so they don't change hover types. Nested conditions can reuse this cache.
+    // Keep literal proofs separate from ordinary types and other proofs: a result cached
+    // while resolving a recursive dependency can depend on which nodes were already active.
     const conditionState: InspectTypeState =
         state.typeStrategy === TypeStrategy.Extended &&
         !state.isInferringCondition &&
@@ -43,7 +43,7 @@ export async function inspectTypeIfExpression(
             ? {
                   ...state,
                   isInferringCondition: true,
-                  typeById: state.conditionTypeById,
+                  typeById: new Map(),
               }
             : state;
 

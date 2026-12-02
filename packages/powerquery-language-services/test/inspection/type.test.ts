@@ -2013,38 +2013,92 @@ describe(`Inspection - Type`, () => {
                 `((x) => true)(error "boom")`,
                 `((x) => true)()`,
                 `((x as number) => true)("bad")`,
-                `1.0000000000000001 = 1`,
-                `1e-400 = 0`,
             ]) {
-                it(`does not treat ${condition} as proof that one branch runs`, async () => {
-                    const actual: Type.TPowerQueryType = await TestUtils.assertRootType({
+                it(`keeps both branches and a possible call error for ${condition}`, async () =>
+                    await assertEqualRootType({
                         text: `if ${condition} then 1 else "x"`,
-                        inspectionSettings: ExtendedInspectionSettings,
-                    });
+                        expected: anyUnion([
+                            Type.NoneInstance,
+                            TypeUtils.numberLiteral(false, 1),
+                            TypeUtils.textLiteral(false, "x"),
+                        ]),
+                    }));
+            }
 
-                    // A call validator can prove that neither branch runs instead.
-                    if (!condition.startsWith("((") || actual.kind !== Type.TypeKind.None) {
-                        expect(actual).to.deep.equal(
-                            anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "x")]),
-                        );
+            for (const condition of [`1.0000000000000001 = 1`, `1e-400 = 0`]) {
+                it(`does not treat ${condition} as proof that one branch runs`, async () => {
+                    await assertEqualRootType({
+                        text: `if ${condition} then 1 else "x"`,
+                        expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "x")]),
+                    });
+                });
+            }
+
+            const recursiveBindings: string = `let a = b or true, b = if a then false else false in `;
+            const firstField: [string, Type.TPowerQueryType] = ["first", TypeUtils.numberLiteral(false, 1)];
+
+            const secondField: [string, Type.TPowerQueryType] = [
+                "second",
+                anyUnion([Type.NoneInstance, TypeUtils.numberLiteral(false, 2), TypeUtils.textLiteral(false, "y")]),
+            ];
+
+            for (const [fields, expectedFields] of [
+                [`[first = if a then 1 else "x", second = if b then 2 else "y"]`, [firstField, secondField]],
+                [`[second = if b then 2 else "y", first = if a then 1 else "x"]`, [secondField, firstField]],
+                [`[second = if b then 2 else "y"]`, [secondField]],
+            ] as const) {
+                it(`infers recursive conditions independently in ${fields}`, async () =>
+                    await assertEqualRootType({
+                        text: recursiveBindings + fields,
+                        expected: definedRecord(expectedFields),
+                    }));
+            }
+
+            for (const [prefix, body] of [
+                ["", `true`],
+                [`(b as logical) => `, `if b then true else false`],
+            ]) {
+                it(`retains invocation errors through nested logical operations when f returns ${body}`, async () => {
+                    const text: string = `${prefix}let f = (x) => ${body}, a = f(error "boom") in if (a or true) and true then 1 else "x"`;
+
+                    const expected: Type.TPowerQueryType = anyUnion([
+                        Type.NoneInstance,
+                        TypeUtils.numberLiteral(false, 1),
+                        TypeUtils.textLiteral(false, "x"),
+                    ]);
+
+                    if (prefix) {
+                        await assertFunctionReturnType({ text, expected });
+                    } else {
+                        await assertEqualRootType({ text, expected });
                     }
                 });
             }
 
+            it(`does not retain an invocation error from a short-circuited operand`, async () =>
+                await assertEqualRootType({
+                    text: `let f = (x) => true in if true or f(error "boom") then 1 else "x"`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
             it(`retains the ordinary cached condition type when precise inference exceeds the depth limit`, async () => {
                 const text: string = `let a = (((true))) in if a then 1 else "x"`;
+
                 const settings: InspectionSettings = {
                     ...ExtendedInspectionSettings,
                     maxDepthThreshold: { typeResolution: 5 },
                 };
+
                 const parsed: PQP.Task.TriedLexParseTask = await PQP.TaskUtils.tryLexParse(settings, text);
                 PQP.TaskUtils.assertIsParseStageOk(parsed);
+
                 const conditionExpression: Ast.IdentifierExpression | undefined = [
                     ...parsed.nodeIdMapCollection.astNodeById.values(),
                 ].find(
                     (node: Ast.TNode): node is Ast.IdentifierExpression =>
                         node.kind === Ast.NodeKind.IdentifierExpression,
                 );
+
                 const cache: Inspection.TypeCache = Inspection.TypeCacheUtils.emptyCache();
 
                 PQP.ResultUtils.assertOk(

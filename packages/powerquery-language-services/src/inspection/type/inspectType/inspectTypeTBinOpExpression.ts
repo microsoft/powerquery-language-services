@@ -106,6 +106,7 @@ export async function inspectTypeTBinOpExpression(
                 isExactIntegerLiteral(right, rightType)
             ) {
                 const equal: boolean = leftType.normalizedLiteral === rightType.normalizedLiteral;
+
                 result = TypeUtils.logicalLiteral(
                     false,
                     operatorKind === Constant.EqualityOperator.EqualTo ? equal : !equal,

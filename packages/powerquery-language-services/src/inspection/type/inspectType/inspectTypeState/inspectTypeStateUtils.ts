@@ -36,7 +36,6 @@ export function fromInspectionSettings(
     return {
         cancellationToken: inspectionSettings.cancellationToken,
         computingNodeIds: new Set<number>(),
-        conditionTypeById: new Map(),
         eachScopeById: inspectionSettings.eachScopeById,
         initialCorrelationId: correlationId,
         isTypeDirectiveAllowed: inspectionSettings.isTypeDirectiveAllowed,
