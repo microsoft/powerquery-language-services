@@ -1367,6 +1367,66 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            const one: Type.TPowerQueryType = TypeUtils.numberLiteral(false, 1);
+            const textX: Type.TPowerQueryType = TypeUtils.textLiteral(false, `"x"`);
+
+            const fieldSelectorSettings: InspectionSettings = {
+                ...ExtendedInspectionSettings,
+                library: {
+                    ...ExtendedInspectionSettings.library,
+                    externalTypeResolver: (request: ExternalType.TExternalTypeRequest) => {
+                        switch (request.identifierLiteral) {
+                            case "Flag":
+                                return Type.LogicalInstance;
+
+                            case "NullableReceiver":
+                                return {
+                                    ...definedRecord([["X", one]]),
+                                    isNullable: true,
+                                };
+
+                            case "NullableUnion":
+                                return {
+                                    kind: Type.TypeKind.Any,
+                                    extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                                    isNullable: true,
+                                    unionedTypePairs: [definedRecord([["X", one]]), definedRecord([["X", textX]])],
+                                };
+
+                            case "AnyReceiver":
+                                return Type.AnyInstance;
+
+                            case "NonNullReceiver":
+                                return Type.AnyNonNullInstance;
+
+                            default:
+                                return undefined;
+                        }
+                    },
+                },
+            };
+
+            for (const [text, expected] of [
+                [`(if Flag then [X=1] else [X="x"])[X]`, anyUnion([one, textX])],
+                [`(if Flag then [Y=1] else [Z=2])[X]`, Type.NoneInstance],
+                [`(if Flag then [Y=1] else [Z=2])[X]?`, Type.NullInstance],
+                [`(if Flag then [X=1] else [Y=2])[X]`, anyUnion([one, Type.NoneInstance])],
+                [`(if Flag then [X=1] else [Y=2])[X]?`, anyUnion([one, Type.NullInstance])],
+                [`(if Flag then [X=1] else {2})[X]?`, anyUnion([one, Type.NoneInstance])],
+                [`(if Flag then [X=1] else null)[X]?`, anyUnion([one, Type.NoneInstance])],
+                [`(if Flag then NullableReceiver else [X="x"])[X]?`, anyUnion([one, textX, Type.NoneInstance])],
+                [`NullableUnion[X]`, anyUnion([one, textX, Type.NoneInstance])],
+                [
+                    `(if Flag then [X=1] else #table(type table [X = text], {{"x"}}))[X]`,
+                    anyUnion([one, TypeUtils.definedList(false, [textX])]),
+                ],
+                [`(if Flag then [X=1] else AnyReceiver)[X]`, Type.AnyInstance],
+                [`(if Flag then [X=1] else NonNullReceiver)[X]`, Type.AnyInstance],
+            ] as const) {
+                it(`infers field selection for ${text}`, async () =>
+                    await assertEqualRootType({ text, expected, settings: fieldSelectorSettings }));
+            }
+
             it(`selects a table column as an exact list in row order`, async () =>
                 await assertEqualRootType({
                     text: `#table(type table [A = number, B = text], {{1, "x"}, {2, "y"}})[A]`,
@@ -1400,10 +1460,10 @@ describe(`Inspection - Type`, () => {
                     expected: Type.ListInstance,
                 }));
 
-            it(`selects a column from a nullable primitive table as a non-null list`, async () =>
+            it(`retains the invalid null path when selecting a column from a nullable primitive table`, async () =>
                 await assertFunctionReturnType({
                     text: `(t as nullable table) => t[A]`,
-                    expected: Type.ListInstance,
+                    expected: anyUnion([Type.ListInstance, Type.NoneInstance]),
                 }));
 
             it(`allows null when an optional column has an unknown table schema`, async () =>

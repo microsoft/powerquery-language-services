@@ -2,6 +2,7 @@
 
 ## 6.0.0
 
+- Fixed: Infer field selection across union alternatives, retaining missing-field results and invalid receiver errors.
 - Fixed: Infer unary operations on nulls, durations, and union alternatives, and negate logical literal types correctly. ([#365](https://github.com/microsoft/powerquery-language-services/pull/365))
 - Fixed: Infer list positions and range bounds correctly when they contain hexadecimal literals. ([#364](https://github.com/microsoft/powerquery-language-services/pull/364))
 - Fixed: Quote and escape rename targets that cannot be used as bare M identifiers. ([#298](https://github.com/microsoft/powerquery-language-services/pull/298))

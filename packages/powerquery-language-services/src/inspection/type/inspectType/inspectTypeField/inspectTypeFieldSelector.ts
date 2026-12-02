@@ -59,9 +59,11 @@ export async function inspectTypeFieldSelector(
         ) !== undefined;
 
     const result: Type.TPowerQueryType = getFieldSelectorType(
+        state,
         fieldType,
         IdentifierUtils.assertNormalizedIdentifier(fieldName.literal, { allowGeneralizedIdentifier: true }),
         isOptional,
+        trace.id,
     );
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
@@ -70,24 +72,42 @@ export async function inspectTypeFieldSelector(
 }
 
 function getFieldSelectorType(
-    fieldType: Type.TPowerQueryType,
+    state: InspectTypeState,
+    receiverType: Type.TPowerQueryType,
     fieldName: string,
     isOptional: boolean,
+    correlationId: number,
 ): Type.TPowerQueryType {
-    switch (fieldType.kind) {
-        case Type.TypeKind.Any:
-            return Type.AnyInstance;
+    if (TypeUtils.isAnyUnion(receiverType)) {
+        const outcomes: Type.TPowerQueryType[] = receiverType.unionedTypePairs.map((member: Type.TPowerQueryType) =>
+            getFieldSelectorType(state, member, fieldName, isOptional, correlationId),
+        );
 
-        case Type.TypeKind.Unknown:
-            return Type.UnknownInstance;
+        // The union can admit null independently of its members.
+        if (
+            receiverType.isNullable &&
+            !receiverType.unionedTypePairs.some((member: Type.TPowerQueryType) => member.isNullable)
+        ) {
+            outcomes.push(Type.NoneInstance);
+        }
 
-        case Type.TypeKind.Record:
-        case Type.TypeKind.Table:
-            return inspectRecordOrTable(fieldType, fieldName, isOptional);
-
-        default:
-            return Type.NoneInstance;
+        return TypeUtils.anyUnion(outcomes, state.traceManager, correlationId);
     }
+
+    if (receiverType.kind === Type.TypeKind.Record || receiverType.kind === Type.TypeKind.Table) {
+        const selectedType: Type.TPowerQueryType = inspectRecordOrTable(receiverType, fieldName, isOptional);
+
+        // Optional selection tolerates a missing field, not a null receiver.
+        return receiverType.isNullable
+            ? TypeUtils.anyUnion([selectedType, Type.NoneInstance], state.traceManager, correlationId)
+            : selectedType;
+    } else if (receiverType.kind === Type.TypeKind.Any || receiverType.kind === Type.TypeKind.AnyNonNull) {
+        return Type.AnyInstance;
+    } else if (receiverType.kind === Type.TypeKind.Unknown) {
+        return Type.UnknownInstance;
+    }
+
+    return Type.NoneInstance;
 }
 
 function inspectRecordOrTable(
