@@ -22,6 +22,7 @@ import { inspectTypeIdentifier } from "./inspectTypeIdentifier";
 import { inspectTypeIdentifierExpression } from "./inspectTypeIdentifierExpression";
 import { inspectTypeIfExpression } from "./inspectTypeIfExpression";
 import { inspectTypeInvokeExpression } from "./inspectTypeInvokeExpression";
+import { inspectTypeIsExpression } from "./inspectTypeIsExpression";
 import { inspectTypeItemAccessExpression } from "./inspectTypeItemAccessExpression";
 import { inspectTypeList } from "./inspectTypeList";
 import { inspectTypeListType } from "./inspectTypeListType";
@@ -374,7 +375,7 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.IsExpression:
-            result = Type.LogicalInstance;
+            result = await inspectTypeIsExpression(state, xorNode, trace.id);
             break;
 
         case Ast.NodeKind.InvokeExpression:
