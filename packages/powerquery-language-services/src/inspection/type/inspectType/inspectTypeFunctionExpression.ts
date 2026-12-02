@@ -99,22 +99,27 @@ function inspectReturnType(
     annotationType: Type.TPrimitiveType,
     correlationId: number,
 ): Type.TPowerQueryType {
+    const acceptsNull: boolean = annotationType.isNullable || annotationType.kind === Type.TypeKind.Null;
+
     if (annotationType.kind === Type.TypeKind.Any) {
         return expressionType;
     } else if (expressionType.extendedKind === Type.ExtendedTypeKind.AnyUnion) {
-        const returnTypes: ReadonlyArray<Type.TPowerQueryType> = expressionType.unionedTypePairs.map(
-            (type: Type.TPowerQueryType) => inspectReturnType(state, type, annotationType, correlationId),
+        const returnTypes: Type.TPowerQueryType[] = expressionType.unionedTypePairs.map((type: Type.TPowerQueryType) =>
+            inspectReturnType(state, type, annotationType, correlationId),
         );
 
-        // A failing alternative must not erase a separate branch that satisfies the annotation.
-        const returnType: Type.TPowerQueryType = TypeUtils.anyUnion(returnTypes, state.traceManager, correlationId);
+        // Null can live on the union wrapper or on a member that was narrowed above.
+        if (expressionType.isNullable && !returnTypes.some((type: Type.TPowerQueryType) => type.isNullable)) {
+            returnTypes.push(acceptsNull ? Type.NullInstance : Type.NoneInstance);
+        }
 
-        return {
-            ...returnType,
-            isNullable: returnType.isNullable || (expressionType.isNullable && annotationType.isNullable),
-        };
+        return TypeUtils.anyUnion(returnTypes, state.traceManager, correlationId);
     } else if (expressionType.kind === Type.TypeKind.Any || expressionType.kind === Type.TypeKind.Unknown) {
         return annotationType;
+    }
+
+    if (expressionType.kind === Type.TypeKind.None && expressionType.isNullable && acceptsNull) {
+        return TypeUtils.anyUnion([Type.NullInstance, Type.NoneInstance], state.traceManager, correlationId);
     }
 
     // A return annotation can narrow a value, but cannot supply one when the body produces none.
@@ -124,8 +129,7 @@ function inspectReturnType(
 
     // Intersect the non-null values separately: different primitive kinds can still share null.
     const admitsNull: boolean =
-        (expressionType.isNullable || expressionType.kind === Type.TypeKind.Null) &&
-        (annotationType.isNullable || annotationType.kind === Type.TypeKind.Null);
+        (expressionType.isNullable || expressionType.kind === Type.TypeKind.Null) && acceptsNull;
 
     if (expressionType.kind === Type.TypeKind.Null || annotationType.kind === Type.TypeKind.Null) {
         return admitsNull ? Type.NullInstance : Type.NoneInstance;

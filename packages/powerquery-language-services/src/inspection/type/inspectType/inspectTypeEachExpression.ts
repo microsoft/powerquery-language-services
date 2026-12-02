@@ -37,9 +37,9 @@ export async function inspectTypeEachExpression(
         false,
         [
             {
-                isNullable: false,
+                isNullable: true,
                 isOptional: false,
-                type: Type.TypeKind.Any,
+                type: undefined,
                 nameLiteral: "_",
             },
         ],

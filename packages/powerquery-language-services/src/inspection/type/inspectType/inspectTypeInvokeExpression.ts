@@ -124,22 +124,26 @@ async function canInvokeDefinedFunction(
 
 // Unlike diagnostic compatibility, inference only rejects a call when no argument alternative can succeed.
 function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): boolean {
-    if (argument.kind === Type.TypeKind.None || argument.kind === Type.TypeKind.NotApplicable) {
+    if (argument.kind === Type.TypeKind.NotApplicable) {
+        return false;
+    }
+
+    const argumentCanBeNull: boolean = argument.isNullable || argument.kind === Type.TypeKind.Null;
+
+    // A nullable None still has a null path, even though its other path fails.
+    if (
+        argumentCanBeNull &&
+        (parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable)
+    ) {
+        return true;
+    }
+
+    if (argument.kind === Type.TypeKind.None) {
         return false;
     }
 
     // Missing type information is not proof that the call must fail.
     if (argument.kind === Type.TypeKind.Unknown || parameter.type === Type.TypeKind.Unknown) {
-        return true;
-    }
-
-    const argumentCanBeNull: boolean = argument.isNullable || argument.kind === Type.TypeKind.Null;
-
-    // Null can satisfy the parameter even when the argument's non-null kind does not.
-    if (
-        argumentCanBeNull &&
-        (parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable)
-    ) {
         return true;
     }
 

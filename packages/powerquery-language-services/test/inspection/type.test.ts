@@ -587,9 +587,9 @@ describe(`Inspection - Type`, () => {
                         false,
                         [
                             {
-                                isNullable: false,
+                                isNullable: true,
                                 isOptional: false,
-                                type: Type.TypeKind.Any,
+                                type: undefined,
                                 nameLiteral: `_`,
                             },
                         ],
@@ -605,9 +605,9 @@ describe(`Inspection - Type`, () => {
                             false,
                             [
                                 {
-                                    isNullable: false,
+                                    isNullable: true,
                                     isOptional: false,
-                                    type: Type.TypeKind.Any,
+                                    type: undefined,
                                     nameLiteral: `_`,
                                 },
                             ],
@@ -622,9 +622,9 @@ describe(`Inspection - Type`, () => {
                             false,
                             [
                                 {
-                                    isNullable: false,
+                                    isNullable: true,
                                     isOptional: false,
-                                    type: Type.TypeKind.Any,
+                                    type: undefined,
                                     nameLiteral: `_`,
                                 },
                             ],
@@ -644,9 +644,9 @@ describe(`Inspection - Type`, () => {
                         false,
                         [
                             {
-                                isNullable: false,
+                                isNullable: true,
                                 isOptional: false,
-                                type: Type.TypeKind.Any,
+                                type: undefined,
                                 nameLiteral: `_`,
                             },
                         ],
@@ -2874,6 +2874,63 @@ describe(`Inspection - Type`, () => {
     });
 
     describe(`defined function invocation`, () => {
+        describe(`nullable error alternatives`, () => {
+            for (const [parameters, argument, args] of [
+                [`i as number`, `{error "bad"}{i}?`, `1`],
+                [`b as logical`, `if b then null else error "bad"`, `true`],
+            ] as const) {
+                for (const [annotation, expected] of [
+                    [`nullable number`, TypeUtils.numberLiteral(false, `7`)],
+                    [`number`, Type.NoneInstance],
+                ] as const) {
+                    it(`checks ${argument} against parameter type ${annotation}`, async () =>
+                        await assertEqualRootType({
+                            text: `((${parameters}) => ((x as ${annotation}) => 7)(${argument}))(${args})`,
+                            expected,
+                        }));
+                }
+            }
+
+            for (const [text, expected] of [
+                [
+                    `((i as number, b as logical) as null => {if b then 1 else "x"}{i}?)(1,true)`,
+                    anyUnion([Type.NullInstance, Type.NoneInstance]),
+                ],
+                [
+                    `((i as number, b as logical) as number => if b then 1 else {1}{i}?)(7,false)`,
+                    anyUnion([TypeUtils.numberLiteral(false, `1`), Type.NoneInstance]),
+                ],
+            ] as const) {
+                it(`retains successful and failing annotated return alternatives: ${text}`, async () =>
+                    await assertEqualRootType({ text, expected }));
+            }
+
+            for (const body of [
+                `{error "bad"}{i}?`,
+                `if b then {error "bad"}{i}? else "bad"`,
+                `if b then null else error "bad"`,
+            ]) {
+                for (const [annotation, expected] of [
+                    [`nullable number`, anyUnion([Type.NullInstance, Type.NoneInstance])],
+                    [`number`, Type.NoneInstance],
+                ] as const) {
+                    it(`checks return ${body} against ${annotation}`, async () =>
+                        await assertFunctionReturnType({
+                            text: `(i as number, b as logical) as ${annotation} => ${body}`,
+                            expected,
+                        }));
+                }
+            }
+
+            for (const condition of [`null`, `error "bad"`, `{error "bad"}{i}?`, `if b then null else 0`]) {
+                it(`still rejects a condition with no logical alternative: ${condition}`, async () =>
+                    await assertFunctionReturnType({
+                        text: `(i as number, b as logical) as number => if (${condition}) then 1 else 2`,
+                        expected: Type.NoneInstance,
+                    }));
+            }
+        });
+
         for (const text of [
             `((x as number) => x)()`,
             `((x as number) => x)(1, 2)`,

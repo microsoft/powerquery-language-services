@@ -5,7 +5,7 @@ import "mocha";
 import { Assert } from "@microsoft/powerquery-parser";
 import { expect } from "chai";
 
-import { Diagnostic, DiagnosticErrorCode, Position, ValidationSettings } from "../../src";
+import { Diagnostic, DiagnosticErrorCode, Position, TypeStrategy, ValidationSettings } from "../../src";
 import { TestConstants, TestUtils } from "..";
 import { assertLessWhenSuppressed } from "../testUtils/validationTestUtils";
 import { SimpleLibraryValidateAllSettings } from "../testConstants";
@@ -94,6 +94,26 @@ function expectInvocationDiagnosticPositions(
 }
 
 describe("Validation - InvokeExpression", () => {
+    for (const typeStrategy of [TypeStrategy.Extended, TypeStrategy.Primitive]) {
+        for (const text of [`(each 1)(null)`, `((_) => 1)(null)`]) {
+            it(`does not diagnose ${text} in ${typeStrategy} mode`, async () => {
+                const diagnostics: Diagnostic[] = await TestUtils.assertValidateDiagnostics({
+                    text,
+                    analysisSettings: {
+                        ...TestConstants.SimpleLibraryAnalysisSettings,
+                        inspectionSettings: {
+                            ...TestConstants.SimpleLibraryAnalysisSettings.inspectionSettings,
+                            typeStrategy,
+                        },
+                    },
+                    validationSettings: { ...TestConstants.SimpleLibraryValidateAllSettings, typeStrategy },
+                });
+
+                expect(diagnostics).to.deep.equal([]);
+            });
+        }
+    }
+
     it(`accepts a number passed to an anynonnull parameter`, async () => {
         expect(
             await assertInvokeExpressionDiagnostics({
