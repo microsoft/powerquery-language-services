@@ -5,6 +5,7 @@ import { ArrayUtils, Assert, CommonError, MapUtils, StringUtils } from "../../..
 import { NoOpTraceManagerInstance, Trace, TraceManager } from "../../../common/trace";
 import { PrimitiveTypeConstantMap, primitiveTypeMapKey } from "./primitive";
 import { isCompatible } from "./isCompatible";
+import { KeywordKind } from "../../keyword/keyword";
 import { simplify } from "./simplify";
 import { Type } from "..";
 import { TypeUtilsTraceConstant } from "./typeTraceConstant";
@@ -198,7 +199,17 @@ export function numberLiteral(isNullable: boolean, literal: string | number): Ty
     let normalizedLiteral: number;
 
     if (typeof literal === "number") {
-        parsedLiteral = literal.toString();
+        // Unary inference can parse this text again. JavaScript's "Infinity" and "NaN" are not M numeric literals.
+        if (literal === Infinity) {
+            parsedLiteral = KeywordKind.HashInfinity;
+        } else if (literal === -Infinity) {
+            parsedLiteral = `-${KeywordKind.HashInfinity}`;
+        } else if (Number.isNaN(literal)) {
+            parsedLiteral = KeywordKind.HashNan;
+        } else {
+            parsedLiteral = literal.toString();
+        }
+
         normalizedLiteral = literal;
     } else {
         parsedLiteral = literal;

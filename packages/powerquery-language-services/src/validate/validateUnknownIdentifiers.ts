@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, ResultUtils } from "@microsoft/powerquery-parser";
+import { ArrayUtils, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import { NodeIdMap, NodeIdMapUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
@@ -61,16 +61,22 @@ export async function validateUnknownIdentifiers(
                 ? `@${identifier.literal}`
                 : identifier.literal;
 
+        const triedNodeScope: TriedNodeScope = await Inspection.tryNodeScope(
+            updatedSettings,
+            nodeIdMapCollection,
+            updatedSettings.eachScopeById,
+            identifier.id,
+            typeCache.scopeById,
+        );
+
+        if (ResultUtils.isError(triedNodeScope) && CommonError.isEarlyExitError(triedNodeScope.error.innerError)) {
+            throw triedNodeScope.error;
+        }
+
         return {
             identifier: identifierExpression ?? identifier,
             literal,
-            triedNodeScope: await Inspection.tryNodeScope(
-                updatedSettings,
-                nodeIdMapCollection,
-                updatedSettings.eachScopeById,
-                identifier.id,
-                typeCache.scopeById,
-            ),
+            triedNodeScope,
         };
     });
 

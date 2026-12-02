@@ -54,7 +54,6 @@ async function visitNode(
         },
     );
 
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
     switch (node.kind) {
         // TBinOpExpression
         case Ast.NodeKind.ArithmeticExpression:

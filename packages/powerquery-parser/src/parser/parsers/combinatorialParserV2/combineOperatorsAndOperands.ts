@@ -5,9 +5,9 @@ import { ArrayUtils, Assert, CommonError, MapUtils } from "../../../common";
 import { Ast, AstUtils, Constant, ConstantUtils, Token } from "../../../language";
 import { CombinatorialParserV2TraceConstant, OperatorsAndOperands, TOperand } from "./commonTypes";
 import { NodeIdMap, ParseContext, ParseContextUtils } from "../..";
+import { ParseState, ParseStateUtils } from "../../parseState";
 import { NaiveParseSteps } from "..";
 import { Parser } from "../../parser";
-import { ParseState } from "../../parseState";
 import { Trace } from "../../../common/trace";
 
 // Takes N operators and N+1 operands.
@@ -44,6 +44,7 @@ export function combineOperatorsAndOperands(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.contextState.nodeIdMapCollection;
     const numOperators: number = sortedOperatorConstants.length;
+    const combinedHeightById: Map<number, number> = new Map();
 
     for (const [precedenceSortableOperatorConstant, index] of ArrayUtils.enumerate(sortedOperatorConstants)) {
         const { leftOperandIndex, operatorConstant }: PrecedenceSortableOperatorConstant =
@@ -55,6 +56,16 @@ export function combineOperatorsAndOperands(
 
         const left: TOperand = ArrayUtils.assertGet(operands, leftOperandIndex);
         const right: TOperand = ArrayUtils.assertGet(operands, leftOperandIndex + 1);
+
+        const leftHeight: number =
+            combinedHeightById.get(left.id) ?? ParseStateUtils.subtreeHeight(nodeIdMapCollection, left.id);
+
+        const rightHeight: number =
+            combinedHeightById.get(right.id) ?? ParseStateUtils.subtreeHeight(nodeIdMapCollection, right.id);
+
+        // Earlier combinations become children of this operator, not peers under the placeholder.
+        const childHeight: number = Math.max(leftHeight, rightHeight);
+        ParseStateUtils.assertNewContextDepth(state, placeholderContextNodeId, childHeight);
 
         const binOpParseContext: ParseContext.TNode = ParseContextUtils.startContext(
             state.contextState,
@@ -116,6 +127,7 @@ export function combineOperatorsAndOperands(
         // Promote from ParseContext into Ast
         nodeIdMapCollection.astNodeById.set(binOp.id, binOp);
         MapUtils.assertDelete(nodeIdMapCollection.contextNodeById, binOp.id);
+        combinedHeightById.set(binOp.id, 1 + childHeight);
 
         // Modify the operands and operatorConstants for the next iteration by:
         //  - replacing the `left` and `right` operands with the new `binOp` node

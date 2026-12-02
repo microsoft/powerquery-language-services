@@ -16,7 +16,7 @@
         "test:resources": "mocha --no-package --config .mocharc.resources.js",
         "script:benchmark": "npx ts-node test/scripts/createBenchmark.ts",
         "script:nodeDump": "npx ts-node test/scripts/createNodeDump.ts",
-        "lint": "eslint src test *.ts --ext ts"
+        "lint": "eslint src test *.ts --ext ts --max-warnings 0"
     },
     "homepage": "https://github.com/microsoft/powerquery-language-services/tree/master/packages/powerquery-parser#readme",
     "repository": {

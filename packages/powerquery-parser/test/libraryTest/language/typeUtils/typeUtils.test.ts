@@ -48,6 +48,20 @@ const noopSimplify: (types: ReadonlyArray<Type.TPowerQueryType>) => ReadonlyArra
 
 describe(`TypeUtils`, () => {
     describe(`numberLiteral`, () => {
+        for (const [value, spelling] of [
+            [Infinity, "#infinity"],
+            [-Infinity, "-#infinity"],
+            [NaN, "#nan"],
+        ] as const) {
+            it(`round-trips numeric input through ${spelling}`, () => {
+                const fromNumber: Type.NumberLiteral = TypeUtils.numberLiteral(false, value);
+                expect(fromNumber.literal).to.equal(spelling);
+                expect(Object.is(fromNumber.normalizedLiteral, value)).to.equal(true);
+                const fromText: Type.NumberLiteral = TypeUtils.numberLiteral(false, fromNumber.literal);
+                expect(Object.is(fromText.normalizedLiteral, value)).to.equal(true);
+            });
+        }
+
         for (const [literal, normalizedLiteral] of [
             [`0x10`, 16],
             [`0XfF`, 255],

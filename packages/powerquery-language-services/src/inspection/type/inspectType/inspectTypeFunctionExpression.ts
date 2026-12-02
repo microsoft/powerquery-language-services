@@ -121,14 +121,27 @@ function inspectReturnType(
         };
     } else if (expressionType.kind === Type.TypeKind.Any || expressionType.kind === Type.TypeKind.Unknown) {
         return annotationType;
-    } else if (expressionType.kind === annotationType.kind) {
-        // The annotation constrains successful runtime results without losing extended type information.
-        return expressionType.isNullable && !annotationType.isNullable && expressionType.kind !== Type.TypeKind.Null
-            ? { ...expressionType, isNullable: false }
-            : expressionType;
+    }
+
+    // A return annotation can narrow a value, but cannot supply one when the body produces none.
+    if (expressionType.kind === Type.TypeKind.None || expressionType.kind === Type.TypeKind.NotApplicable) {
+        return Type.NoneInstance;
+    }
+
+    // Intersect the non-null values separately: different primitive kinds can still share null.
+    const admitsNull: boolean =
+        (expressionType.isNullable || expressionType.kind === Type.TypeKind.Null) &&
+        (annotationType.isNullable || annotationType.kind === Type.TypeKind.Null);
+
+    if (expressionType.kind === Type.TypeKind.Null || annotationType.kind === Type.TypeKind.Null) {
+        return admitsNull ? Type.NullInstance : Type.NoneInstance;
+    } else if (expressionType.kind === annotationType.kind || annotationType.kind === Type.TypeKind.AnyNonNull) {
+        // The annotation accepts the body's non-null values, including any known literals or fields.
+        return { ...expressionType, isNullable: admitsNull };
+    } else if (expressionType.kind === Type.TypeKind.AnyNonNull) {
+        // In the reverse direction it is the annotation, not the body, that identifies the successful kind.
+        return { ...annotationType, isNullable: admitsNull };
     } else {
-        return TypeUtils.isCompatible(expressionType, annotationType, state.traceManager, correlationId) === true
-            ? expressionType
-            : Type.NoneInstance;
+        return admitsNull ? Type.NullInstance : Type.NoneInstance;
     }
 }

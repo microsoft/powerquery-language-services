@@ -103,6 +103,7 @@ export async function inspectTypeTBinOpExpression(
             result = leftType;
         } else {
             const rightType: Type.TPowerQueryType = await inspectXor(state, right, trace.id);
+
             // With a null operand, the opposite boolean's value can distinguish a logical result from null.
             result = inspectBinaryOperation(
                 state,
@@ -125,6 +126,7 @@ function refineLogicalLiteral(operand: TXorNode, type: Type.TPowerQueryType): Ty
     }
 
     const value: boolean | undefined = logicalValue(operand, type);
+
     return value === undefined ? type : TypeUtils.logicalLiteral(type.isNullable, value);
 }
 

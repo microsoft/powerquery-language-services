@@ -15,6 +15,7 @@ interface ILocalization {
         reason: string,
         jsonDetails: object | undefined,
     ) => string;
+    readonly error_common_maxDepthReached: (templates: ILocalizationTemplates, threshold: number) => string;
     readonly error_common_unknown: (templates: ILocalizationTemplates, message: string) => string;
     readonly error_lex_endOfStreamPartwayRead: (templates: ILocalizationTemplates) => string;
     readonly error_lex_expectedKind: (templates: ILocalizationTemplates, kind: LexError.ExpectedKind) => string;
@@ -211,6 +212,12 @@ export const Localization: ILocalization = {
             );
         }
     },
+
+    error_common_maxDepthReached: (templates: ILocalizationTemplates, threshold: number) =>
+        StringUtils.assertGetFormatted(
+            templates.error_common_maxDepthReached,
+            new Map([["threshold", String(threshold)]]),
+        ),
 
     error_common_unknown: (templates: ILocalizationTemplates, innerError: string) =>
         StringUtils.assertGetFormatted(templates.error_common_unknown, new Map([["innerError", innerError]])),

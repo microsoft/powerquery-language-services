@@ -15,6 +15,7 @@ import { ICancellationToken, MapUtils, ResultUtils } from "@microsoft/powerquery
 import { PrimitiveTypeConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/constant/constant";
 
 import { createScopeBindings, mergeScopeMaps, scopeForSelf, scopeMapEntries } from "./scopeBindingsUtils";
+import { DefaultInspectionMaxDepthThreshold, InspectionSettings } from "../../inspectionSettings";
 import { Inspection, InspectionTraceConstant, TraceUtils } from "../..";
 import {
     LetVariableScopeItem,
@@ -38,9 +39,11 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { ScopeBindings } from "./scopeBindings";
 import { TypeById } from "../typeCache";
 
-// Builds a scope for the given node.
+type ScopeSettings = PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">;
+
+// Reuses or builds a scope for the given node.
 export async function tryNodeScope(
-    settings: PQP.CommonSettings,
+    settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
     eachScopeById: TypeById | undefined,
     nodeId: number,
@@ -53,13 +56,34 @@ export async function tryNodeScope(
         settings.initialCorrelationId,
     );
 
+    const cached: NodeScope | undefined = scopeById.scopes.get(nodeId);
+
+    if (cached !== undefined) {
+        trace.exit({ [TraceConstant.Result]: "cache hit" });
+
+        return ResultUtils.ok(cached);
+    }
+
     const updatedSettings: PQP.CommonSettings = {
         ...settings,
         initialCorrelationId: trace.id,
     };
 
+    const triedAncestry: PQP.Result<ReadonlyArray<TXorNode>, PQP.CommonError.CommonError> = AncestryUtils.tryAncestry(
+        nodeIdMapCollection,
+        nodeId,
+        settings.maxDepthThreshold?.scopeResolution ?? DefaultInspectionMaxDepthThreshold.scopeResolution,
+        settings.locale,
+    );
+
+    if (ResultUtils.isError(triedAncestry)) {
+        trace.exit({ [TraceConstant.IsError]: true });
+
+        return triedAncestry;
+    }
+
     const result: TriedNodeScope = await ResultUtils.ensureResultAsync(async () => {
-        const ancestry: ReadonlyArray<TXorNode> = AncestryUtils.assertAncestry(nodeIdMapCollection, nodeId);
+        const ancestry: ReadonlyArray<TXorNode> = triedAncestry.value;
 
         if (ancestry.length === 0) {
             throw new PQP.CommonError.InvariantError(`expected ancestry to have at least one node`, { nodeId });
@@ -76,31 +100,23 @@ export async function tryNodeScope(
 }
 
 export async function assertGetOrCreateNodeScope(
-    settings: PQP.CommonSettings,
+    settings: ScopeSettings,
     nodeIdMapCollection: NodeIdMap.Collection,
     eachScopeById: TypeById | undefined,
     nodeId: number,
     // scopeById may get mutated by adding new entries.
     scopeById: ScopeById,
-): Promise<Inspection.TriedNodeScope> {
+): Promise<NodeScope> {
     const trace: Trace = settings.traceManager.entry(
         InspectionTraceConstant.InspectScope,
         assertGetOrCreateNodeScope.name,
         settings.initialCorrelationId,
     );
 
-    const updatedSettings: PQP.CommonSettings = {
+    const updatedSettings: ScopeSettings = {
         ...settings,
         initialCorrelationId: trace.id,
     };
-
-    const nodeScope: NodeScope | undefined = scopeById.scopes.get(nodeId);
-
-    if (nodeScope !== undefined) {
-        trace.exit({ [TraceConstant.IsThrowing]: false });
-
-        return ResultUtils.ok(nodeScope);
-    }
 
     const triedNodeScope: TriedNodeScope = await tryNodeScope(
         updatedSettings,
@@ -113,12 +129,12 @@ export async function assertGetOrCreateNodeScope(
     if (ResultUtils.isError(triedNodeScope)) {
         trace.exit({ [TraceConstant.IsThrowing]: true });
 
-        throw triedNodeScope;
+        throw triedNodeScope.error;
     }
 
     trace.exit({ [TraceConstant.IsThrowing]: false });
 
-    return triedNodeScope;
+    return triedNodeScope.value;
 }
 
 interface ScopeInspectionState extends Pick<PQP.CommonSettings, "traceManager"> {
@@ -226,17 +242,6 @@ async function inspectScope(
         inspectScope.name,
         correlationId,
     );
-
-    const rootId: number = ancestry[0].node.id;
-
-    // A scope for the given ancestry has already been generated.
-    const cached: NodeScope | undefined = scopeById.scopes.get(rootId);
-
-    if (cached !== undefined) {
-        trace.exit();
-
-        return;
-    }
 
     const state: ScopeInspectionState = {
         traceManager: settings.traceManager,
