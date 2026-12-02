@@ -63,7 +63,8 @@ export async function inspectTypeErrorHandlingExpression(
             ? Type.UnknownInstance
             : await inspectXor(state, protectedExpression, trace.id);
 
-    // Keep an incomplete handler visible to editor inference, even after a literal.
+    // A provably successful expression cannot enter its handler, but while the handler is
+    // incomplete we retain its provisional type for editor inference.
     if (
         XorNodeUtils.isAst(handler) &&
         protectedExpression !== undefined &&
@@ -94,6 +95,7 @@ function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPow
     if (TypeUtils.isAnyUnion(type)) {
         const outcomes: Type.TPowerQueryType[] = type.unionedTypePairs.flatMap(successfulOutcomes);
 
+        // Null can be carried by the union itself; it is a successful result, not a handled error.
         if (type.isNullable && !outcomes.some((outcome: Type.TPowerQueryType) => outcome.isNullable)) {
             outcomes.push(Type.NullInstance);
         }
@@ -157,6 +159,7 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
             return hasUniqueNames(expression.content.elements, true);
 
         case Ast.NodeKind.LetExpression:
+            // Bindings are lazy, so only the body must succeed once binding names are valid.
             return (
                 hasUniqueNames(expression.variableList.elements, false) &&
                 isGuaranteedToSucceed(state, expression.expression)
@@ -170,6 +173,8 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
                 condition = condition.content;
             }
 
+            // Only a syntactic logical literal proves both what branch runs and that evaluating
+            // the condition cannot itself fail.
             return (
                 condition.kind === Ast.NodeKind.LiteralExpression &&
                 condition.literalKind === Ast.LiteralKind.Logical &&
