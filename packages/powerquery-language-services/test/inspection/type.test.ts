@@ -1985,6 +1985,65 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.textLiteral(false, `"fallback"`),
                 }));
 
+            for (const [text, expected] of [
+                [`let b = true in if b then 1 else "x"`, TypeUtils.numberLiteral(false, 1)],
+                [`let b = true in if not b then 1 else "x"`, TypeUtils.textLiteral(false, `"x"`)],
+                [`if 1 = 1 then 1 else "x"`, TypeUtils.numberLiteral(false, 1)],
+                [`if 0x1 <> 1 then 1 else "x"`, TypeUtils.textLiteral(false, `"x"`)],
+            ] as const) {
+                it(`selects the branch for ${text}`, async () => await assertEqualRootType({ text, expected }));
+            }
+
+            it(`does not resolve a branch excluded by an inferred condition`, async () =>
+                await assertEqualRootType({
+                    text: `let b = false in if b then unreachable else 2`,
+                    expected: TypeUtils.numberLiteral(false, 2),
+                    settings: {
+                        ...ExtendedInspectionSettings,
+                        library: {
+                            ...ExtendedInspectionSettings.library,
+                            externalTypeResolver: () => {
+                                throw new Error("Unreachable branch must not be inspected");
+                            },
+                        },
+                    },
+                }));
+
+            it(`does not prune on a nullable logical literal`, async () =>
+                await assertFunctionReturnType({
+                    text: `(b as nullable logical) => if b and null then 1 else "x"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, `"x"`)]),
+                }));
+
+            it(`does not prune on a logical literal with an error alternative`, async () =>
+                await assertFunctionReturnType({
+                    text: `(b as logical) => if b or (error "failed") then 1 else "x"`,
+                    expected: anyUnion([
+                        TypeUtils.numberLiteral(false, 1),
+                        TypeUtils.textLiteral(false, `"x"`),
+                        Type.NoneInstance,
+                    ]),
+                }));
+
+            it(`keeps condition-only precision out of other uses of the same binding`, async () =>
+                await assertEqualRootType({
+                    text: `let b = true in if b then b else "x"`,
+                    expected: Type.LogicalInstance,
+                }));
+
+            it(`does not assume a comparison result in primitive mode`, async () =>
+                await assertEqualRootType({
+                    text: `if 1 = 1 then 1 else "x"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, `"x"`)]),
+                    settings: PrimitiveInspectionSettings,
+                }));
+
+            it(`preserves the missing reachable branch for a partial if`, async () =>
+                await assertEqualRootType({
+                    text: `if 1 <> 1 then 1`,
+                    expected: Type.UnknownInstance,
+                }));
+
             it(`unknown logical condition retains both branches`, async () =>
                 await assertEqualRootType({
                     text: `let select = (b as logical) => if b then 1 else false in select(true)`,
@@ -2036,10 +2095,10 @@ describe(`Inspection - Type`, () => {
                     },
                 }));
 
-            it(`if if true then true else false then 1 else ""`, async () =>
+            it(`selects a branch from a nested if's inferred value`, async () =>
                 await assertEqualRootType({
                     text: `if if true then true else false then 1 else ""`,
-                    expected: anyUnion([TypeUtils.numberLiteral(false, `1`), TypeUtils.textLiteral(false, `""`)]),
+                    expected: TypeUtils.numberLiteral(false, 1),
                 }));
 
             it(`if`, async () =>

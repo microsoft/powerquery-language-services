@@ -13,7 +13,7 @@ export function inspectTypeLiteralExpression(
     state: InspectTypeState,
     xorNode: TXorNode,
     correlationId: number | undefined,
-): Type.TPrimitiveType | Type.TextLiteral | Type.NumberLiteral {
+): Type.TPrimitiveType | Type.LogicalLiteral | Type.TextLiteral | Type.NumberLiteral {
     const trace: Trace = state.traceManager.entry(
         InspectionTraceConstant.InspectType,
         inspectTypeLiteralExpression.name,
@@ -34,6 +34,13 @@ export function inspectTypeLiteralExpression(
             typeKind = TypeUtils.typeKindFromLiteralKind(literalExpression.literalKind);
 
             switch (typeKind) {
+                case Type.TypeKind.Logical:
+                    result = state.isInferringCondition
+                        ? TypeUtils.logicalLiteral(false, literalExpression.literal)
+                        : Type.LogicalInstance;
+
+                    break;
+
                 case Type.TypeKind.Number:
                     result = TypeUtils.numberLiteral(false, literalExpression.literal);
                     break;

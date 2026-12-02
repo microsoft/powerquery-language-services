@@ -13,6 +13,7 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { allForAnyUnion, inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState } from "./inspectTypeState";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 export async function inspectTypeIfExpression(
     state: InspectTypeState,
@@ -29,7 +30,24 @@ export async function inspectTypeIfExpression(
     state.cancellationToken?.throwIfCancelled();
     XorNodeUtils.assertIsNodeKind<Ast.IfExpression>(xorNode, Ast.NodeKind.IfExpression);
 
-    const conditionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
+    const condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
+
+    // Keep types inferred with condition-only precision out of the ordinary type cache.
+    const conditionState: InspectTypeState =
+        state.typeStrategy === TypeStrategy.Extended &&
+        !state.isInferringCondition &&
+        condition !== undefined &&
+        XorNodeUtils.isAst(condition)
+            ? { ...state, isInferringCondition: true, typeById: new Map() }
+            : state;
+
+    const conditionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(
+        conditionState,
+        xorNode,
+        1,
+        trace.id,
+    );
+
     let result: Type.TPowerQueryType;
 
     if (conditionType.kind === Type.TypeKind.Unknown) {
@@ -52,7 +70,7 @@ export async function inspectTypeIfExpression(
     } else if (conditionType.kind !== Type.TypeKind.Logical) {
         result = Type.NoneInstance;
     } else {
-        const literalCondition: boolean | undefined = isLiteralCondition(state, xorNode);
+        const literalCondition: boolean | undefined = literalConditionValue(conditionState, condition, conditionType);
 
         if (literalCondition === undefined) {
             result = await createAnyUnion(state, xorNode, trace.id);
@@ -74,8 +92,21 @@ function isLogicalCandidate(type: Type.TPowerQueryType): boolean {
     return type.kind === Type.TypeKind.Logical || type.kind === Type.TypeKind.Any;
 }
 
-function isLiteralCondition(state: InspectTypeState, xorNode: XorNode<Ast.IfExpression>): boolean | undefined {
-    let condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
+function literalConditionValue(
+    state: InspectTypeState,
+    condition: TXorNode | undefined,
+    conditionType: Type.TLogical,
+): boolean | undefined {
+    // Incomplete expressions can provisionally infer a literal from just the parsed portion.
+    if (
+        state.isInferringCondition &&
+        condition !== undefined &&
+        XorNodeUtils.isAst(condition) &&
+        TypeUtils.isLogicalLiteral(conditionType) &&
+        !conditionType.isNullable
+    ) {
+        return conditionType.normalizedLiteral;
+    }
 
     while (condition?.node.kind === Ast.NodeKind.ParenthesizedExpression) {
         state.cancellationToken?.throwIfCancelled();

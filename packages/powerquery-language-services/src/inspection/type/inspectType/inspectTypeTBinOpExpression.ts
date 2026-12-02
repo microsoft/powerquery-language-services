@@ -256,6 +256,20 @@ function inspectBinaryOperation(
     }
 
     if (operatorKind === Constant.EqualityOperator.EqualTo || operatorKind === Constant.EqualityOperator.NotEqualTo) {
+        if (
+            state.isInferringCondition &&
+            TypeUtils.isNumberLiteral(leftType) &&
+            TypeUtils.isNumberLiteral(rightType) &&
+            !leftType.isNullable &&
+            !rightType.isNullable &&
+            Number.isSafeInteger(leftType.normalizedLiteral) &&
+            Number.isSafeInteger(rightType.normalizedLiteral)
+        ) {
+            const equal: boolean = leftType.normalizedLiteral === rightType.normalizedLiteral;
+
+            return TypeUtils.logicalLiteral(false, operatorKind === Constant.EqualityOperator.EqualTo ? equal : !equal);
+        }
+
         // Compare each union alternative before combining results so errors are retained.
         return Type.TypeKinds.includes(leftType.kind) && Type.TypeKinds.includes(rightType.kind)
             ? Type.LogicalInstance
