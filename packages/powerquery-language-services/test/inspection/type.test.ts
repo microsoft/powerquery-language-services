@@ -1522,6 +1522,12 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FunctionExpression}`, () => {
+            it(`keeps the closure when its annotated body cannot return a value`, async () =>
+                await assertEqualRootType({
+                    text: `() as number => "bad"`,
+                    expected: TypeUtils.definedFunction(false, [], Type.NoneInstance),
+                }));
+
             it(`narrows an untyped parameter to the return annotation`, async () =>
                 await assertEqualRootType({
                     text: `(x) as number => x`,
@@ -2857,7 +2863,64 @@ describe(`Inspection - Type`, () => {
         });
     });
 
+    describe(`defined function invocation`, () => {
+        for (const text of [
+            `((x as number) => x)()`,
+            `((x as number) => x)(1, 2)`,
+            `((x as number) => x)("bad")`,
+            `((x as number) => x)(null)`,
+            `((x) => 1)(error "bad")`,
+            `let f = (x as number) => x, g = f in g("bad")`,
+        ]) {
+            it(`rejects a known-invalid call: ${text}`, async () =>
+                await assertEqualRootType({ text, expected: Type.NoneInstance }));
+        }
+
+        for (const [text, expected] of [
+            [`((x as number) => x)(1)`, Type.NumberInstance],
+            [`((optional x as number) => x)()`, Type.NullableNumberInstance],
+            [`((x as nullable number) => x)(null)`, Type.NullableNumberInstance],
+            [`((x as number) => x)(missing)`, Type.NumberInstance],
+            [`((x as number) => x)(1 as nullable number)`, Type.NumberInstance],
+            [`((x as number) => x)(`, Type.NumberInstance],
+        ] as const) {
+            it(`retains the declared result when the call can succeed: ${text}`, async () =>
+                await assertEqualRootType({ text, expected }));
+        }
+
+        for (const [argument, expected] of [
+            [`if condition then "bad" else false`, Type.NoneInstance],
+            [`if condition then 1 else "bad"`, Type.NumberInstance],
+        ] as const) {
+            it(`checks possible argument alternatives: ${argument}`, async () =>
+                await assertFunctionReturnType({
+                    text: `(condition as logical) => ((x as number) => x)(${argument})`,
+                    expected,
+                }));
+        }
+
+        it(`keeps the annotated return type of a recursive function`, async () =>
+            await assertEqualRootType({
+                text: `let f = (x as number) as number => if x = 0 then 0 else @f(x - 1) in f(2)`,
+                expected: Type.NumberInstance,
+            }));
+    });
+
     describe(`primitive static analysis`, () => {
+        it(`infers an annotated function value as function, not its return type`, async () =>
+            await assertEqualRootType({
+                text: `() as number => 1`,
+                expected: Type.FunctionInstance,
+                settings: PrimitiveInspectionSettings,
+            }));
+
+        it(`infers any for a call without an extended signature`, async () =>
+            await assertEqualRootType({
+                text: `(() as number => 1)()`,
+                expected: Type.AnyInstance,
+                settings: PrimitiveInspectionSettings,
+            }));
+
         it(`${Ast.NodeKind.ListExpression}`, async () =>
             await assertEqualRootType({
                 text: `{1, 2}`,

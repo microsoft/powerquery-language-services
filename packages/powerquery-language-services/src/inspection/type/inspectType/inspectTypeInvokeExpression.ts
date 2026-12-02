@@ -78,7 +78,12 @@ export async function inspectTypeInvokeExpression(
     } else if (previousSiblingType.kind !== Type.TypeKind.Function) {
         result = Type.NoneInstance;
     } else if (previousSiblingType.extendedKind === Type.ExtendedTypeKind.DefinedFunction) {
-        result = previousSiblingType.returnType;
+        // An open argument list can still change while the user is typing.
+        result =
+            XorNodeUtils.isAst(xorNode) &&
+            !(await canInvokeDefinedFunction(state, xorNode, previousSiblingType, trace.id))
+                ? Type.NoneInstance
+                : previousSiblingType.returnType;
     } else {
         result = Type.AnyInstance;
     }
@@ -86,6 +91,81 @@ export async function inspectTypeInvokeExpression(
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
 
     return result;
+}
+
+async function canInvokeDefinedFunction(
+    state: InspectTypeState,
+    xorNode: TXorNode,
+    functionType: Type.DefinedFunction,
+    correlationId: number,
+): Promise<boolean> {
+    const args: ReadonlyArray<TXorNode> = NodeIdMapIterator.iterInvokeExpression(state.nodeIdMapCollection, xorNode);
+    const parameters: ReadonlyArray<Type.FunctionParameter> = functionType.parameters;
+
+    if (
+        args.length > parameters.length ||
+        parameters.slice(args.length).some((parameter: Type.FunctionParameter) => !parameter.isOptional)
+    ) {
+        return false;
+    }
+
+    for (const [index, argument] of args.entries()) {
+        // eslint-disable-next-line no-await-in-loop
+        const argumentType: Type.TPowerQueryType = await inspectXor(state, argument, correlationId);
+
+        if (!canMatchParameter(argumentType, Assert.asDefined(parameters[index]))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Unlike diagnostic compatibility, inference only rejects a call when no argument alternative can succeed.
+function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): boolean {
+    if (argument.kind === Type.TypeKind.None || argument.kind === Type.TypeKind.NotApplicable) {
+        return false;
+    }
+
+    if (argument.kind === Type.TypeKind.Unknown || parameter.type === Type.TypeKind.Unknown) {
+        return true;
+    }
+
+    const argumentCanBeNull: boolean = argument.isNullable || argument.kind === Type.TypeKind.Null;
+
+    if (
+        argumentCanBeNull &&
+        (parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable)
+    ) {
+        return true;
+    }
+
+    if (argument.extendedKind === Type.ExtendedTypeKind.AnyUnion) {
+        return argument.unionedTypePairs.some((type: Type.TPowerQueryType) => canMatchParameter(type, parameter));
+    }
+
+    if (argument.kind === Type.TypeKind.Null) {
+        return false;
+    }
+
+    switch (parameter.type) {
+        case Type.TypeKind.None:
+        case Type.TypeKind.NotApplicable:
+            return false;
+
+        case Type.TypeKind.Null:
+            return argument.kind === Type.TypeKind.Any;
+
+        default:
+            return (
+                parameter.type === undefined ||
+                parameter.type === Type.TypeKind.Any ||
+                parameter.type === Type.TypeKind.AnyNonNull ||
+                argument.kind === Type.TypeKind.Any ||
+                argument.kind === Type.TypeKind.AnyNonNull ||
+                argument.kind === parameter.type
+            );
+    }
 }
 
 async function externalInvokeRequest(

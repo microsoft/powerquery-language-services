@@ -27,13 +27,15 @@ export async function inspectTypeFunctionExpression(
     state.cancellationToken?.throwIfCancelled();
     XorNodeUtils.assertIsNodeKind<Ast.FunctionExpression>(xorNode, Ast.NodeKind.FunctionExpression);
 
-    const pseudoType: PseduoFunctionExpressionType = pseudoFunctionExpressionType(state.nodeIdMapCollection, xorNode);
-    const pseudoReturnType: Type.TPrimitiveType = pseudoType.returnType;
-
     let result: Type.TPowerQueryType;
 
     switch (state.typeStrategy) {
         case TypeStrategy.Extended: {
+            const pseudoType: PseduoFunctionExpressionType = pseudoFunctionExpressionType(
+                state.nodeIdMapCollection,
+                xorNode,
+            );
+
             const expressionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(
                 state,
                 xorNode,
@@ -44,15 +46,9 @@ export async function inspectTypeFunctionExpression(
             const returnType: Type.TPowerQueryType = inspectReturnType(
                 state,
                 expressionType,
-                pseudoReturnType,
+                pseudoType.returnType,
                 trace.id,
             );
-
-            if (returnType.kind === Type.TypeKind.None && pseudoReturnType.kind !== Type.TypeKind.Any) {
-                trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.NoneInstance) });
-
-                return Type.NoneInstance;
-            }
 
             const parameters: Type.FunctionParameter[] = [];
 
@@ -83,7 +79,7 @@ export async function inspectTypeFunctionExpression(
         }
 
         case TypeStrategy.Primitive:
-            result = pseudoReturnType;
+            result = Type.FunctionInstance;
             break;
 
         default:

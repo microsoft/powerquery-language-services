@@ -325,8 +325,10 @@ The type system distinguishes unknown/incomplete information (`Unknown`), uncons
 `TypeStrategy.Extended` retains richer structure such as list element types, record/table fields,
 defined function signatures, and unions where implemented. `Primitive` uses reduced inference paths
 in the relevant inspectors; it is not a final global conversion pass. For example, list inference
-returns a primitive list without inspecting every element, while function-expression handling has
-its own strategy-specific behavior.
+returns a primitive list without inspecting every element. A function expression is a function
+value in either strategy. Extended inference keeps its signature and records an incompatible
+annotated body as `None` in the signature's return type, not in the type of the closure itself.
+Primitive inference returns `Function` without inspecting the body.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
 settings from parser settings, defaulting to an empty library, extended inference, and workspace-cache
@@ -368,10 +370,14 @@ An empty trailing parse-context argument is not counted as a supplied argument.
 adds the cursor's argument ordinal for the innermost containing call. Signature-help context requires
 a function name and argument ordinal; not every callable expression yields signature help.
 
-Return-type inference is separate from argument validation:
+Call inference is separate from argument diagnostics:
 [inspectTypeInvokeExpression](src/inspection/type/inspectType/inspectTypeInvokeExpression.ts)
 first tries an external invocation resolver when appropriate, then falls back to the callable's type
-and a defined function's return type.
+(`Any` for calls to functions without a known signature). For a complete call to a defined
+function, inference returns `None` if the argument count is invalid or an argument has no
+possible match for its parameter. Otherwise, it keeps the signature's return type without
+specializing it to the supplied arguments. Incomplete calls retain the available return type
+while the argument list is still being edited.
 
 ## Libraries and external types
 
