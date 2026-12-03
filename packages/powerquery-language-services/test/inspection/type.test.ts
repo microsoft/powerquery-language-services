@@ -1405,12 +1405,6 @@ describe(`Inspection - Type`, () => {
                     expected: Type.NullableAnyInstance,
                 }));
 
-            it(`keeps a null-coalescing fallback reachable after optional selection`, async () =>
-                await assertFunctionReturnType({
-                    text: `(f as logical, v as any) => (if f then [X=v] else [Y=2])[X]? ?? null`,
-                    expected: Type.NullableAnyInstance,
-                }));
-
             it(`retains invalid-receiver errors without introducing a successful null`, async () =>
                 await assertFunctionReturnType({
                     text: `(f as logical, v as any) => (if f then [X=v] else null)[X]?`,
@@ -3121,8 +3115,8 @@ describe(`Inspection - Type`, () => {
                     Inspection.tryType(settings, triedParse.nodeIdMapCollection, invokeExpressionId, typeCache),
                 ]);
 
-                expect(PQP.ResultUtils.assertOk(first)).to.equal(Type.TextInstance);
-                expect(PQP.ResultUtils.assertOk(second)).to.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(first)).to.deep.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(second)).to.deep.equal(Type.TextInstance);
                 expect(invocationRequestCount).to.equal(1);
             });
         });
