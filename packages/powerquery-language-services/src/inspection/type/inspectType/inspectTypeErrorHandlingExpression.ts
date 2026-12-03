@@ -92,9 +92,9 @@ export async function inspectTypeErrorHandlingExpression(
     return result;
 }
 
+// Drop only caught failures: in `try (if b then null else error "bad") otherwise 7`, `null` still succeeds.
 function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPowerQueryType> {
     if (TypeUtils.isAnyUnion(type)) {
-// Drop only caught failures: in `try (if b then null else error "bad") otherwise 7`, `null` still succeeds.
         const outcomes: Type.TPowerQueryType[] = type.unionedTypePairs.flatMap(successfulOutcomes);
 
         // Null can be carried by the union itself; it is a successful result, not a handled error.
@@ -112,9 +112,9 @@ function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPow
     return [type];
 }
 
+// Infer what the handler returns, not the handler value: `try error "bad" catch () => 7` recovers with `7`.
 async function inspectHandler(
     state: InspectTypeState,
-// Infer what the handler returns, not the handler value: `try error "bad" catch () => 7` recovers with `7`.
     handler: XorNode<Ast.CatchExpression | Ast.OtherwiseExpression>,
     correlationId: number,
 ): Promise<Type.TPowerQueryType> {
@@ -218,9 +218,9 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
     }
 }
 
+// Do not prove construction succeeds with colliding declarations, e.g. `(x, #"x") => 1`.
 function hasUniqueNames(literals: ReadonlyArray<string>, allowGeneralizedIdentifier: boolean): boolean {
     const names: Set<string> = new Set();
-// Do not prove construction succeeds with colliding declarations, e.g. `(x, #"x") => 1`.
 
     for (const literal of literals) {
         // Identifier normalization does not decode all M character escapes.
