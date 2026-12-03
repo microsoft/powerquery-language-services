@@ -461,9 +461,6 @@ function isAnyListOrRecord(nodes: ReadonlyArray<Ast.TNode>): boolean {
             case Ast.NodeKind.RecordExpression:
             case Ast.NodeKind.RecordLiteral:
                 return true;
-
-            default:
-                break;
         }
     }
 
