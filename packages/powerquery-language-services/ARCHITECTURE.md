@@ -549,6 +549,8 @@ shadowed in local scope. Overlapping ranges are removed first-wins, so a call em
 token rather than overlapping function and variable tokens.
 The invocation pass records token indices by identifier node ID; the identifier pass classifies
 library membership and updates those function tokens in place, without a separate identifier walk.
+Static-library keys and references share canonical identifier normalization. Classification uses a
+request-local scope cache and honors the host's configured scope-resolution depth limit.
 Shared identifier normalization decodes quoted character escapes, and scope lookup honors inclusive
 parameter references (including the implicit `each` parameter) without adding completion aliases.
 Each output contains an absolute `Range`, a `SemanticTokenTypes` value, and modifiers. The host must

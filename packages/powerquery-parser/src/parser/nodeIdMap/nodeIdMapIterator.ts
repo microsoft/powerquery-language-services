@@ -205,7 +205,7 @@ export function iterFieldProjection(
     return result;
 }
 
-// Return all FieldSelector names under the given FieldProjection.
+// Return normalized FieldSelector names, using the same keys as record/table declarations.
 export function iterFieldProjectionFieldLiterals(
     nodeIdMapCollection: NodeIdMap.Collection,
     fieldProjection: TXorNode,
@@ -221,7 +221,11 @@ export function iterFieldProjectionFieldLiterals(
             );
 
         if (identifier && XorNodeUtils.isAst(identifier)) {
-            result.push(identifier.node.literal);
+            result.push(
+                IdentifierUtils.assertNormalizedIdentifier(identifier.node.literal, {
+                    allowGeneralizedIdentifier: true,
+                }),
+            );
         }
     }
 

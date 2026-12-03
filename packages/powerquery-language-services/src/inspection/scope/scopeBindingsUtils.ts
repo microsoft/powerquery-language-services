@@ -130,8 +130,12 @@ export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): 
         key = `@${IdentifierUtils.getNormalizedIdentifier(key.substring(1)) ?? key.substring(1)}`;
     }
 
+    return scopeMapGetNormalized(scope, key);
+}
+
+function scopeMapGetNormalized<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
     while (isMergedScopeMap(scope)) {
-        const value: T | undefined = scopeMapGet(scope.own, key);
+        const value: T | undefined = scopeMapGetNormalized(scope.own, key);
 
         if (value !== undefined) {
             return value;
@@ -151,7 +155,7 @@ export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): 
     // Parameters have no exclusive initializer scope. Resolve inclusive aliases at the same layer
     // without adding redundant completion labels or confusing them with recursive let/record bindings.
     if (value === undefined && key.startsWith("@")) {
-        const parameter: T | undefined = scopeMapGet(scope, key.substring(1));
+        const parameter: T | undefined = scopeMapGetNormalized(scope, key.substring(1));
 
         if (
             parameter !== undefined &&

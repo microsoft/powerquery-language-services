@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Assert, CommonSettings, ICancellationToken, ResultUtils } from "@microsoft/powerquery-parser";
+import { Assert, CommonSettings, ICancellationToken } from "@microsoft/powerquery-parser";
 import { Ast, AstUtils, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
@@ -13,14 +13,14 @@ import {
 import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
-import { Inspection, Library, PositionUtils } from "../..";
+import { Inspection, InspectionSettings, Library, PositionUtils } from "../..";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
 export async function createPartialSemanticTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
     libraryDefinitions: Library.LibraryDefinitions,
-    settings: CommonSettings,
+    settings: CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">,
 ): Promise<PartialSemanticToken[]> {
     const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
 
@@ -353,7 +353,7 @@ async function getIdentifierExpressionTokens(
     libraryDefinitions: Library.LibraryDefinitions,
     invocationTokenIndexByIdentifier: ReadonlyMap<number, number>,
     tokens: PartialSemanticToken[],
-    settings: CommonSettings,
+    settings: CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">,
 ): Promise<void> {
     const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
 
@@ -365,6 +365,7 @@ async function getIdentifierExpressionTokens(
 
     // Classification needs bindings only, not the analysis cache's host-supplied each types.
     const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
+    let normalizedStaticLibraryIdentifiers: Set<string> | undefined;
 
     for (const identifierId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -397,16 +398,29 @@ async function getIdentifierExpressionTokens(
 
                 const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
 
+                // Build the canonical index only if a direct lookup misses, at most once per request.
+                if (
+                    !libraryDefinitions.staticLibraryDefinitions.has(identifier.literal) &&
+                    normalizedStaticLibraryIdentifiers === undefined
+                ) {
+                    normalizedStaticLibraryIdentifiers = new Set();
+
+                    for (const key of libraryDefinitions.staticLibraryDefinitions.keys()) {
+                        cancellationToken?.throwIfCancelled();
+                        normalizedStaticLibraryIdentifiers.add(IdentifierUtils.getNormalizedIdentifier(key) ?? key);
+                    }
+                }
+
                 if (
                     libraryDefinitions.staticLibraryDefinitions.has(identifier.literal) ||
-                    IdentifierUtils.getAllowedIdentifiers(identifier.literal).some((alias: string) =>
-                        libraryDefinitions.staticLibraryDefinitions.has(alias),
+                    normalizedStaticLibraryIdentifiers?.has(
+                        IdentifierUtils.getNormalizedIdentifier(identifier.literal) ?? identifier.literal,
                     )
                 ) {
-                    const triedScope: Inspection.TriedNodeScope =
+                    const scope: Inspection.NodeScope =
                         // Scope inspection mutates this request's cache; resolve candidates serially.
                         // eslint-disable-next-line no-await-in-loop
-                        await Inspection.tryNodeScope(
+                        await Inspection.assertGetOrCreateNodeScope(
                             settings,
                             nodeIdMapCollection,
                             undefined,
@@ -414,11 +428,7 @@ async function getIdentifierExpressionTokens(
                             scopeById,
                         );
 
-                    if (ResultUtils.isError(triedScope)) {
-                        throw triedScope.error;
-                    }
-
-                    if (Inspection.ScopeUtils.findScopeItemByLiteral(triedScope.value, literal) === undefined) {
+                    if (Inspection.ScopeUtils.findScopeItemByLiteral(scope, literal) === undefined) {
                         tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
                     }
                 }
