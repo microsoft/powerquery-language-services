@@ -2155,7 +2155,7 @@ describe(`Inspection - Type`, () => {
                     `let a = true or b, b = if a then false else false in if a then 1 else "x"`,
                     TypeUtils.numberLiteral(false, 1),
                 ],
-                [`let a = [next = b], b = if a = null then null else a in a[next]`, Type.AnyInstance],
+                [`let a = [next = b], b = if a = null then null else a in a[next]`, Type.NullableAnyInstance],
             ] as const) {
                 it(`does not force a skipped or deferred recursive reference: ${text}`, async () =>
                     await assertEqualRootType({ text, expected }));
@@ -2171,7 +2171,6 @@ describe(`Inspection - Type`, () => {
                     const expected: Type.TPowerQueryType = anyUnion([
                         Type.NoneInstance,
                         TypeUtils.numberLiteral(false, 1),
-                        TypeUtils.textLiteral(false, "x"),
                     ]);
 
                     if (prefix) {
@@ -2226,20 +2225,27 @@ describe(`Inspection - Type`, () => {
                 ).to.deep.equal(TypeUtils.numberLiteral(false, 1));
             });
 
-            it(`does not prune on a nullable logical literal`, async () =>
+            it(`keeps the null error and selects only the branch of a nullable logical literal`, async () =>
                 await assertFunctionReturnType({
                     text: `(b as nullable logical) => if b and null then 1 else "x"`,
-                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, `"x"`)]),
+                    expected: anyUnion([Type.NoneInstance, TypeUtils.textLiteral(false, `"x"`)]),
                 }));
 
-            it(`does not prune on a logical literal with an error alternative`, async () =>
+            it(`selects the branch of a logical literal while retaining its error alternative`, async () =>
                 await assertFunctionReturnType({
                     text: `(b as logical) => if b or (error "failed") then 1 else "x"`,
-                    expected: anyUnion([
-                        TypeUtils.numberLiteral(false, 1),
-                        TypeUtils.textLiteral(false, `"x"`),
-                        Type.NoneInstance,
-                    ]),
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), Type.NoneInstance]),
+                }));
+
+            it(`keeps a reachable branch error beside an unconstrained value`, async () =>
+                await assertFunctionReturnType({
+                    text: `(b as logical, value as any) => if b then value else error "failed"`,
+                    expected: {
+                        kind: Type.TypeKind.Any,
+                        extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                        isNullable: false,
+                        unionedTypePairs: [Type.AnyInstance, Type.NoneInstance],
+                    },
                 }));
 
             it(`retains the logical literal when the same binding is used outside the condition`, async () =>
@@ -2267,14 +2273,10 @@ describe(`Inspection - Type`, () => {
                     expected: anyUnion([TypeUtils.numberLiteral(false, `1`), Type.FalseInstance]),
                 }));
 
-            it(`retains both branches and the error path of a mixed condition`, async () =>
+            it(`selects the reachable branch and retains the error path of a mixed condition`, async () =>
                 await assertEqualRootType({
                     text: `let f = (b as logical) => if (if b then true else 0) then 1 else 2 in f(true)`,
-                    expected: anyUnion([
-                        TypeUtils.numberLiteral(false, 1),
-                        TypeUtils.numberLiteral(false, 2),
-                        Type.NoneInstance,
-                    ]),
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), Type.NoneInstance]),
                 }));
 
             for (const condition of ["true", "false", "((true))", "((false))"]) {

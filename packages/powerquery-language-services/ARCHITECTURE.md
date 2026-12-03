@@ -337,6 +337,9 @@ keeps a conservative approximation across lazy container members or function bod
 may be evaluated after the binding is available.
 A logical return type alone does not prove that an invocation succeeds: when a
 reachable call may fail, logical operators carry that error path through the condition.
+Conditionals track true, false, and error outcomes separately. For example, a condition
+that can only return `true` or error contributes the `then` result and the error,
+without inspecting the `else` branch of a complete condition.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
 settings from parser settings, defaulting to an empty library, extended inference, and workspace-cache

@@ -10,10 +10,12 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
-import { allForAnyUnion, inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
+import { inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectTypeState } from "./inspectTypeState";
+import { retainTableSchemasForSelection } from "./inspectTypeField/tableSelectionAlternatives";
 import { TypeStrategy } from "../../../inspectionSettings";
+import { unionExpressionOutcomes } from "./expressionTypeOutcomes";
 
 export async function inspectTypeIfExpression(
     state: InspectTypeState,
@@ -37,21 +39,25 @@ export async function inspectTypeIfExpression(
 
     if (conditionType.kind === Type.TypeKind.Unknown) {
         result = Type.UnknownInstance;
-    } else if (conditionType.kind === Type.TypeKind.Any) {
-        // Neither branch can run if every possible condition is nonlogical.
-        if (
-            TypeUtils.isAnyUnion(conditionType) &&
-            allForAnyUnion(conditionType, (type: Type.TPowerQueryType) => !isLogicalCandidate(type))
-        ) {
-            result = Type.NoneInstance;
-        } else {
-            result = await createAnyUnion(state, xorNode, trace.id);
+    } else if (
+        TypeUtils.isAnyUnion(conditionType) ||
+        (state.typeStrategy === TypeStrategy.Extended && conditionType.isNullable)
+    ) {
+        const outcomes: ConditionOutcomes = conditionOutcomes(conditionType);
+        const branches: Type.TPowerQueryType[] = outcomes.mayError ? [Type.NoneInstance] : [];
+        const complete: boolean = condition !== undefined && XorNodeUtils.isAst(condition);
 
-            // A mixed condition can reach a branch or raise an error before choosing one.
-            if (TypeUtils.isAnyUnion(conditionType) && !allForAnyUnion(conditionType, isLogicalCandidate)) {
-                result = TypeUtils.anyUnion([result, Type.NoneInstance], state.traceManager, trace.id);
-            }
+        if (outcomes.whenTrue || (!complete && outcomes.whenFalse)) {
+            branches.push(await inspectTypeFromChildAttributeIndex(state, xorNode, 3, trace.id));
         }
+
+        if (outcomes.whenFalse || (!complete && outcomes.whenTrue)) {
+            branches.push(await inspectTypeFromChildAttributeIndex(state, xorNode, 5, trace.id));
+        }
+
+        result = branches.length ? joinBranches(state, branches, trace.id) : Type.NoneInstance;
+    } else if (conditionType.kind === Type.TypeKind.Any) {
+        result = await createAnyUnion(state, xorNode, trace.id);
     } else if (conditionType.kind !== Type.TypeKind.Logical) {
         result = Type.NoneInstance;
     } else {
@@ -73,8 +79,30 @@ export async function inspectTypeIfExpression(
     return result;
 }
 
-function isLogicalCandidate(type: Type.TPowerQueryType): boolean {
-    return type.kind === Type.TypeKind.Logical || type.kind === Type.TypeKind.Any;
+interface ConditionOutcomes {
+    readonly whenTrue: boolean;
+    readonly whenFalse: boolean;
+    readonly mayError: boolean;
+}
+
+function conditionOutcomes(type: Type.TPowerQueryType): ConditionOutcomes {
+    if (TypeUtils.isAnyUnion(type)) {
+        const members: ReadonlyArray<ConditionOutcomes> = type.unionedTypePairs.map(conditionOutcomes);
+
+        return {
+            whenTrue: members.some((member: ConditionOutcomes) => member.whenTrue),
+            whenFalse: members.some((member: ConditionOutcomes) => member.whenFalse),
+            mayError: type.isNullable || members.some((member: ConditionOutcomes) => member.mayError),
+        };
+    }
+
+    if (TypeUtils.isLogicalLiteral(type)) {
+        return { whenTrue: type.normalizedLiteral, whenFalse: !type.normalizedLiteral, mayError: type.isNullable };
+    }
+
+    const mayBeLogical: boolean = type.kind === Type.TypeKind.Logical || type.kind === Type.TypeKind.Any;
+
+    return { whenTrue: mayBeLogical, whenFalse: mayBeLogical, mayError: !mayBeLogical || type.isNullable };
 }
 
 function literalConditionValue(
@@ -125,13 +153,20 @@ async function createAnyUnion(
     const trueExprType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 3, trace.id);
     const falseExprType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 5, trace.id);
 
-    const result: Type.TPowerQueryType = TypeUtils.anyUnion(
-        [trueExprType, falseExprType],
-        state.traceManager,
-        trace.id,
-    );
+    const result: Type.TPowerQueryType = joinBranches(state, [trueExprType, falseExprType], trace.id);
 
     trace.exit();
 
     return result;
+}
+
+function joinBranches(
+    state: InspectTypeState,
+    branches: ReadonlyArray<Type.TPowerQueryType>,
+    correlationId: number,
+): Type.TPowerQueryType {
+    return retainTableSchemasForSelection(
+        unionExpressionOutcomes(branches, state.traceManager, correlationId),
+        branches,
+    );
 }
