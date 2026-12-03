@@ -1546,9 +1546,17 @@ describe(`Inspection - Type`, () => {
 
             for (const [text, parameterType, returnType] of [
                 [`(x as anynonnull) as number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
-                [`(x as nullable number) as anynonnull => x`, Type.NullableNumberInstance, Type.NumberInstance],
+                [
+                    `(x as nullable number) as anynonnull => x`,
+                    Type.NullableNumberInstance,
+                    anyUnion([Type.NumberInstance, Type.NoneInstance]),
+                ],
                 [`(x as anynonnull) as nullable number => x`, Type.AnyNonNullInstance, Type.NumberInstance],
-                [`(x as nullable number) as nullable text => x`, Type.NullableNumberInstance, Type.NullInstance],
+                [
+                    `(x as nullable number) as nullable text => x`,
+                    Type.NullableNumberInstance,
+                    anyUnion([Type.NullInstance, Type.NoneInstance]),
+                ],
             ] as const) {
                 it(`infers the overlap with the return annotation: ${text}`, async () =>
                     await assertEqualRootType({
@@ -2874,6 +2882,27 @@ describe(`Inspection - Type`, () => {
     });
 
     describe(`defined function invocation`, () => {
+        it(`normalizes nested annotated outcomes together`, async () =>
+            await assertFunctionReturnType({
+                text: `(n as nullable number, b as logical, c as logical) as number =>
+                    if b then (if c then 1 else "bad") else n`,
+                expected: anyUnion([Type.NoneInstance, Type.NumberInstance]),
+            }));
+
+        for (const body of [`n`, `if b then (if c then n else 1) else 2`, `if b then (if c then n else null) else n`]) {
+            for (const [argument, expected] of [
+                [`if b then true else "bad"`, anyUnion([Type.NumberInstance, Type.NoneInstance])],
+                [`if b then null else "bad"`, Type.NoneInstance],
+            ] as const) {
+                it(`checks annotated return ${body} with mixed call arguments: ${argument}`, async () =>
+                    await assertEqualRootType({
+                        text: `((b as logical) => ((n as nullable number, c as logical) as number => ${body})
+                            (if b then 1 else "bad", ${argument}))(true)`,
+                        expected,
+                    }));
+            }
+        }
+
         describe(`nullable error alternatives`, () => {
             for (const [parameters, argument, args] of [
                 [`i as number`, `{error "bad"}{i}?`, `1`],

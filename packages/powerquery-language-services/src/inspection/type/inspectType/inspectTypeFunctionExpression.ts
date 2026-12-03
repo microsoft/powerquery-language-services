@@ -104,12 +104,20 @@ function inspectReturnType(
     if (annotationType.kind === Type.TypeKind.Any) {
         return expressionType;
     } else if (expressionType.extendedKind === Type.ExtendedTypeKind.AnyUnion) {
-        const returnTypes: Type.TPowerQueryType[] = expressionType.unionedTypePairs.map((type: Type.TPowerQueryType) =>
-            inspectReturnType(state, type, annotationType, correlationId),
+        const returnTypes: Type.TPowerQueryType[] = expressionType.unionedTypePairs.flatMap(
+            (type: Type.TPowerQueryType) => {
+                const outcome: Type.TPowerQueryType = inspectReturnType(state, type, annotationType, correlationId);
+
+                // Normalize sibling outcomes together so a primitive absorbs literals from another branch.
+                return TypeUtils.isAnyUnion(outcome) ? outcome.unionedTypePairs : [outcome];
+            },
         );
 
-        // Null can live on the union wrapper or on a member that was narrowed above.
-        if (expressionType.isNullable && !returnTypes.some((type: Type.TPowerQueryType) => type.isNullable)) {
+        // Only a wrapper-level null path needs separate checking; member null paths were checked above.
+        if (
+            expressionType.isNullable &&
+            !expressionType.unionedTypePairs.some((type: Type.TPowerQueryType) => type.isNullable)
+        ) {
             returnTypes.push(acceptsNull ? Type.NullInstance : Type.NoneInstance);
         }
 
@@ -127,19 +135,31 @@ function inspectReturnType(
         return Type.NoneInstance;
     }
 
-    // Intersect the non-null values separately: different primitive kinds can still share null.
-    const admitsNull: boolean =
-        (expressionType.isNullable || expressionType.kind === Type.TypeKind.Null) && acceptsNull;
-
-    if (expressionType.kind === Type.TypeKind.Null || annotationType.kind === Type.TypeKind.Null) {
-        return admitsNull ? Type.NullInstance : Type.NoneInstance;
-    } else if (expressionType.kind === annotationType.kind || annotationType.kind === Type.TypeKind.AnyNonNull) {
-        // The annotation accepts the body's non-null values, including any known literals or fields.
-        return { ...expressionType, isNullable: admitsNull };
-    } else if (expressionType.kind === Type.TypeKind.AnyNonNull) {
-        // In the reverse direction it is the annotation, not the body, that identifies the successful kind.
-        return { ...annotationType, isNullable: admitsNull };
-    } else {
-        return admitsNull ? Type.NullInstance : Type.NoneInstance;
+    if (expressionType.kind === Type.TypeKind.Null) {
+        return acceptsNull ? Type.NullInstance : Type.NoneInstance;
     }
+
+    let nonNullReturn: Type.TPowerQueryType;
+
+    if (expressionType.kind === annotationType.kind || annotationType.kind === Type.TypeKind.AnyNonNull) {
+        // The annotation accepts the body's non-null values, including any known literals or fields.
+        if (!expressionType.isNullable || acceptsNull) {
+            return expressionType;
+        }
+
+        nonNullReturn = { ...expressionType, isNullable: false };
+    } else if (expressionType.kind === Type.TypeKind.AnyNonNull && annotationType.kind !== Type.TypeKind.Null) {
+        // In the reverse direction it is the annotation, not the body, that identifies the successful kind.
+        nonNullReturn = { ...annotationType, isNullable: false };
+    } else {
+        nonNullReturn = Type.NoneInstance;
+    }
+
+    return expressionType.isNullable
+        ? TypeUtils.anyUnion(
+              [nonNullReturn, acceptsNull ? Type.NullInstance : Type.NoneInstance],
+              state.traceManager,
+              correlationId,
+          )
+        : nonNullReturn;
 }

@@ -328,6 +328,8 @@ in the relevant inspectors; it is not a final global conversion pass. For exampl
 returns a primitive list without inspecting every element. A function expression is a function
 value in either strategy. Extended inference keeps its signature and records an incompatible
 annotated body as `None` in the signature's return type, not in the type of the closure itself.
+When only some paths satisfy a return annotation, the return type retains both the successful
+types and `None`, whether a null path is represented by a nullable type or a union member.
 Primitive inference returns `Function` without inspecting the body.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
