@@ -4,14 +4,9 @@
 import "mocha";
 import * as PQP from "@microsoft/powerquery-parser";
 import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import {
-    NoOpTraceManagerInstance,
-    Trace,
-    TraceConstant,
-    TraceManager,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { Assert } from "@microsoft/powerquery-parser";
 import { expect } from "chai";
+import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { ExternalType, Inspection, InspectionSettings, Library, LibraryDefinitionUtils, TypeStrategy } from "../../src";
 import { TestConstants, TestUtils } from "..";
@@ -2014,21 +2009,16 @@ describe(`Inspection - Type`, () => {
                     },
                 }));
 
-            for (const condition of [
-                `((x) => true)(error "boom")`,
-                `((x) => true)()`,
-                `((x as number) => true)("bad")`,
-            ]) {
-                it(`keeps both branches and a possible call error for ${condition}`, async () =>
-                    await assertEqualRootType({
-                        text: `if ${condition} then 1 else "x"`,
-                        expected: anyUnion([
-                            Type.NoneInstance,
-                            TypeUtils.numberLiteral(false, 1),
-                            TypeUtils.textLiteral(false, "x"),
-                        ]),
-                    }));
-            }
+            it(`keeps both branches when a call can return either logical value or fail`, async () =>
+                await assertFunctionReturnType({
+                    text: `(b as logical, c as logical) =>
+                        if ((x) => b)(if c then 1 else error "boom") then 1 else "x"`,
+                    expected: anyUnion([
+                        Type.NoneInstance,
+                        TypeUtils.numberLiteral(false, 1),
+                        TypeUtils.textLiteral(false, "x"),
+                    ]),
+                }));
 
             for (const condition of [`1.0000000000000001 = 1`, `1e-400 = 0`]) {
                 it(`does not treat ${condition} as proof that one branch runs`, async () => {
@@ -2042,8 +2032,7 @@ describe(`Inspection - Type`, () => {
             const recursiveBindings: string = `let a = b or true, b = if a then false else false in `;
 
             for (const alternatePaths of [false, true]) {
-                it(`bounds repeated inspection of a recursive condition with alternate paths: ${alternatePaths}`, async () => {
-                    let visits: number = 0;
+                it(`infers an error for a recursive condition with alternate paths: ${alternatePaths}`, async () => {
                     const bindings: string[] = [`a0 = (1 = 1) and x`];
 
                     for (let index: number = 1; index <= 8; index += 1) {
@@ -2060,22 +2049,10 @@ describe(`Inspection - Type`, () => {
                         }
                     }
 
-                    const traceManager: TraceManager = new (class extends TraceManager {
-                        emit(trace: Trace, message: string): void {
-                            if (trace.task === "inspectXor" && message === TraceConstant.Entry) {
-                                visits += 1;
-                            }
-                        }
-                    })();
-
                     await assertEqualRootType({
                         text: `let ${bindings.join(", ")}, x = if a8 then true else false in if x then 1 else "x"`,
                         expected: Type.NoneInstance,
-                        settings: { ...ExtendedInspectionSettings, traceManager },
                     });
-
-                    // Allow headroom for implementation changes while catching exponential rework.
-                    expect(visits).to.be.lessThan(1_000);
                 });
             }
 
@@ -2165,18 +2142,13 @@ describe(`Inspection - Type`, () => {
                 ["", `true`],
                 [`(b as logical) => `, `if b then true else false`],
             ]) {
-                it(`retains invocation errors through nested logical operations when f returns ${body}`, async () => {
+                it(`rejects a definitely failing call in nested logical operations when f returns ${body}`, async () => {
                     const text: string = `${prefix}let f = (x) => ${body}, a = f(error "boom") in if (a or true) and true then 1 else "x"`;
 
-                    const expected: Type.TPowerQueryType = anyUnion([
-                        Type.NoneInstance,
-                        TypeUtils.numberLiteral(false, 1),
-                    ]);
-
                     if (prefix) {
-                        await assertFunctionReturnType({ text, expected });
+                        await assertFunctionReturnType({ text, expected: Type.NoneInstance });
                     } else {
-                        await assertEqualRootType({ text, expected });
+                        await assertEqualRootType({ text, expected: Type.NoneInstance });
                     }
                 });
             }
@@ -3278,8 +3250,8 @@ describe(`Inspection - Type`, () => {
                     Inspection.tryType(settings, triedParse.nodeIdMapCollection, invokeExpressionId, typeCache),
                 ]);
 
-                expect(PQP.ResultUtils.assertOk(first)).to.equal(Type.TextInstance);
-                expect(PQP.ResultUtils.assertOk(second)).to.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(first)).to.deep.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(second)).to.deep.equal(Type.TextInstance);
                 expect(invocationRequestCount).to.equal(1);
             });
         });

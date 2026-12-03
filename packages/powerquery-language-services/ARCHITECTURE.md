@@ -335,8 +335,10 @@ from the type cache when the relevant binding finishes.
 Extended inference treats a binding forced again during its own evaluation as an error. It
 keeps a conservative approximation across lazy container members or function bodies, which
 may be evaluated after the binding is available.
-A logical return type alone does not prove that an invocation succeeds: when a
-reachable call may fail, logical operators carry that error path through the condition.
+A logical return type alone does not prove that an invocation succeeds. For a complete call
+to a known signature, an argument that can only error prevents the body from running.
+When a reachable call may still succeed, logical operators carry its possible error through
+the condition.
 Conditionals track true, false, and error outcomes separately. For example, a condition
 that can only return `true` or error contributes the `then` result and the error,
 without inspecting the `else` branch of a complete condition.

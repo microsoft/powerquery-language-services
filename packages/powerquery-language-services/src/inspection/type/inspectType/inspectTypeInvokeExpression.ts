@@ -79,6 +79,19 @@ export async function inspectTypeInvokeExpression(
         result = Type.NoneInstance;
     } else if (previousSiblingType.extendedKind === Type.ExtendedTypeKind.DefinedFunction) {
         result = previousSiblingType.returnType;
+
+        if (XorNodeUtils.isAst(xorNode)) {
+            // Arguments are evaluated before the body, so even `((x) => true)(error "bad")` cannot return true.
+            for (const argument of NodeIdMapIterator.iterInvokeExpression(state.nodeIdMapCollection, xorNode)) {
+                // eslint-disable-next-line no-await-in-loop
+                const argumentType: Type.TPowerQueryType = await inspectXor(state, argument, trace.id);
+
+                if (argumentType.kind === Type.TypeKind.None && !argumentType.isNullable) {
+                    result = Type.NoneInstance;
+                    break;
+                }
+            }
+        }
     } else {
         result = Type.AnyInstance;
     }
