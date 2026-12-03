@@ -325,12 +325,9 @@ The type system distinguishes unknown/incomplete information (`Unknown`), uncons
 `TypeStrategy.Extended` retains richer structure such as list element types, record/table fields,
 defined function signatures, and unions where implemented. `Primitive` uses reduced inference paths
 in the relevant inspectors; it is not a final global conversion pass. For example, list inference
-returns a primitive list without inspecting every element. A function expression is a function
-value in either strategy. Extended inference keeps its signature and records an incompatible
-annotated body as `None` in the signature's return type, not in the type of the closure itself.
-When only some paths satisfy a return annotation, the return type retains both the successful
-types and `None`, whether a null path is represented by a nullable type or a union member.
-Primitive inference returns `Function` without inspecting the body.
+returns a primitive list without inspecting every element. Both strategies infer a function
+expression as a closure; Extended retains its signature and describes body failures in the return
+type, while Primitive returns `Function` without inspecting the body.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
 settings from parser settings, defaulting to an empty library, extended inference, and workspace-cache
@@ -374,13 +371,11 @@ a function name and argument ordinal; not every callable expression yields signa
 
 Call inference is separate from argument diagnostics:
 [inspectTypeInvokeExpression](src/inspection/type/inspectType/inspectTypeInvokeExpression.ts)
-first tries an external invocation resolver when appropriate, then falls back to the callable's type
-(`Any` for calls to functions without a known signature). For a complete call to a defined
-function, inference returns `None` if the argument count is invalid or an argument has no
-possible match for its parameter. Otherwise, it keeps the signature's return type without
-specializing it to the supplied arguments and retains a separate error outcome when an argument
-can also fail or be incompatible. Incomplete calls retain the available return type
-while the argument list is still being edited.
+tries built-in intrinsics first, then external invocation resolution where applicable, and finally
+uses the callable's type. For complete calls with a known signature, arguments must succeed before
+the body can run. Inference keeps both the signature's return type and any known failure outcomes
+when a call can succeed or fail, and combines results across callable alternatives. It does not
+specialize signatures to the supplied arguments.
 
 ## Libraries and external types
 
