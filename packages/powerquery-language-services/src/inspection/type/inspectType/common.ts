@@ -153,6 +153,8 @@ export async function getOrCreateScopeItemType(
     }
 }
 
+// Reuse a cycle-dependent type only in the same forcing context: a provisional reference to `a` in `[next = a]`
+// cannot be reused as though `a` were forced directly.
 function cachedType(state: InspectTypeState, nodeId: number): Type.TPowerQueryType | undefined {
     const type: Type.TPowerQueryType | undefined = state.typeById.get(nodeId);
     const dependencies: ReadonlyMap<number, boolean> | undefined = state.cachedCycleDependencies.get(nodeId);
@@ -172,15 +174,18 @@ function cachedType(state: InspectTypeState, nodeId: number): Type.TPowerQueryTy
     return type;
 }
 
+// Tell a delayed reference (`next = a` in `let a = [next = a] in a`) from forcing an active binding directly.
 function isDeferredBinding(state: InspectTypeState, binding: number): boolean {
     return state.deferredBindings?.has(binding) ?? false;
 }
 
+// Inspect lazy contents without forcing their active outer bindings: `let a = [next = a] in a` constructs a record.
 function inspectDeferredValues(state: InspectTypeState): InspectTypeState {
-    // Inferring a function body or container member does not force it during construction.
     return state.computingNodeIds.size === 0 ? state : { ...state, deferredBindings: new Set(state.computingNodeIds) };
 }
 
+// Expire assumptions made while a binding was active: after constructing `a = [next = a]`, later access to
+// `a[next]` must not reuse a provisional type obtained while `a` was still being constructed.
 export function finishComputingType(state: InspectTypeState, binding: number): void {
     state.computingNodeIds.delete(binding);
 

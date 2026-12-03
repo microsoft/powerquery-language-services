@@ -85,6 +85,7 @@ interface ConditionOutcomes {
     readonly mayError: boolean;
 }
 
+// Track errors separately from branch reachability: `b or (error "bad")` can be true or fail, but cannot be false.
 function conditionOutcomes(type: Type.TPowerQueryType): ConditionOutcomes {
     if (TypeUtils.isAnyUnion(type)) {
         const members: ReadonlyArray<ConditionOutcomes> = type.unionedTypePairs.map(conditionOutcomes);
@@ -105,6 +106,7 @@ function conditionOutcomes(type: Type.TPowerQueryType): ConditionOutcomes {
     return { whenTrue: mayBeLogical, whenFalse: mayBeLogical, mayError: !mayBeLogical || type.isNullable };
 }
 
+// Recognize `if (true) then 1 else 2` even without Extended literal inference, but do not trust provisional literals.
 function literalConditionValue(
     state: InspectTypeState,
     condition: TXorNode | undefined,
@@ -160,6 +162,8 @@ async function createAnyUnion(
     return result;
 }
 
+// Keep errors and selection evidence when joining reachable results: `(if b then t else #table({"Y"}, {}))[X]`
+// still needs the schema that the abstract table `t` can absorb.
 function joinBranches(
     state: InspectTypeState,
     branches: ReadonlyArray<Type.TPowerQueryType>,

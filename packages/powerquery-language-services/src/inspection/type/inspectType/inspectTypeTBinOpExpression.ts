@@ -125,6 +125,7 @@ export async function inspectTypeTBinOpExpression(
 
 type LogicalOutcome = boolean | null | "error";
 
+// Fold `1 = 0x1`, but do not fold comparisons of integers such as `9007199254740993` that JS rounds.
 function isExactIntegerLiteral(node: TXorNode, type: Type.TPowerQueryType): type is Type.NumberLiteral {
     return (
         XorNodeUtils.isAstChecked<Ast.LiteralExpression>(node, Ast.NodeKind.LiteralExpression) &&
