@@ -94,6 +94,7 @@ export async function inspectTypeErrorHandlingExpression(
 
 function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPowerQueryType> {
     if (TypeUtils.isAnyUnion(type)) {
+// Drop only caught failures: in `try (if b then null else error "bad") otherwise 7`, `null` still succeeds.
         const outcomes: Type.TPowerQueryType[] = type.unionedTypePairs.flatMap(successfulOutcomes);
 
         // Null can be carried by the union itself; it is a successful result, not a handled error.
@@ -113,6 +114,7 @@ function successfulOutcomes(type: Type.TPowerQueryType): ReadonlyArray<Type.TPow
 
 async function inspectHandler(
     state: InspectTypeState,
+// Infer what the handler returns, not the handler value: `try error "bad" catch () => 7` recovers with `7`.
     handler: XorNode<Ast.CatchExpression | Ast.OtherwiseExpression>,
     correlationId: number,
 ): Promise<Type.TPowerQueryType> {
@@ -137,7 +139,8 @@ async function inspectHandler(
     throw new PQP.CommonError.InvariantError(`should never be reached`);
 }
 
-// A value type is not proof of success: e.g. a call can fail even with a known return type.
+// Prove that evaluation can skip the handler: `try [x = error "later"] otherwise 7` constructs a record.
+// A known value type alone is not proof; a call can fail even with a known return type.
 function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): boolean {
     state.cancellationToken?.throwIfCancelled();
 
@@ -217,6 +220,7 @@ function isGuaranteedToSucceed(state: InspectTypeState, expression: Ast.TNode): 
 
 function hasUniqueNames(literals: ReadonlyArray<string>, allowGeneralizedIdentifier: boolean): boolean {
     const names: Set<string> = new Set();
+// Do not prove construction succeeds with colliding declarations, e.g. `(x, #"x") => 1`.
 
     for (const literal of literals) {
         // Identifier normalization does not decode all M character escapes.
