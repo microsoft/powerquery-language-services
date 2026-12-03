@@ -34,10 +34,15 @@ export async function inspectTypeList(
             if (items.some((item: TXorNode) => item.node.kind === Ast.NodeKind.RangeExpression)) {
                 result = Type.ListInstance;
             } else {
-                result = TypeUtils.definedList(
-                    false,
-                    await Promise.all(items.map((item: TXorNode) => inspectXor(state, item, trace.id))),
-                );
+                const elementTypes: Type.TPowerQueryType[] = [];
+
+                // Siblings must not appear in each other's active binding context.
+                for (const item of items) {
+                    // eslint-disable-next-line no-await-in-loop
+                    elementTypes.push(await inspectXor(state, item, trace.id));
+                }
+
+                result = TypeUtils.definedList(false, elementTypes);
             }
 
             break;

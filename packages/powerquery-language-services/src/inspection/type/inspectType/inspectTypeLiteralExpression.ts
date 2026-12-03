@@ -8,6 +8,7 @@ import { Assert } from "@microsoft/powerquery-parser";
 
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState } from "./inspectTypeState";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 export function inspectTypeLiteralExpression(
     state: InspectTypeState,
@@ -35,10 +36,10 @@ export function inspectTypeLiteralExpression(
 
             switch (typeKind) {
                 case Type.TypeKind.Logical:
-                    // Branch selection needs the value, but ordinary inspection exposes the primitive type.
-                    result = state.isInferringCondition
-                        ? TypeUtils.logicalLiteral(false, literalExpression.literal)
-                        : Type.LogicalInstance;
+                    result =
+                        state.typeStrategy === TypeStrategy.Extended
+                            ? TypeUtils.logicalLiteral(false, literalExpression.literal)
+                            : Type.LogicalInstance;
 
                     break;
 

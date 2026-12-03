@@ -5,8 +5,8 @@ import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquer
 import { NodeIdMapUtils, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
+import { finishComputingType, inspectTypeFromChildAttributeIndex, inspectXor } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
-import { inspectTypeFromChildAttributeIndex, inspectXor } from "./common";
 import { listIndex, tryGetListItem } from "./inspectTypeListItem";
 import { InspectTypeState } from "./inspectTypeState";
 import { TypeStrategy } from "../../../inspectionSettings";
@@ -64,9 +64,7 @@ export async function inspectTypeItemAccessExpression(
 
     if (state.typeStrategy === TypeStrategy.Extended && indexValue !== undefined) {
         if (state.computingNodeIds.has(xorNode.node.id)) {
-            if (state.conditionProof !== undefined) {
-                state.conditionProof.cycleCount += 1;
-            }
+            state.cycleDependencies?.add(xorNode.node.id);
 
             trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.AnyInstance) });
 
@@ -94,7 +92,7 @@ export async function inspectTypeItemAccessExpression(
                         : possiblyMissing(item, isOptional && item.kind === Type.TypeKind.Any);
             }
         } finally {
-            state.computingNodeIds.delete(xorNode.node.id);
+            finishComputingType(state, xorNode.node.id);
         }
     }
 

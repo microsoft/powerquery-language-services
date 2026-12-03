@@ -11,6 +11,7 @@ import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState } from "./inspectTypeState";
 import { inspectXor } from "./common";
 import { MaxDefinedTableRows } from "./definedTableUtils";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 export async function inspectTypeTBinOpExpression(
     state: InspectTypeState,
@@ -99,7 +100,7 @@ export async function inspectTypeTBinOpExpression(
 
             // Require integer literal syntax as well as a safe value after number conversion.
             if (
-                state.isInferringCondition &&
+                state.typeStrategy === TypeStrategy.Extended &&
                 (operatorKind === Constant.EqualityOperator.EqualTo ||
                     operatorKind === Constant.EqualityOperator.NotEqualTo) &&
                 isExactIntegerLiteral(left, leftType) &&

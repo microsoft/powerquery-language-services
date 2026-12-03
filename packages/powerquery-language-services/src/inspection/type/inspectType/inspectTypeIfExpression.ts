@@ -9,7 +9,6 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { CommonError } from "@microsoft/powerquery-parser";
 
 import { allForAnyUnion, inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../..";
@@ -33,36 +32,7 @@ export async function inspectTypeIfExpression(
 
     const condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
 
-    // Keep literal proofs separate from ordinary types. Nested conditions reuse the proof's
-    // cache, which excludes results that relied on breaking a cycle.
-    const conditionState: InspectTypeState =
-        state.typeStrategy === TypeStrategy.Extended &&
-        !state.isInferringCondition &&
-        condition !== undefined &&
-        XorNodeUtils.isAst(condition)
-            ? {
-                  ...state,
-                  isInferringCondition: true,
-                  conditionProof: { cycleCount: 0 },
-                  typeById: new Map(),
-              }
-            : state;
-
-    let conditionType: Type.TPowerQueryType;
-    let didInferConditionPrecisely: boolean = conditionState.isInferringCondition === true;
-
-    try {
-        conditionType = await inspectTypeFromChildAttributeIndex(conditionState, xorNode, 1, trace.id);
-    } catch (error: unknown) {
-        if (conditionState === state || !(error instanceof CommonError.MaxDepthReachedError)) {
-            throw error;
-        }
-
-        // The ordinary cache may already have a usable conservative condition type.
-        conditionType = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
-        didInferConditionPrecisely = false;
-    }
-
+    const conditionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
     let result: Type.TPowerQueryType;
 
     if (conditionType.kind === Type.TypeKind.Unknown) {
@@ -85,12 +55,7 @@ export async function inspectTypeIfExpression(
     } else if (conditionType.kind !== Type.TypeKind.Logical) {
         result = Type.NoneInstance;
     } else {
-        const literalCondition: boolean | undefined = literalConditionValue(
-            state,
-            condition,
-            conditionType,
-            didInferConditionPrecisely,
-        );
+        const literalCondition: boolean | undefined = literalConditionValue(state, condition, conditionType);
 
         if (literalCondition === undefined) {
             result = await createAnyUnion(state, xorNode, trace.id);
@@ -116,12 +81,11 @@ function literalConditionValue(
     state: InspectTypeState,
     condition: TXorNode | undefined,
     conditionType: Type.TLogical,
-    didInferConditionPrecisely: boolean,
 ): boolean | undefined {
     // A partial expression can provisionally infer a literal, and a nullable literal still has
     // an invalid condition path. Neither proves that exactly one branch is reachable.
     if (
-        didInferConditionPrecisely &&
+        state.typeStrategy === TypeStrategy.Extended &&
         condition !== undefined &&
         XorNodeUtils.isAst(condition) &&
         TypeUtils.isLogicalLiteral(conditionType) &&

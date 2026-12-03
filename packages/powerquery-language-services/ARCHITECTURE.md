@@ -328,9 +328,13 @@ in the relevant inspectors; it is not a final global conversion pass. For exampl
 returns a primitive list without inspecting every element, while function-expression handling has
 its own strategy-specific behavior.
 
-Extended inference uses a separate type cache for each outer condition proof. Nested conditions
-reuse that cache, but results that relied on breaking a cycle are not cached. Ordinary cached
-types, including types used by hover, are not changed by the proof.
+Extended inference retains logical literals and exact integer-literal comparisons in the ordinary
+type cache, so conditionals can use a known value without re-inspecting the condition and hover
+can display the inferred literal. Provisional types that rely on a cycle guard are discarded
+from the type cache when the relevant binding finishes.
+Extended inference treats a binding forced again during its own evaluation as an error. It
+keeps a conservative approximation across lazy container members or function bodies, which
+may be evaluated after the binding is available.
 A logical return type alone does not prove that an invocation succeeds: when a
 reachable call may fail, logical operators carry that error path through the condition.
 
