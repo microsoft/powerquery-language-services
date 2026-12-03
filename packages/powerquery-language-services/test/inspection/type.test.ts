@@ -1122,6 +1122,23 @@ describe(`Inspection - Type`, () => {
                     expected: Type.NoneInstance,
                 }));
 
+            it(`preserves an error from a handler with an unconstrained successful path`, async () =>
+                await assertFunctionReturnType({
+                    text: `(r as record) => try r[x] otherwise error "handler"`,
+                    expected: {
+                        kind: Type.TypeKind.Any,
+                        extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                        isNullable: false,
+                        unionedTypePairs: [Type.AnyInstance, Type.NoneInstance],
+                    },
+                }));
+
+            it(`preserves a null fallback with an unconstrained successful path`, async () =>
+                await assertFunctionReturnType({
+                    text: `(r as record) => try r[x] otherwise null`,
+                    expected: Type.NullableAnyInstance,
+                }));
+
             it(`does not catch an error deferred in an annotated function`, async () =>
                 await assertEqualRootType({
                     text: `try (() as number => error "later") otherwise "caught"`,

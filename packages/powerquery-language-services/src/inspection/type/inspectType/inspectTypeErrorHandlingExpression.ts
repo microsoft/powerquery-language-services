@@ -20,6 +20,7 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { inspectTypeFromChildAttributeIndex, inspectXor } from "./common";
 import { InspectTypeState } from "./inspectTypeState";
+import { unionExpressionOutcomes } from "./expressionTypeOutcomes";
 
 export async function inspectTypeErrorHandlingExpression(
     state: InspectTypeState,
@@ -80,7 +81,7 @@ export async function inspectTypeErrorHandlingExpression(
 
     // Only strip errors at the protected expression's evaluation boundary.
     // None inside a record, list, or function still describes delayed evaluation.
-    const result: Type.TPowerQueryType = TypeUtils.anyUnion(
+    const result: Type.TPowerQueryType = unionExpressionOutcomes(
         [...successfulOutcomes(protectedType), errorHandlerResult],
         state.traceManager,
         trace.id,
