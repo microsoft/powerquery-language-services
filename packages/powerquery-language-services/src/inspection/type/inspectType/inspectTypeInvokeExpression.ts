@@ -79,6 +79,7 @@ export async function inspectTypeInvokeExpression(
     return result;
 }
 
+// Keep failure paths when calling a returned function: `f()()` can yield `7 | None` if `f()` yields a function or fails.
 async function inspectCallable(
     state: InspectTypeState,
     xorNode: TXorNode,
@@ -126,6 +127,7 @@ interface CallOutcomes {
 const SuccessfulCall: CallOutcomes = { canSucceed: true, mayError: false };
 const FailedCall: CallOutcomes = { canSucceed: false, mayError: true };
 
+// Require a possible match for every argument: `((x as number) => 7)("bad")` cannot return `7`.
 async function inspectDefinedArguments(
     state: InspectTypeState,
     xorNode: TXorNode,
@@ -161,6 +163,7 @@ async function inspectDefinedArguments(
     return { canSucceed: true, mayError };
 }
 
+// A mixed argument can both match and fail: `if b then 1 else "bad"` can reach a number parameter or reject the call.
 function matchParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): CallOutcomes {
     const acceptsNull: boolean =
         parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable;
@@ -190,6 +193,7 @@ function matchParameter(argument: Type.TPowerQueryType, parameter: Type.Function
     };
 }
 
+// Test only the value path: an `n as nullable number` argument can match `x as number` when `n` is not null.
 function canMatchNonNullParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): boolean {
     if (argument.kind === Type.TypeKind.NotApplicable) {
         return false;

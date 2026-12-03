@@ -4,6 +4,8 @@
 import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
+// Keep outcomes that plain anyUnion can absorb, so enclosing inspectors still see them.
+// For example, `if b then value else error "bad"` can return Any or fail; an enclosing try needs both.
 export function unionExpressionOutcomes(
     outcomes: ReadonlyArray<Type.TPowerQueryType>,
     traceManager: TraceManager,
@@ -31,6 +33,7 @@ export function unionExpressionOutcomes(
         : value;
 }
 
+// Find failures of the expression itself, not deferred failures: `[x = error "later"]` still constructs a record.
 function hasErrorOutcome(type: Type.TPowerQueryType): boolean {
     return TypeUtils.isAnyUnion(type) ? type.unionedTypePairs.some(hasErrorOutcome) : type.kind === Type.TypeKind.None;
 }
