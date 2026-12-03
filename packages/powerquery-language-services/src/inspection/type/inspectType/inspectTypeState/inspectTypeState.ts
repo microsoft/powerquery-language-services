@@ -9,6 +9,7 @@ import { TypeById } from "../../../typeCache";
 
 export interface InspectTypeState extends InspectionSettings {
     readonly isInferringCondition?: boolean;
+    readonly conditionProof?: { cycleCount: number };
     readonly typeResolutionDepth: number;
     readonly typeById: TypeById;
     readonly nodeIdMapCollection: NodeIdMap.Collection;

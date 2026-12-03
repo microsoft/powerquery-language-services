@@ -2035,6 +2035,52 @@ describe(`Inspection - Type`, () => {
             }
 
             const recursiveBindings: string = `let a = b or true, b = if a then false else false in `;
+
+            it(`does not repeatedly resolve an external value through nested acyclic conditions`, async () => {
+                let resolutions: number = 0;
+                const bindings: string[] = [`a0 = sentinel = 1`];
+
+                for (let index: number = 1; index <= 8; index += 1) {
+                    bindings.push(`a${index} = if a${index - 1} then a${index - 1} else false`);
+                }
+
+                await assertEqualRootType({
+                    text: `let ${bindings.join(", ")} in if a8 then 1 else "x"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "x")]),
+                    settings: {
+                        ...ExtendedInspectionSettings,
+                        library: {
+                            ...ExtendedInspectionSettings.library,
+                            externalTypeResolver: () => {
+                                resolutions += 1;
+
+                                return TypeUtils.numberLiteral(false, 1);
+                            },
+                        },
+                    },
+                });
+
+                expect(resolutions).to.equal(1);
+            });
+
+            it(`retains a definite nested condition within the type depth budget`, async () =>
+                await assertEqualRootType({
+                    text: `let b = (((true))) in if b and (if b then true else false)
+                        then 1 else ((((((((((2))))))))))`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                    settings: { ...ExtendedInspectionSettings, maxDepthThreshold: { typeResolution: 8 } },
+                }));
+
+            it(`does not reuse recursive types from a nested condition proof in the enclosing condition`, async () =>
+                await assertEqualRootType({
+                    text: `${recursiveBindings}if (if a then false else false) or b then 1 else "x"`,
+                    expected: anyUnion([
+                        Type.NoneInstance,
+                        TypeUtils.numberLiteral(false, 1),
+                        TypeUtils.textLiteral(false, "x"),
+                    ]),
+                }));
+
             const firstField: [string, Type.TPowerQueryType] = ["first", TypeUtils.numberLiteral(false, 1)];
 
             const secondField: [string, Type.TPowerQueryType] = [

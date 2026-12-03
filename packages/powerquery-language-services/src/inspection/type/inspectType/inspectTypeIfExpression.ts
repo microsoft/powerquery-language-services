@@ -33,8 +33,8 @@ export async function inspectTypeIfExpression(
 
     const condition: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, xorNode.node.id, 1);
 
-    // Keep literal proofs separate from ordinary types and other proofs: a result cached
-    // while resolving a recursive dependency can depend on which nodes were already active.
+    // Keep literal proofs separate from ordinary types. Nested conditions reuse the proof's
+    // cache, which excludes results that relied on breaking a cycle.
     const conditionState: InspectTypeState =
         state.typeStrategy === TypeStrategy.Extended &&
         !state.isInferringCondition &&
@@ -43,6 +43,7 @@ export async function inspectTypeIfExpression(
             ? {
                   ...state,
                   isInferringCondition: true,
+                  conditionProof: { cycleCount: 0 },
                   typeById: new Map(),
               }
             : state;

@@ -135,6 +135,10 @@ export async function getOrCreateScopeItemType(
     // Break infinite cycles for recursive definitions (e.g. `let f = (x) => @f(x) in @f(1)`).
     // If we're already computing this node's type, return Any to stop the recursion.
     if (state.computingNodeIds.has(nodeId)) {
+        if (state.conditionProof !== undefined) {
+            state.conditionProof.cycleCount += 1;
+        }
+
         trace.exit({ cycleBroken: true });
 
         return Type.AnyInstance;
@@ -256,6 +260,7 @@ export async function inspectXor(
     }
 
     const nestedState: InspectTypeState = { ...state, typeResolutionDepth: depth };
+    const cycleCountBefore: number | undefined = state.conditionProof?.cycleCount;
     let result: Type.TPowerQueryType;
 
     switch (xorNode.node.kind) {
@@ -447,7 +452,11 @@ export async function inspectXor(
             throw Assert.isNever(xorNode.node);
     }
 
-    state.typeById.set(xorNodeId, result);
+    // A provisional result from a cycle can change when inspected under another binding.
+    if (state.conditionProof?.cycleCount === cycleCountBefore) {
+        state.typeById.set(xorNodeId, result);
+    }
+
     trace.exit({ resultKind: result.kind, extendedKind: result.extendedKind });
 
     return result;

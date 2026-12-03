@@ -64,6 +64,10 @@ export async function inspectTypeItemAccessExpression(
 
     if (state.typeStrategy === TypeStrategy.Extended && indexValue !== undefined) {
         if (state.computingNodeIds.has(xorNode.node.id)) {
+            if (state.conditionProof !== undefined) {
+                state.conditionProof.cycleCount += 1;
+            }
+
             trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.AnyInstance) });
 
             return Type.AnyInstance;

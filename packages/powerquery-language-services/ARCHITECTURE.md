@@ -328,10 +328,10 @@ in the relevant inspectors; it is not a final global conversion pass. For exampl
 returns a primitive list without inspecting every element, while function-expression handling has
 its own strategy-specific behavior.
 
-Extended inference uses a fresh type cache for each top-level condition proof. Nested inference
-within that proof shares its cache, but another proof cannot reuse results that depended on an
-active recursive binding. Ordinary cached types, including types used by hover, are not changed by
-the proof. A logical return type alone does not prove that an invocation succeeds: when a
+Extended inference uses a separate type cache for each outer condition proof. Nested conditions
+reuse that cache, but results that relied on breaking a cycle are not cached. Ordinary cached
+types, including types used by hover, are not changed by the proof.
+A logical return type alone does not prove that an invocation succeeds: when a
 reachable call may fail, logical operators carry that error path through the condition.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
