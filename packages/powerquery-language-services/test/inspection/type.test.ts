@@ -2882,6 +2882,18 @@ describe(`Inspection - Type`, () => {
     });
 
     describe(`defined function invocation`, () => {
+        it(`preserves an argument error alongside a successful record return`, async () =>
+            await assertFunctionReturnType({
+                text: `(b as logical) => ((x as number) => [ok = true])(if b then 1 else error "bad")`,
+                expected: anyUnion([definedRecord([["ok", Type.LogicalInstance]]), Type.NoneInstance]),
+            }));
+
+        it(`preserves errors when invoking a returned function`, async () =>
+            await assertFunctionReturnType({
+                text: `(b as logical) => (() as function => if b then (() => 7) else error "bad")()()`,
+                expected: anyUnion([TypeUtils.numberLiteral(false, 7), Type.NoneInstance]),
+            }));
+
         it(`normalizes nested annotated outcomes together`, async () =>
             await assertFunctionReturnType({
                 text: `(n as nullable number, b as logical, c as logical) as number =>
@@ -2909,7 +2921,7 @@ describe(`Inspection - Type`, () => {
                 [`b as logical`, `if b then null else error "bad"`, `true`],
             ] as const) {
                 for (const [annotation, expected] of [
-                    [`nullable number`, TypeUtils.numberLiteral(false, `7`)],
+                    [`nullable number`, anyUnion([TypeUtils.numberLiteral(false, `7`), Type.NoneInstance])],
                     [`number`, Type.NoneInstance],
                 ] as const) {
                     it(`checks ${argument} against parameter type ${annotation}`, async () =>
@@ -2986,7 +2998,7 @@ describe(`Inspection - Type`, () => {
 
         for (const [argument, expected] of [
             [`if condition then "bad" else false`, Type.NoneInstance],
-            [`if condition then 1 else "bad"`, Type.NumberInstance],
+            [`if condition then 1 else "bad"`, anyUnion([Type.NumberInstance, Type.NoneInstance])],
         ] as const) {
             it(`checks possible argument alternatives: ${argument}`, async () =>
                 await assertFunctionReturnType({

@@ -3,7 +3,7 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMapIterator,
     NodeIdMapUtils,
@@ -20,6 +20,7 @@ import { InspectTypeState, InspectTypeStateUtils } from "./inspectTypeState";
 import { inspectXor } from "./common";
 import { tryBuildDereferencedIdentifierPath } from "../../dereferencedIdentifier/dereferencedIdentifierUtils";
 import { tryInspectTypeIntrinsicInvokeExpression } from "./inspectTypeIntrinsic";
+import { unionExpressionOutcomes } from "./expressionTypeOutcomes";
 
 export async function inspectTypeInvokeExpression(
     state: InspectTypeState,
@@ -71,34 +72,66 @@ export async function inspectTypeInvokeExpression(
 
     const previousSiblingType: Type.TPowerQueryType = await inspectXor(state, previousSibling, trace.id);
 
-    let result: Type.TPowerQueryType;
-
-    if (previousSiblingType.kind === Type.TypeKind.Any) {
-        result = Type.AnyInstance;
-    } else if (previousSiblingType.kind !== Type.TypeKind.Function) {
-        result = Type.NoneInstance;
-    } else if (previousSiblingType.extendedKind === Type.ExtendedTypeKind.DefinedFunction) {
-        // An open argument list can still change while the user is typing.
-        result =
-            XorNodeUtils.isAst(xorNode) &&
-            !(await canInvokeDefinedFunction(state, xorNode, previousSiblingType, trace.id))
-                ? Type.NoneInstance
-                : previousSiblingType.returnType;
-    } else {
-        result = Type.AnyInstance;
-    }
+    const result: Type.TPowerQueryType = await inspectCallable(state, xorNode, previousSiblingType, trace.id);
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
 
     return result;
 }
 
-async function canInvokeDefinedFunction(
+async function inspectCallable(
+    state: InspectTypeState,
+    xorNode: TXorNode,
+    callable: Type.TPowerQueryType,
+    correlationId: number,
+): Promise<Type.TPowerQueryType> {
+    if (TypeUtils.isAnyUnion(callable)) {
+        const outcomes: Type.TPowerQueryType[] = callable.isNullable ? [Type.NoneInstance] : [];
+
+        for (const member of callable.unionedTypePairs) {
+            // eslint-disable-next-line no-await-in-loop
+            outcomes.push(await inspectCallable(state, xorNode, member, correlationId));
+        }
+
+        return unionExpressionOutcomes(outcomes, state.traceManager, correlationId);
+    }
+
+    if (callable.kind !== Type.TypeKind.Any && callable.kind !== Type.TypeKind.Function) {
+        return Type.NoneInstance;
+    }
+
+    if (callable.extendedKind !== Type.ExtendedTypeKind.DefinedFunction) {
+        return Type.AnyInstance;
+    }
+
+    // An open argument list can still change while the user is typing.
+    const args: CallOutcomes = XorNodeUtils.isAst(xorNode)
+        ? await inspectDefinedArguments(state, xorNode, callable, correlationId)
+        : SuccessfulCall;
+
+    if (!args.canSucceed) {
+        return Type.NoneInstance;
+    }
+
+    return args.mayError || callable.isNullable
+        ? unionExpressionOutcomes([callable.returnType, Type.NoneInstance], state.traceManager, correlationId)
+        : callable.returnType;
+}
+
+interface CallOutcomes {
+    readonly canSucceed: boolean;
+    readonly mayError: boolean;
+}
+
+const SuccessfulCall: CallOutcomes = { canSucceed: true, mayError: false };
+const FailedCall: CallOutcomes = { canSucceed: false, mayError: true };
+
+async function inspectDefinedArguments(
     state: InspectTypeState,
     xorNode: TXorNode,
     functionType: Type.DefinedFunction,
     correlationId: number,
-): Promise<boolean> {
+): Promise<CallOutcomes> {
     const args: ReadonlyArray<TXorNode> = NodeIdMapIterator.iterInvokeExpression(state.nodeIdMapCollection, xorNode);
     const parameters: ReadonlyArray<Type.FunctionParameter> = functionType.parameters;
 
@@ -107,35 +140,59 @@ async function canInvokeDefinedFunction(
         args.length > parameters.length ||
         parameters.slice(args.length).some((parameter: Type.FunctionParameter) => !parameter.isOptional)
     ) {
-        return false;
+        return FailedCall;
     }
+
+    let mayError: boolean = false;
 
     for (const [index, argument] of args.entries()) {
         // eslint-disable-next-line no-await-in-loop
         const argumentType: Type.TPowerQueryType = await inspectXor(state, argument, correlationId);
 
-        if (!canMatchParameter(argumentType, Assert.asDefined(parameters[index]))) {
-            return false;
+        const match: CallOutcomes = matchParameter(argumentType, Assert.asDefined(parameters[index]));
+
+        if (!match.canSucceed) {
+            return FailedCall;
         }
+
+        mayError ||= match.mayError;
     }
 
-    return true;
+    return { canSucceed: true, mayError };
 }
 
-// Unlike diagnostic compatibility, inference only rejects a call when no argument alternative can succeed.
-function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): boolean {
-    if (argument.kind === Type.TypeKind.NotApplicable) {
-        return false;
+function matchParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): CallOutcomes {
+    const acceptsNull: boolean =
+        parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable;
+
+    if (TypeUtils.isAnyUnion(argument)) {
+        const outcomes: ReadonlyArray<CallOutcomes> = argument.unionedTypePairs.map((member: Type.TPowerQueryType) =>
+            matchParameter(member, parameter),
+        );
+
+        return {
+            canSucceed:
+                (argument.isNullable && acceptsNull) || outcomes.some((outcome: CallOutcomes) => outcome.canSucceed),
+            mayError:
+                (argument.isNullable && !acceptsNull) || outcomes.some((outcome: CallOutcomes) => outcome.mayError),
+        };
     }
 
-    const argumentCanBeNull: boolean = argument.isNullable || argument.kind === Type.TypeKind.Null;
+    if (argument.kind === Type.TypeKind.Null) {
+        return acceptsNull ? SuccessfulCall : FailedCall;
+    }
 
-    // A nullable None still has a null path, even though its other path fails.
-    if (
-        argumentCanBeNull &&
-        (parameter.type === Type.TypeKind.Null || parameter.type === Type.TypeKind.Any || parameter.isNullable)
-    ) {
-        return true;
+    const canMatchNonNull: boolean = canMatchNonNullParameter(argument, parameter);
+
+    return {
+        canSucceed: canMatchNonNull || (argument.isNullable && acceptsNull),
+        mayError: !canMatchNonNull || (argument.isNullable && !acceptsNull),
+    };
+}
+
+function canMatchNonNullParameter(argument: Type.TPowerQueryType, parameter: Type.FunctionParameter): boolean {
+    if (argument.kind === Type.TypeKind.NotApplicable) {
+        return false;
     }
 
     if (argument.kind === Type.TypeKind.None) {
@@ -145,15 +202,6 @@ function canMatchParameter(argument: Type.TPowerQueryType, parameter: Type.Funct
     // Missing type information is not proof that the call must fail.
     if (argument.kind === Type.TypeKind.Unknown || parameter.type === Type.TypeKind.Unknown) {
         return true;
-    }
-
-    // One compatible alternative is enough for the call to have a possible return value.
-    if (argument.extendedKind === Type.ExtendedTypeKind.AnyUnion) {
-        return argument.unionedTypePairs.some((type: Type.TPowerQueryType) => canMatchParameter(type, parameter));
-    }
-
-    if (argument.kind === Type.TypeKind.Null) {
-        return false;
     }
 
     switch (parameter.type) {

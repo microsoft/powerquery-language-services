@@ -378,7 +378,8 @@ first tries an external invocation resolver when appropriate, then falls back to
 (`Any` for calls to functions without a known signature). For a complete call to a defined
 function, inference returns `None` if the argument count is invalid or an argument has no
 possible match for its parameter. Otherwise, it keeps the signature's return type without
-specializing it to the supplied arguments. Incomplete calls retain the available return type
+specializing it to the supplied arguments and retains a separate error outcome when an argument
+can also fail or be incompatible. Incomplete calls retain the available return type
 while the argument list is still being edited.
 
 ## Libraries and external types
