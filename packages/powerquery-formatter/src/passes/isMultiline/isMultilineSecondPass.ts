@@ -72,10 +72,6 @@ async function visitNode(
         case Ast.NodeKind.RecordExpression:
         case Ast.NodeKind.RecordLiteral:
             visitListOrRecord(state, node, trace);
-            break;
-
-        default:
-            break;
     }
 
     trace.exit();
