@@ -328,20 +328,9 @@ in the relevant inspectors; it is not a final global conversion pass. For exampl
 returns a primitive list without inspecting every element, while function-expression handling has
 its own strategy-specific behavior.
 
-Extended inference retains logical literals and exact integer-literal comparisons in the ordinary
-type cache, so conditionals can use a known value without re-inspecting the condition and hover
-can display the inferred literal. Provisional types that rely on a cycle guard are discarded
-from the type cache when the relevant binding finishes.
-Extended inference treats a binding forced again during its own evaluation as an error. It
-keeps a conservative approximation across lazy container members or function bodies, which
-may be evaluated after the binding is available.
-A logical return type alone does not prove that an invocation succeeds. For a complete call
-to a known signature, an argument that can only error prevents the body from running.
-When a reachable call may still succeed, logical operators carry its possible error through
-the condition.
-Conditionals track true, false, and error outcomes separately. For example, a condition
-that can only return `true` or error contributes the `then` result and the error,
-without inspecting the `else` branch of a complete condition.
+Conditionals and hover use the same Extended inferred types from the ordinary node-ID cache.
+For a complete condition, successful logical outcomes determine which branches are reachable;
+condition failures remain separate outcomes.
 
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
 settings from parser settings, defaulting to an empty library, extended inference, and workspace-cache
@@ -499,6 +488,11 @@ There are several distinct cache lifetimes, not one global type cache:
 | `LibraryProvider` | Signature label | Generated signature information for that provider instance. |
 
 ### Invalidation constraints
+
+Forcing an active binding again is an error; references deferred inside container members or
+function bodies are inferred conservatively. A cache entry that depends on a cycle guard can
+be reused only while its dependencies are active and their eager or deferred status matches
+the context that produced the entry. When any dependency finishes, the entry is evicted.
 
 `AnalysisSettings.isWorkspaceCacheAllowed` controls reuse in `AnalysisUtils`. With reuse enabled,
 the same URI, version, and settings returns the existing object. A different version or settings
