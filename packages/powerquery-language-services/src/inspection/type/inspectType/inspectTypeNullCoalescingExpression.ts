@@ -64,6 +64,7 @@ export async function inspectTypeNullCoalescingExpression(
     return result;
 }
 
+// Keep only paths that bypass the fallback: in `x ?? 7`, `1` and errors pass through, but `null` does not.
 function nonNullableMembers(type: Type.TPowerQueryType): ReadonlyArray<Type.TPowerQueryType> {
     if (type.kind === Type.TypeKind.Null) {
         return [];

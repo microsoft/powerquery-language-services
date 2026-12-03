@@ -6,10 +6,12 @@ import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-par
 // Keep schemas absorbed by an abstract table for selection without exposing them as a different type to other consumers.
 const tableSelectionAlternatives: WeakMap<Type.TPowerQueryType, ReadonlyArray<Type.DefinedTable>> = new WeakMap();
 
+// Let `(if b then t else #table({"Y"}, {}))[X]` see the known missing column even if `t` is an abstract table.
 export function tableSchemasForSelection(type: Type.TPowerQueryType): ReadonlyArray<Type.DefinedTable> {
     return tableSelectionAlternatives.get(type) ?? [];
 }
 
+// Keep schemas lost in joins like `if b then t else #table({"Y"}, {})` without changing the public table type.
 export function retainTableSchemasForSelection(
     result: Type.TPowerQueryType,
     branches: ReadonlyArray<Type.TPowerQueryType>,
@@ -42,6 +44,7 @@ export function retainTableSchemasForSelection(
     return inferred;
 }
 
+// Carry earlier schema evidence forward, e.g. from the inner `if` in `if b then (if c then t else known) else t`.
 function tableSchemas(type: Type.TPowerQueryType): ReadonlyArray<Type.DefinedTable> {
     if (TypeUtils.isDefinedTable(type)) {
         return [type];
@@ -54,6 +57,7 @@ function tableSchemas(type: Type.TPowerQueryType): ReadonlyArray<Type.DefinedTab
     return [...visible, ...tableSchemasForSelection(type)];
 }
 
+// Find an abstract table even inside a union such as `if b then t else error "bad"`.
 function unionMembers(type: Type.TPowerQueryType): ReadonlyArray<Type.TPowerQueryType> {
     return TypeUtils.isAnyUnion(type) ? type.unionedTypePairs.flatMap(unionMembers) : [type];
 }

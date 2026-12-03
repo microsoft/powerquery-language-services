@@ -116,6 +116,7 @@ async function createAnyUnion(
     return result;
 }
 
+// Keep selector-only evidence when a branch absorbs a known schema, e.g. `if b then t else #table({"Y"}, {})`.
 function unionConditionalBranches(
     branches: ReadonlyArray<Type.TPowerQueryType>,
     state: InspectTypeState,

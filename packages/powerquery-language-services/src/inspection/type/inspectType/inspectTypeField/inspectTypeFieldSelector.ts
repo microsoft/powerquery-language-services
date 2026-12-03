@@ -105,6 +105,8 @@ function getFieldSelectorType(
           );
 }
 
+// Select against the public receiver type before adding hidden schemas. For `(if b then [X=1] else [Y=2])[X]?`,
+// the record alternatives contribute `1` and `null` separately.
 function getVisibleFieldSelectorType(
     state: InspectTypeState,
     receiverType: Type.TPowerQueryType,
@@ -184,6 +186,7 @@ function inspectRecordOrTable(
     );
 }
 
+// A schema-less column still has list shape: `t[X]` for an abstract table is List, unlike `r[X]` for a record.
 function unknownFieldType(fieldType: Type.TRecord | Type.TTable, isOptional: boolean): Type.TPowerQueryType {
     return fieldType.kind === Type.TypeKind.Table
         ? TypeUtils.primitiveType(isOptional, Type.TypeKind.List)
