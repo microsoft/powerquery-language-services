@@ -308,12 +308,10 @@ Inspectors cover constants and literals, identifiers, lists, records, tables, fu
 field/item access, operators, conditionals, null coalescing, ranges, and error handling. They use
 parser `Type` and `TypeUtils` contracts rather than evaluating M expressions.
 
-For `try` with an `otherwise` or `catch` handler, the inspector replaces top-level failure outcomes
-with the handler's result type. It omits the fallback only when the whole `try` parsed successfully
-and the protected syntax proves success, not merely when its inferred type is concrete. Unverified
-declaration names or text escapes keep the fallback as an editor inference option, not a claim that
-the engine can catch invalid syntax. Errors deferred in a record field, list item, or function body
-remain part of the returned value's type.
+For a handled `try`, the inspector combines successful protected outcomes with the handler's
+outcomes. It handles failures of the protected evaluation itself, not failures deferred inside
+the returned value. The handler remains a possibility unless the inspector can establish success
+from the syntax; a concrete inferred type alone does not establish that the handler is unreachable.
 
 Parameter annotations marked `RequiresResolution` by the parser are retained rather than omitted
 from signatures. Type inspection resolves these annotations through the same dispatcher, including
