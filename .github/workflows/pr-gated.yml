@@ -19,9 +19,10 @@ jobs:
                   node-version-file: ".node-version"
                   cache: npm
             - run: npm ci --ignore-scripts
-            - run: npm run lint
             - run: npm run clean
             - run: npm run build
+            # Type-aware lint needs generated workspace declarations.
+            - run: npm run lint
             - run: npm test
               id: tests
             - name: Validate standalone release consumers
