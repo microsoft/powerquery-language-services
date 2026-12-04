@@ -207,6 +207,19 @@ describe(`subset Inspection - InvokeExpression`, () => {
     }
 
     describe(`parse Ok`, () => {
+        for (const callee of [`each 1`, `(_) => 1`]) {
+            it(`accepts null as the untyped argument to ${callee}`, async () => {
+                const inspected: Inspection.CurrentInvokeExpression = await assertCurrentInvokeExpression(
+                    `(${callee})(|null)`,
+                );
+
+                Assert.isDefined(inspected.arguments);
+                expect(inspected.arguments.givenArgumentTypes).to.deep.equal([Type.NullInstance]);
+                expect(inspected.arguments.typeChecked.invalid.size).to.equal(0);
+                expect(inspected.arguments.typeChecked.valid).to.deep.equal([0]);
+            });
+        }
+
         it("expects no parameters, given no parameters", async () =>
             expectNoParameter_givenNoParameter(
                 await assertCurrentInvokeExpression(`${TestConstants.TestLibraryName.CreateFooAndBarRecord}(|)`),

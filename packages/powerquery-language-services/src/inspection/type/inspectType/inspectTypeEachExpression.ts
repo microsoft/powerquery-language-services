@@ -8,6 +8,7 @@ import { TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerqu
 import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { inspectTypeFromChildAttributeIndex } from "./common";
 import { InspectTypeState } from "./inspectTypeState";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 export async function inspectTypeEachExpression(
     state: InspectTypeState,
@@ -24,15 +25,21 @@ export async function inspectTypeEachExpression(
     state.cancellationToken?.throwIfCancelled();
     XorNodeUtils.assertIsNodeKind<Ast.EachExpression>(xorNode, Ast.NodeKind.EachExpression);
 
+    if (state.typeStrategy === TypeStrategy.Primitive) {
+        trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.FunctionInstance) });
+
+        return Type.FunctionInstance;
+    }
+
     const expressionType: Type.TPowerQueryType = await inspectTypeFromChildAttributeIndex(state, xorNode, 1, trace.id);
 
     const result: Type.TPowerQueryType = TypeUtils.definedFunction(
         false,
         [
             {
-                isNullable: false,
+                isNullable: true,
                 isOptional: false,
-                type: Type.TypeKind.Any,
+                type: undefined,
                 nameLiteral: "_",
             },
         ],
