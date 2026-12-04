@@ -308,6 +308,11 @@ Inspectors cover constants and literals, identifiers, lists, records, tables, fu
 field/item access, operators, conditionals, null coalescing, ranges, and error handling. They use
 parser `Type` and `TypeUtils` contracts rather than evaluating M expressions.
 
+For a handled `try`, the inspector combines successful protected outcomes with the handler's
+outcomes. It handles failures of the protected evaluation itself, not failures deferred inside
+the returned value. The handler remains a possibility unless the inspector can establish success
+from the syntax; a concrete inferred type alone does not establish that the handler is unreachable.
+
 Parameter annotations marked `RequiresResolution` by the parser are retained rather than omitted
 from signatures. Type inspection resolves these annotations through the same dispatcher, including
 lexical type-alias dereferencing for function types. Incomplete or unknown annotations retain their
