@@ -40,6 +40,7 @@ import { inspectTypeTBinOpExpression } from "./inspectTypeTBinOpExpression";
 import { inspectTypeUnaryExpression } from "./inspectTypeUnaryExpression";
 import { TDereferencedIdentifier } from "../../dereferencedIdentifier";
 import { tryBuildDereferencedIdentifierPath } from "../../dereferencedIdentifier/dereferencedIdentifierUtils";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 // Recursively flattens all AnyUnion.unionedTypePairs into a single array,
 // maps each entry into a boolean,
@@ -124,7 +125,7 @@ export async function getOrCreateScopeItemType(
     );
 
     const nodeId: number = scopeItem.nodeId;
-    const type: Type.TPowerQueryType | undefined = state.typeById.get(nodeId);
+    const type: Type.TPowerQueryType | undefined = cachedType(state, nodeId);
 
     if (type !== undefined) {
         trace.exit({ cacheHit: true });
@@ -132,12 +133,14 @@ export async function getOrCreateScopeItemType(
         return type;
     }
 
-    // Break infinite cycles for recursive definitions (e.g. `let f = (x) => @f(x) in @f(1)`).
-    // If we're already computing this node's type, return Any to stop the recursion.
+    // Re-entering a binding before its value is available is an evaluation error.
     if (state.computingNodeIds.has(nodeId)) {
+        state.cycleDependencies?.add(nodeId);
         trace.exit({ cycleBroken: true });
 
-        return Type.AnyInstance;
+        return state.typeStrategy === TypeStrategy.Extended && !isDeferredBinding(state, nodeId)
+            ? Type.NoneInstance
+            : Type.AnyInstance;
     }
 
     state.computingNodeIds.add(nodeId);
@@ -145,8 +148,53 @@ export async function getOrCreateScopeItemType(
     try {
         return await inspectScopeItem(state, scopeItem, trace.id);
     } finally {
-        state.computingNodeIds.delete(nodeId);
+        finishComputingType(state, nodeId);
         trace.exit();
+    }
+}
+
+// Reuse a cycle-dependent type only in the same forcing context: a provisional reference to `a` in `[next = a]`
+// cannot be reused as though `a` were forced directly.
+function cachedType(state: InspectTypeState, nodeId: number): Type.TPowerQueryType | undefined {
+    const type: Type.TPowerQueryType | undefined = state.typeById.get(nodeId);
+    const dependencies: ReadonlyMap<number, boolean> | undefined = state.cachedCycleDependencies.get(nodeId);
+
+    if (type !== undefined && dependencies !== undefined) {
+        for (const [binding, deferred] of dependencies) {
+            if (deferred !== isDeferredBinding(state, binding)) {
+                return undefined;
+            }
+        }
+
+        for (const binding of dependencies.keys()) {
+            state.cycleDependencies?.add(binding);
+        }
+    }
+
+    return type;
+}
+
+// Tell a delayed reference (`next = a` in `let a = [next = a] in a`) from forcing an active binding directly.
+function isDeferredBinding(state: InspectTypeState, binding: number): boolean {
+    return state.deferredBindings?.has(binding) ?? false;
+}
+
+// Inspect lazy contents without forcing their active outer bindings: `let a = [next = a] in a` constructs a record.
+function inspectDeferredValues(state: InspectTypeState): InspectTypeState {
+    return state.computingNodeIds.size === 0 ? state : { ...state, deferredBindings: new Set(state.computingNodeIds) };
+}
+
+// Expire assumptions made while a binding was active: after constructing `a = [next = a]`, later access to
+// `a[next]` must not reuse a provisional type obtained while `a` was still being constructed.
+export function finishComputingType(state: InspectTypeState, binding: number): void {
+    state.computingNodeIds.delete(binding);
+
+    // Provisional types must not outlive the cycle guard that supplied their approximation.
+    for (const [nodeId, dependencies] of state.cachedCycleDependencies) {
+        if (dependencies.has(binding)) {
+            state.cachedCycleDependencies.delete(nodeId);
+            state.typeById.delete(nodeId);
+        }
     }
 }
 
@@ -237,7 +285,7 @@ export async function inspectXor(
     state.cancellationToken?.throwIfCancelled();
 
     const xorNodeId: number = xorNode.node.id;
-    const cached: Type.TPowerQueryType | undefined = state.typeById.get(xorNodeId);
+    const cached: Type.TPowerQueryType | undefined = cachedType(state, xorNodeId);
 
     if (cached !== undefined) {
         trace.exit();
@@ -255,7 +303,8 @@ export async function inspectXor(
         throw new PQP.CommonError.MaxDepthReachedError(threshold, state.locale);
     }
 
-    const nestedState: InspectTypeState = { ...state, typeResolutionDepth: depth };
+    const cycleDependencies: Set<number> = new Set();
+    const nestedState: InspectTypeState = { ...state, typeResolutionDepth: depth, cycleDependencies };
     let result: Type.TPowerQueryType;
 
     switch (xorNode.node.kind) {
@@ -303,7 +352,7 @@ export async function inspectXor(
 
         case Ast.NodeKind.ListExpression:
         case Ast.NodeKind.ListLiteral:
-            result = await inspectTypeList(nestedState, xorNode, trace.id);
+            result = await inspectTypeList(inspectDeferredValues(nestedState), xorNode, trace.id);
             break;
 
         case Ast.NodeKind.NullableType:
@@ -317,7 +366,7 @@ export async function inspectXor(
 
         case Ast.NodeKind.RecordLiteral:
         case Ast.NodeKind.RecordExpression:
-            result = await inspectTypeRecord(nestedState, xorNode, trace.id);
+            result = await inspectTypeRecord(inspectDeferredValues(nestedState), xorNode, trace.id);
             break;
 
         // Error expressions never return a value — they always throw.
@@ -330,7 +379,7 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.EachExpression:
-            result = await inspectTypeEachExpression(nestedState, xorNode, trace.id);
+            result = await inspectTypeEachExpression(inspectDeferredValues(nestedState), xorNode, trace.id);
             break;
 
         case Ast.NodeKind.ErrorHandlingExpression:
@@ -350,7 +399,7 @@ export async function inspectXor(
             break;
 
         case Ast.NodeKind.FunctionExpression:
-            result = await inspectTypeFunctionExpression(nestedState, xorNode, trace.id);
+            result = await inspectTypeFunctionExpression(inspectDeferredValues(nestedState), xorNode, trace.id);
             break;
 
         case Ast.NodeKind.FunctionType:
@@ -375,6 +424,16 @@ export async function inspectXor(
 
         case Ast.NodeKind.InvokeExpression:
             result = await inspectTypeInvokeExpression(nestedState, xorNode, trace.id);
+
+            // Widening a logical literal alone would let `call() or true` erase a possible call error.
+            if (state.typeStrategy === TypeStrategy.Extended && result.kind === Type.TypeKind.Logical) {
+                result = TypeUtils.anyUnion(
+                    [TypeUtils.primitiveType(result.isNullable, Type.TypeKind.Logical), Type.NoneInstance],
+                    state.traceManager,
+                    trace.id,
+                );
+            }
+
             break;
 
         case Ast.NodeKind.IsNullablePrimitiveType:
@@ -437,7 +496,23 @@ export async function inspectXor(
             throw Assert.isNever(xorNode.node);
     }
 
-    state.typeById.set(xorNodeId, result);
+    for (const binding of cycleDependencies) {
+        state.cycleDependencies?.add(binding);
+    }
+
+    if ([...cycleDependencies].every((binding: number) => state.computingNodeIds.has(binding))) {
+        state.typeById.set(xorNodeId, result);
+
+        if (cycleDependencies.size !== 0) {
+            state.cachedCycleDependencies.set(
+                xorNodeId,
+                new Map([...cycleDependencies].map((binding: number) => [binding, isDeferredBinding(state, binding)])),
+            );
+        } else {
+            state.cachedCycleDependencies.delete(xorNodeId);
+        }
+    }
+
     trace.exit({ resultKind: result.kind, extendedKind: result.extendedKind });
 
     return result;

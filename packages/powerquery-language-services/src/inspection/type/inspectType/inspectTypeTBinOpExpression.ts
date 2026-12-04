@@ -11,6 +11,7 @@ import { InspectionTraceConstant, TraceUtils } from "../../..";
 import { InspectTypeState } from "./inspectTypeState";
 import { inspectXor } from "./common";
 import { MaxDefinedTableRows } from "./definedTableUtils";
+import { TypeStrategy } from "../../../inspectionSettings";
 
 export async function inspectTypeTBinOpExpression(
     state: InspectTypeState,
@@ -97,7 +98,23 @@ export async function inspectTypeTBinOpExpression(
         } else {
             const rightType: Type.TPowerQueryType = await inspectXor(state, right, trace.id);
 
-            result = inspectBinaryOperation(state, leftType, operatorKind, rightType, trace.id);
+            // Require integer literal syntax as well as a safe value after number conversion.
+            if (
+                state.typeStrategy === TypeStrategy.Extended &&
+                (operatorKind === Constant.EqualityOperator.EqualTo ||
+                    operatorKind === Constant.EqualityOperator.NotEqualTo) &&
+                isExactIntegerLiteral(left, leftType) &&
+                isExactIntegerLiteral(right, rightType)
+            ) {
+                const equal: boolean = leftType.normalizedLiteral === rightType.normalizedLiteral;
+
+                result = TypeUtils.logicalLiteral(
+                    false,
+                    operatorKind === Constant.EqualityOperator.EqualTo ? equal : !equal,
+                );
+            } else {
+                result = inspectBinaryOperation(state, leftType, operatorKind, rightType, trace.id);
+            }
         }
     }
 
@@ -107,6 +124,17 @@ export async function inspectTypeTBinOpExpression(
 }
 
 type LogicalOutcome = boolean | null | "error";
+
+// Fold `1 = 0x1`, but do not fold comparisons of integers such as `9007199254740993` that JS rounds.
+function isExactIntegerLiteral(node: TXorNode, type: Type.TPowerQueryType): type is Type.NumberLiteral {
+    return (
+        XorNodeUtils.isAstChecked<Ast.LiteralExpression>(node, Ast.NodeKind.LiteralExpression) &&
+        /^(?:[0-9]+|0[xX][0-9a-fA-F]+)$/.test(node.node.literal) &&
+        TypeUtils.isNumberLiteral(type) &&
+        !type.isNullable &&
+        Number.isSafeInteger(type.normalizedLiteral)
+    );
+}
 
 async function inspectLogicalOperation(
     state: InspectTypeState,
