@@ -320,6 +320,10 @@ The type system distinguishes unknown/incomplete information (`Unknown`), uncons
 (`Any`), incompatible expressions (`None`), and nodes to which typing does not apply
 (`NotApplicable`). Do not collapse these into a single missing-value case.
 
+When a union absorbs a known table schema into an abstract table type, selector-only metadata
+preserves the schema for field selection without changing the type seen by projection or argument
+checking.
+
 ### Type strategy and contextual information
 
 `TypeStrategy.Extended` retains richer structure such as list element types, record/table fields,
