@@ -32,6 +32,39 @@ interface Value {
 }
 
 describe("Shared scope storage", () => {
+    for (const [text, literal, kind] of [
+        ["(List.Count) => @List.Count", "@List.Count", Inspection.ScopeItemKind.Parameter],
+        ['(List.Count) => @#"List.Count"', '@#"List.Count"', Inspection.ScopeItemKind.Parameter],
+        ["let List.Count = 1 in (List.Count) => @List.Count", "@List.Count", Inspection.ScopeItemKind.Parameter],
+        ['each #"_"', '#"_"', Inspection.ScopeItemKind.Each],
+        ["each @_", "@_", Inspection.ScopeItemKind.Each],
+        ['each @#"_"', '@#"_"', Inspection.ScopeItemKind.Each],
+        ['let #"List#(002E)Count" = 1 in List.Count', "List.Count", Inspection.ScopeItemKind.LetVariable],
+        ['let List.Count = 1 in #"List#(002E)Count"', '#"List#(002E)Count"', Inspection.ScopeItemKind.LetVariable],
+    ] as const) {
+        it(`resolves equivalent identifier spellings in the shared scope: ${text}`, async () => {
+            const parsed: PQP.Task.ParseTaskOk = await parse(text);
+            const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.rightMostLeaf).id;
+
+            const scope: Inspection.NodeScope = PQP.ResultUtils.assertOk(
+                await Inspection.tryNodeScope(
+                    PQP.DefaultSettings,
+                    parsed.nodeIdMapCollection,
+                    undefined,
+                    target,
+                    Inspection.ScopeUtils.createScopeById(),
+                ),
+            );
+
+            const item: Inspection.TScopeItem = PQP.Assert.asDefined(
+                Inspection.ScopeUtils.findScopeItemByLiteral(scope, literal),
+            );
+
+            expect(item.kind).to.equal(kind);
+            expect(item.isRecursive).to.equal(false);
+        });
+    }
+
     it("rejects scope ancestry beyond the configured depth before publishing a scope", async () => {
         const parsed: PQP.Task.ParseTaskOk = await parse("(1)");
         const target: number = PQP.Assert.asDefined(parsed.nodeIdMapCollection.leafIds.values().next().value);
