@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.1.0
+
+- Changed: Document parsing, type inspection, scope resolution, and identifier dereferencing enforce configurable depth limits. Rename returns an error rather than partial edits if scope resolution fails. ([#399](https://github.com/microsoft/powerquery-language-services/pull/399))
+- Fixed: Preserve operand errors when inferring `is` expressions. ([#392](https://github.com/microsoft/powerquery-language-services/pull/392))
+- Fixed: Infer signed `#infinity` and `#nan` as numeric literal types. ([#393](https://github.com/microsoft/powerquery-language-services/pull/393))
+- Fixed: Infer possible unary results from abstract operand types instead of assuming every input fails. ([#394](https://github.com/microsoft/powerquery-language-services/pull/394))
+- Fixed: Narrow annotated function returns to values allowed by both the body and the annotation. ([#395](https://github.com/microsoft/powerquery-language-services/pull/395))
+- Fixed: Preserve compatible operand type information when narrowing `as` assertions. ([#396](https://github.com/microsoft/powerquery-language-services/pull/396))
+- Fixed: Retain possible short-circuit results when a logical expression's left operand is uncertain. ([#397](https://github.com/microsoft/powerquery-language-services/pull/397))
+- Fixed: Retain possible null results when inferring binary expressions with nullable operands. ([#398](https://github.com/microsoft/powerquery-language-services/pull/398))
+
 ## 6.0.0
 
 - Fixed: Infer unary operations on nulls, durations, and union alternatives, and negate logical literal types correctly. ([#365](https://github.com/microsoft/powerquery-language-services/pull/365))

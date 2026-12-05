@@ -1,5 +1,10 @@
 # Changelog
 
+## 6.1.0
+
+- Changed: Parsing and speculative disambiguation enforce configurable depth limits (650 and 20 by default). Exceeding either returns a `CommonError` wrapping a `MaxDepthReachedError`. ([#399](https://github.com/microsoft/powerquery-language-services/pull/399))
+- Fixed: Normalize signed `#infinity` and `#nan` literals and preserve their M spellings when constructing numeric literal types. ([#393](https://github.com/microsoft/powerquery-language-services/pull/393))
+
 ## 6.0.0
 
 - Changed: Lexing and parsing use a fresh five-second deadline by default. Supply a cancellation token to override it, or use `NoOpCancellationToken` to opt out. ([#386](https://github.com/microsoft/powerquery-language-services/pull/386))
