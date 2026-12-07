@@ -652,3 +652,22 @@ Preserve shared-cache and recursive-resolution invariants when changing concurre
 `ScopeTypeByKey.resolveAll()` groups aliases for correctness, and an async return type alone does not
 mean a traversal yields often enough for responsive cancellation. Tests of result values should be
 complemented by explicit latency/cancellation measurements when those properties are the goal.
+
+### Identifier spellings and lookup
+
+Parse a whole spelling with `IdentifierUtils.parseIdentifier(spelling, { context })`. Use `FieldName`
+for a record field and `LetBinding` for a let key: `#"Order Total"` has the same lookup key in both
+contexts, but `getNormalizedSourceSpelling` removes the quotes only for the field. The parsed value
+retains the original spelling, including escapes. `getIdentifierLookupKey` validates and decodes
+those escapes for comparison; its result need not be M source.
+
+Use `parseIdentifierReference(spelling, { context: IdentifierUtils.IdentifierContext.Reference })` for references. A leading `@`
+is syntax, not part of the name and not proof of recursion. `@foo` and `#"@foo"` therefore bind
+differently. Bare hash syntax has no ordinary lookup key; `#date` is an intrinsic, `#unknown` is
+not, and `#"#date"` is an ordinary name. Use `getAllowedIdentifierSpellings` when generating aliases.
+
+This replaces the string-based classification and normalization helpers. For example, migrate
+`getNormalizedIdentifier(text, { allowGeneralizedIdentifier: true })` to
+`getNormalizedSourceSpelling(parseIdentifier(text, { context: IdentifierUtils.IdentifierContext.FieldName }))` when producing
+source, or to `getIdentifierLookupKey` on the same parsed value when comparing names. Key/value
+iterators expose `parsedKey` rather than choosing a normalization on behalf of their callers.

@@ -11,7 +11,6 @@ import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 // Build sibling descriptors once; self views reuse them rather than copying the full table.
 export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair, T extends TKeyValuePairScopeItem>(
     pairs: ReadonlyArray<KVP>,
-    options: IdentifierUtils.GetAllowedIdentifiersOptions,
     factory: (pair: KVP) => T,
     cancellationToken: ICancellationToken | undefined,
 ): ScopeBindings<T> {
@@ -27,7 +26,7 @@ export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair,
         }
 
         const binding: Binding<T> = {
-            keys: IdentifierUtils.getAllowedIdentifiers(pair.key.literal, options),
+            keys: bindingSpellings(pair.parsedKey, true),
             nonRecursive: factory(pair),
             recursive: undefined,
         };
@@ -61,7 +60,7 @@ export function scopeForSelf<T extends TKeyValuePairScopeItem>(
             const isRecursive: boolean = keyNodeId === binding.nonRecursive.key.id;
 
             for (const key of binding.keys) {
-                if (!isRecursive || key.includes("@")) {
+                if (!isRecursive || key.startsWith("@")) {
                     result.set(key, isRecursive ? recursiveItem(binding) : binding.nonRecursive);
                 }
             }
@@ -81,7 +80,7 @@ export function scopeForSelf<T extends TKeyValuePairScopeItem>(
 
     // Ordinary self-references are hidden, while @ aliases must resolve recursively.
     for (const key of binding.keys) {
-        if (key.includes("@")) {
+        if (key.startsWith("@")) {
             recursive.set(key, recursiveItem(binding));
         } else {
             hidden.add(key);
@@ -124,8 +123,51 @@ export function mergeScopeMaps<T extends object>(parent: ScopeMap<T>, own: Scope
 }
 
 export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
+    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(key, {
+        context: IdentifierUtils.IdentifierContext.Reference,
+    });
+
+    const lookupKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+
+    if (lookupKey !== undefined && parsed.isQuoted) {
+        const canonical: string = `${parsed.isInclusive ? "@" : ""}${IdentifierUtils.quoteIdentifier(lookupKey)}`;
+
+        if (canonical !== key) {
+            return getBySpelling(scope, canonical) ?? getBySpelling(scope, key);
+        }
+    }
+
+    return getBySpelling(scope, key);
+}
+
+export function bindingSpellings(
+    parsed: IdentifierUtils.TParsedIdentifier,
+    includeInclusive: boolean,
+): ReadonlyArray<string> {
+    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+
+    if (key === undefined) {
+        return [];
+    }
+
+    const forms: ReadonlyArray<string> = IdentifierUtils.getAllowedIdentifierSpellings(parsed, { includeInclusive });
+    const quoted: string = IdentifierUtils.quoteIdentifier(key);
+
+    if (!parsed.isQuoted || quoted === parsed.identifierSpelling) {
+        return forms;
+    }
+
+    const canonical: ReadonlyArray<string> = IdentifierUtils.getAllowedIdentifierSpellings(
+        IdentifierUtils.parseIdentifier(quoted, { context: parsed.context }),
+        { includeInclusive },
+    );
+
+    return [...new Set([...forms, ...canonical])];
+}
+
+function getBySpelling<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
     while (isMergedScopeMap(scope)) {
-        const value: T | undefined = scopeMapGet(scope.own, key);
+        const value: T | undefined = getBySpelling(scope.own, key);
 
         if (value !== undefined) {
             return value;

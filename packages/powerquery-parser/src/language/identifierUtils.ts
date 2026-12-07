@@ -3,8 +3,21 @@
 
 import * as Pattern from "../common/patterns";
 
+import * as KeywordUtils from "./keyword/keywordUtils";
+import * as TextUtils from "./textUtils";
+
 import { Assert, StringUtils } from "../common";
+import {
+    IdentifierContext,
+    ParsedIdentifierBase,
+    ParsedIdentifierKind,
+    ParseIdentifierOptions,
+    TParsedIdentifier,
+} from "./parsedIdentifier";
 import { KeywordKind } from "./keyword/keyword";
+
+export { IdentifierContext, ParsedIdentifierKind } from "./parsedIdentifier";
+export type { ParseIdentifierOptions, TParsedIdentifier } from "./parsedIdentifier";
 
 const IdentifierStartAtPosition: RegExp = new RegExp(
     Pattern.IdentifierStartCharacter.source,
@@ -16,122 +29,190 @@ const IdentifierPartAtPosition: RegExp = new RegExp(
     `${Pattern.IdentifierPartCharacters.flags}y`,
 );
 
-export enum IdentifierKind {
-    Generalized = "Generalized",
-    GeneralizedWithQuotes = "GeneralizedWithQuotes",
-    Invalid = "Invalid",
-    Regular = "Regular",
-    RegularWithQuotes = "RegularWithQuotes",
-    RegularWithRequiredQuotes = "RegularWithRequiredQuotes",
+// A spelling that needs no quotes in its context is either regular or, for field names, generalized.
+type BareKind = ParsedIdentifierKind.Regular | ParsedIdentifierKind.Generalized;
+
+export function parseIdentifier(sourceSpelling: string, options: ParseIdentifierOptions): TParsedIdentifier {
+    return parseSpelling(sourceSpelling, options, false);
 }
 
-export interface CommonIdentifierUtilsOptions {
-    readonly allowGeneralizedIdentifier?: boolean;
-    readonly allowTrailingPeriod?: boolean;
+export function parseIdentifierReference(
+    sourceSpelling: string,
+    options: ParseIdentifierOptions & { readonly context: IdentifierContext.Reference },
+): TParsedIdentifier {
+    return parseSpelling(sourceSpelling, options, sourceSpelling.startsWith("@"));
 }
 
-export interface GetAllowedIdentifiersOptions extends CommonIdentifierUtilsOptions {
-    readonly allowRecursive?: boolean;
-}
+function parseSpelling(
+    sourceSpelling: string,
+    options: ParseIdentifierOptions,
+    isInclusive: boolean,
+): TParsedIdentifier {
+    const identifierSpelling: string = isInclusive ? sourceSpelling.slice(1) : sourceSpelling;
 
-// Wraps an assert around the getNormalizedIdentifier method
-export function assertNormalizedIdentifier(text: string, options?: CommonIdentifierUtilsOptions): string {
-    return Assert.asDefined(
-        getNormalizedIdentifier(text, options),
-        `Expected a valid identifier but received '${text}'`,
-    );
-}
+    const common: ParsedIdentifierBase = {
+        context: options.context,
+        sourceSpelling,
+        identifierSpelling,
+        isInclusive,
+    };
 
-// Identifiers have multiple forms that can be used interchangeably.
-// For example, if you have `[key = 1]`, you can use `key` or `#""key""`.
-// The `getAllowedIdentifiers` function returns all the forms of the identifier that are allowed in the current context.
-export function getAllowedIdentifiers(text: string, options?: GetAllowedIdentifiersOptions): ReadonlyArray<string> {
-    const allowGeneralizedIdentifier: boolean =
-        options?.allowGeneralizedIdentifier ?? DefaultAllowGeneralizedIdentifier;
-
-    const quotedAndUnquoted: TQuotedAndUnquoted | undefined = getQuotedAndUnquoted(text, options);
-
-    if (quotedAndUnquoted === undefined) {
-        return [];
+    if (identifierSpelling.startsWith('#"')) {
+        return isQuotedIdentifier(identifierSpelling)
+            ? {
+                  ...common,
+                  kind: ParsedIdentifierKind.Quoted,
+                  isQuoted: true,
+                  bodySpelling: stripQuotes(identifierSpelling),
+              }
+            : { ...common, kind: ParsedIdentifierKind.Invalid, isQuoted: true, reason: "Malformed quoted identifier" };
     }
 
-    let result: string[];
-
-    switch (quotedAndUnquoted.identifierKind) {
-        case IdentifierKind.Generalized:
-        case IdentifierKind.GeneralizedWithQuotes:
-            result = allowGeneralizedIdentifier ? [quotedAndUnquoted.withQuotes, quotedAndUnquoted.withoutQuotes] : [];
-            break;
-
-        case IdentifierKind.Invalid:
-            result = [];
-            break;
-
-        case IdentifierKind.RegularWithQuotes:
-            result = [quotedAndUnquoted.withQuotes, quotedAndUnquoted.withoutQuotes];
-            break;
-
-        case IdentifierKind.RegularWithRequiredQuotes:
-            result = [quotedAndUnquoted.withQuotes];
-            break;
-
-        case IdentifierKind.Regular:
-            result = [quotedAndUnquoted.withoutQuotes, quotedAndUnquoted.withQuotes];
-            break;
-
-        default:
-            throw Assert.isNever(quotedAndUnquoted);
+    if (
+        options.context === IdentifierContext.Reference &&
+        !isInclusive &&
+        identifierSpelling.startsWith("#") &&
+        isRegularIdentifier(identifierSpelling.slice(1))
+    ) {
+        return { ...common, kind: ParsedIdentifierKind.HashReference, isQuoted: false };
     }
 
-    if (options?.allowRecursive) {
-        result = result.concat(result.map((value: string) => prefixInclusiveConstant(value)));
-    }
+    const kind: BareKind | undefined = bareKind(identifierSpelling, options.context);
 
-    return result;
+    return kind === undefined
+        ? {
+              ...common,
+              kind: ParsedIdentifierKind.Invalid,
+              isQuoted: false,
+              reason: "Not an identifier in this context",
+          }
+        : { ...common, kind, isQuoted: false };
 }
 
-// An identifier can have multiple forms:
-// - Regular: `foo`
-// - Regular with quotes: `#""foo""`
-// - Regular with required quotes: `#""foo bar""`
-//    - Regular with required quotes is used when the identifier has spaces or special characters,
-//      and when generalized identifiers are not allowed.
-// - Generalized: `foo bar`
-// - Generalized with quotes: `#""foo bar""`
-// - Invalid: `foo..bar`
-export function getIdentifierKind(text: string, options?: CommonIdentifierUtilsOptions): IdentifierKind {
-    const allowGeneralizedIdentifier: boolean =
-        options?.allowGeneralizedIdentifier ?? DefaultAllowGeneralizedIdentifier;
-
-    if (isRegularIdentifier(text, options)) {
-        return IdentifierKind.Regular;
-    } else if (allowGeneralizedIdentifier && isGeneralizedIdentifier(text)) {
-        return IdentifierKind.Generalized;
+function bareKind(text: string, context: IdentifierContext): BareKind | undefined {
+    if (isRegularIdentifier(text) && !KeywordUtils.isKeyword(text) && text !== "null") {
+        return ParsedIdentifierKind.Regular;
     }
-    // If the identifier is quoted it's either:
-    // - a regular identifier with quotes,
-    // - a generalized identifier with quotes,
-    else if (isQuotedIdentifier(text)) {
-        const stripped: string = stripQuotes(text);
 
-        if (isRegularIdentifier(stripped, options)) {
-            return IdentifierKind.RegularWithQuotes;
-        } else if (isGeneralizedIdentifier(stripped) && allowGeneralizedIdentifier) {
-            return IdentifierKind.GeneralizedWithQuotes;
-        } else {
-            return IdentifierKind.RegularWithRequiredQuotes;
+    return context === IdentifierContext.FieldName &&
+        isGeneralizedIdentifier(text) &&
+        isWritableGeneralizedIdentifier(text)
+        ? ParsedIdentifierKind.Generalized
+        : undefined;
+}
+
+// The generalized shape check alone also matches padding and unlexable words (e.g. `.a` or `0x`).
+function isWritableGeneralizedIdentifier(text: string): boolean {
+    if (text.trim() !== text) {
+        return false;
+    }
+
+    return text.split(/ +/).every((word: string) => {
+        let index: number = 0;
+
+        while (index < word.length) {
+            const identifierLength: number | undefined = getIdentifierLength(word, index, {
+                allowTrailingPeriod: true,
+            });
+
+            if (identifierLength !== undefined) {
+                index += identifierLength;
+
+                continue;
+            }
+
+            const rest: string = word.slice(index);
+            const pattern: RegExp = /^0x/i.test(rest) ? Pattern.Hex : Pattern.Numeric;
+            const length: number | undefined = StringUtils.regexMatchLength(pattern, word, index);
+
+            if (length === undefined || (rest.startsWith(".") && !/^\.[1-9]/.test(rest))) {
+                return false;
+            }
+
+            index += length;
         }
-    } else {
-        return IdentifierKind.Invalid;
+
+        return true;
+    });
+}
+
+// Returns the identifier portion, never the reference prefix. Do not decode source escapes.
+export function getNormalizedSourceSpelling(parsed: TParsedIdentifier): string | undefined {
+    switch (parsed.kind) {
+        case ParsedIdentifierKind.Quoted:
+            return bareKind(parsed.bodySpelling, parsed.context) === undefined
+                ? parsed.identifierSpelling
+                : parsed.bodySpelling;
+        case ParsedIdentifierKind.Regular:
+        case ParsedIdentifierKind.Generalized:
+            return parsed.identifierSpelling;
+        case ParsedIdentifierKind.HashReference:
+            return AllowedHashKeywords.has(parsed.identifierSpelling) ? parsed.identifierSpelling : undefined;
+        case ParsedIdentifierKind.Invalid:
+            return undefined;
+        default:
+            throw Assert.isNever(parsed);
     }
 }
 
-// I'd prefer if this was internal, but it's used by the lexer so it's marked as public.
+export function getIdentifierLookupKey(parsed: TParsedIdentifier): string | undefined {
+    switch (parsed.kind) {
+        case ParsedIdentifierKind.Quoted:
+            return TextUtils.isValidQuotedTextBody(parsed.bodySpelling)
+                ? TextUtils.unescape(parsed.bodySpelling)
+                : undefined;
+        case ParsedIdentifierKind.Regular:
+        case ParsedIdentifierKind.Generalized:
+            return parsed.identifierSpelling;
+        case ParsedIdentifierKind.HashReference:
+        case ParsedIdentifierKind.Invalid:
+            return undefined;
+        default:
+            throw Assert.isNever(parsed);
+    }
+}
+
+export function getAllowedIdentifierSpellings(
+    parsed: TParsedIdentifier,
+    options?: { readonly includeInclusive?: boolean },
+): ReadonlyArray<string> {
+    const source: string | undefined = getNormalizedSourceSpelling(parsed);
+    let forms: string[];
+
+    if (source === undefined) {
+        return [];
+    } else if (parsed.kind === ParsedIdentifierKind.HashReference) {
+        return [source];
+    } else if (parsed.kind === ParsedIdentifierKind.Quoted) {
+        if (!TextUtils.isValidQuotedTextBody(parsed.bodySpelling)) {
+            return [];
+        }
+
+        forms = source === parsed.bodySpelling ? [parsed.identifierSpelling, source] : [parsed.identifierSpelling];
+    } else {
+        forms =
+            parsed.kind === ParsedIdentifierKind.Generalized
+                ? [makeQuoted(source), source]
+                : [source, makeQuoted(source)];
+    }
+
+    if (!options?.includeInclusive) {
+        return forms;
+    }
+
+    // A generalized field spelling may need its quotes back in an inclusive reference.
+    const referenceForms: string[] = forms.filter(
+        (form: string) => isQuotedIdentifier(form) || bareKind(form, IdentifierContext.Reference) !== undefined,
+    );
+
+    return forms.concat(referenceForms.map(prefixInclusiveConstant));
+}
+
 // Returns the length of the identifier starting at the given index.
 export function getIdentifierLength(
     text: string,
     index: number,
-    options?: CommonIdentifierUtilsOptions,
+    options?: { readonly allowTrailingPeriod?: boolean },
 ): number | undefined {
     const allowTrailingPeriod: boolean = options?.allowTrailingPeriod ?? DefaultAllowTrailingPeriod;
     const startingIndex: number = index;
@@ -198,71 +279,20 @@ export function getIdentifierLength(
     return index !== startingIndex ? index - startingIndex : undefined;
 }
 
-// Removes the quotes from a quoted identifier if possible.
-// When given an invalid identifier, returns undefined.
-export function getNormalizedIdentifier(text: string, options?: CommonIdentifierUtilsOptions): string | undefined {
-    if (AllowedHashKeywords.has(text)) {
-        return text;
-    }
-
-    const allowGeneralizedIdentifier: boolean =
-        options?.allowGeneralizedIdentifier ?? DefaultAllowGeneralizedIdentifier;
-
-    const quotedAndUnquoted: TQuotedAndUnquoted = getQuotedAndUnquoted(text, options);
-
-    switch (quotedAndUnquoted.identifierKind) {
-        case IdentifierKind.Regular:
-        case IdentifierKind.RegularWithQuotes:
-            return quotedAndUnquoted.withoutQuotes;
-
-        case IdentifierKind.GeneralizedWithQuotes:
-        case IdentifierKind.Generalized:
-            return allowGeneralizedIdentifier ? quotedAndUnquoted.withoutQuotes : undefined;
-
-        case IdentifierKind.Invalid:
-            return undefined;
-
-        case IdentifierKind.RegularWithRequiredQuotes:
-            return quotedAndUnquoted.withQuotes;
-
-        default:
-            throw Assert.isNever(quotedAndUnquoted);
-    }
-}
-
 // Returns true only when the entire text is one quoted identifier, including doubled quote escapes.
 export function isQuotedIdentifier(text: string): boolean {
     return findQuotedIdentifierQuotes(text, 0)?.indexEnd === text.length;
 }
 
-type TQuotedAndUnquoted =
-    | {
-          readonly identifierKind: IdentifierKind.Generalized;
-          readonly withQuotes: string;
-          readonly withoutQuotes: string;
-      }
-    | {
-          readonly identifierKind: IdentifierKind.GeneralizedWithQuotes;
-          readonly withQuotes: string;
-          readonly withoutQuotes: string;
-      }
-    | {
-          readonly identifierKind: IdentifierKind.Invalid;
-      }
-    | {
-          readonly identifierKind: IdentifierKind.Regular;
-          readonly withQuotes: string;
-          readonly withoutQuotes: string;
-      }
-    | {
-          readonly identifierKind: IdentifierKind.RegularWithQuotes;
-          readonly withQuotes: string;
-          readonly withoutQuotes: string;
-      }
-    | {
-          readonly identifierKind: IdentifierKind.RegularWithRequiredQuotes;
-          readonly withQuotes: string;
-      };
+// The input is a lookup key, not already-quoted source.
+export function quoteIdentifier(lookupKey: string): string {
+    return makeQuoted(TextUtils.escape(lookupKey));
+}
+
+// When rendering a stored field name, produce valid M source without treating the name itself as source spelling.
+export function formatFieldName(name: string): string {
+    return bareKind(name, IdentifierContext.FieldName) === undefined ? quoteIdentifier(name) : name;
+}
 
 const enum IdentifierRegexpState {
     Done = "Done",
@@ -320,55 +350,6 @@ function getGeneralizedIdentifierLength(text: string, index: number): number | u
     return index !== startingIndex ? index - startingIndex : undefined;
 }
 
-// Returns the quoted and unquoted versions of the identifier (if applicable).
-function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptions): TQuotedAndUnquoted {
-    const identifierKind: IdentifierKind = getIdentifierKind(text, options);
-
-    switch (identifierKind) {
-        case IdentifierKind.Generalized:
-            return {
-                identifierKind,
-                withoutQuotes: text,
-                withQuotes: makeQuoted(text),
-            };
-
-        case IdentifierKind.GeneralizedWithQuotes:
-            return {
-                identifierKind,
-                withoutQuotes: stripQuotes(text),
-                withQuotes: text,
-            };
-
-        case IdentifierKind.Invalid:
-            return {
-                identifierKind,
-            };
-
-        case IdentifierKind.RegularWithQuotes:
-            return {
-                identifierKind,
-                withoutQuotes: stripQuotes(text),
-                withQuotes: text,
-            };
-
-        case IdentifierKind.RegularWithRequiredQuotes:
-            return {
-                identifierKind,
-                withQuotes: text,
-            };
-
-        case IdentifierKind.Regular:
-            return {
-                identifierKind,
-                withoutQuotes: text,
-                withQuotes: makeQuoted(text),
-            };
-
-        default:
-            throw Assert.isNever(identifierKind);
-    }
-}
-
 function makeQuoted(text: string): string {
     return `#"${text}"`;
 }
@@ -381,8 +362,8 @@ function isGeneralizedIdentifier(text: string): boolean {
     return text.length > 0 && getGeneralizedIdentifierLength(text, 0) === text.length;
 }
 
-function isRegularIdentifier(text: string, options?: CommonIdentifierUtilsOptions): boolean {
-    return text.length > 0 && getIdentifierLength(text, 0, options) === text.length;
+function isRegularIdentifier(text: string): boolean {
+    return text.length > 0 && getIdentifierLength(text, 0, { allowTrailingPeriod: true }) === text.length;
 }
 
 function stripQuotes(text: string): string {
@@ -390,7 +371,6 @@ function stripQuotes(text: string): string {
 }
 
 const DefaultAllowTrailingPeriod: boolean = false;
-const DefaultAllowGeneralizedIdentifier: boolean = false;
 
 const AllowedHashKeywords: ReadonlySet<string> = new Set([
     KeywordKind.HashBinary,

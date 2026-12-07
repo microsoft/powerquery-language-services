@@ -420,22 +420,25 @@ function findLeafIdentifier(
             result = {
                 node: identifier,
                 isRecursive: false,
-                normalizedLiteral: IdentifierUtils.assertNormalizedIdentifier(identifier.literal, {
-                    allowGeneralizedIdentifier: identifier.kind === Ast.NodeKind.GeneralizedIdentifier,
-                    allowTrailingPeriod: true,
-                }),
+                normalizedLiteral: Assert.asDefined(
+                    IdentifierUtils.getNormalizedSourceSpelling(
+                        IdentifierUtils.parseIdentifier(identifier.literal, {
+                            context: activeIdentifierContext(identifier),
+                        }),
+                    ),
+                ),
                 normalizedRecursiveLiteral: undefined,
             };
 
             break;
 
         case Ast.NodeKind.IdentifierExpression: {
-            const normalizedLiteral: string = IdentifierUtils.assertNormalizedIdentifier(
-                identifier.identifier.literal,
-                {
-                    allowGeneralizedIdentifier: false,
-                    allowTrailingPeriod: true,
-                },
+            const normalizedLiteral: string = Assert.asDefined(
+                IdentifierUtils.getNormalizedSourceSpelling(
+                    IdentifierUtils.parseIdentifier(identifier.identifier.literal, {
+                        context: IdentifierUtils.IdentifierContext.Reference,
+                    }),
+                ),
             );
 
             result = {
@@ -452,6 +455,20 @@ function findLeafIdentifier(
     }
 
     return result;
+}
+
+function activeIdentifierContext(
+    identifier: Ast.Identifier | Ast.GeneralizedIdentifier,
+): IdentifierUtils.IdentifierContext {
+    if (identifier.kind === Ast.NodeKind.GeneralizedIdentifier) {
+        return IdentifierUtils.IdentifierContext.FieldName;
+    } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Parameter) {
+        return IdentifierUtils.IdentifierContext.Parameter;
+    } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Key) {
+        return IdentifierUtils.IdentifierContext.LetBinding;
+    }
+
+    return IdentifierUtils.IdentifierContext.Reference;
 }
 
 function isInKey(ancestry: ReadonlyArray<TXorNode>): boolean {

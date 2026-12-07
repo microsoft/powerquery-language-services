@@ -164,7 +164,11 @@ function createAutocompleteItem(
     return {
         jaroWinklerScore,
         kind: CompletionItemKind.Field,
-        label: IdentifierUtils.assertNormalizedIdentifier(label, { allowGeneralizedIdentifier: true }),
+        label: Assert.asDefined(
+            IdentifierUtils.getNormalizedSourceSpelling(
+                IdentifierUtils.parseIdentifier(label, { context: IdentifierUtils.IdentifierContext.FieldName }),
+            ),
+        ),
         powerQueryType,
         textEdit: textEditRange ? TextEdit.replace(textEditRange, label) : undefined,
     };

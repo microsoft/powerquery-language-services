@@ -1,13 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, IdentifierUtils, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapUtils, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { MapUtils } from "@microsoft/powerquery-parser";
 
+import { fieldMapSpelling, inspectFieldType } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
-import { inspectFieldType } from "./common";
 import { InspectTypeState } from "../inspectTypeState";
 
 // A field selection/projection is an operation done on some value.
@@ -58,11 +58,10 @@ export async function inspectTypeFieldSelector(
             Ast.NodeKind.Constant,
         ) !== undefined;
 
-    const result: Type.TPowerQueryType = getFieldSelectorType(
-        fieldType,
-        IdentifierUtils.assertNormalizedIdentifier(fieldName.literal, { allowGeneralizedIdentifier: true }),
-        isOptional,
-    );
+    const key: string | undefined = fieldMapSpelling(fieldName.literal);
+
+    const result: Type.TPowerQueryType =
+        key === undefined ? Type.UnknownInstance : getFieldSelectorType(fieldType, key, isOptional);
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
 

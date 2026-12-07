@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -14,6 +14,15 @@ import { assertGetOrCreateNodeScope, inspectXor } from "../common";
 import { EachScopeItem, ScopeItemKind, ScopeUtils } from "../../../scope";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
 import { InspectTypeState } from "../inspectTypeState";
+
+// Field maps expose printable M spellings. Decode for equality before selecting the map spelling.
+export function fieldMapSpelling(source: string): string | undefined {
+    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(
+        IdentifierUtils.parseIdentifier(source, { context: IdentifierUtils.IdentifierContext.FieldName }),
+    );
+
+    return key === undefined ? undefined : IdentifierUtils.formatFieldName(key);
+}
 
 // A field selection/projection is an operation a target value,
 // where the target is either an EachExpression or a RecursivePrimaryExpression.

@@ -3,7 +3,7 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, IdentifierExpressionUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, AstUtils, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstXorNode,
     NodeIdMap,
@@ -227,7 +227,11 @@ async function dereferenceScopeItem(
                         }
                         // Else if it's a recursive scopeItem and we ARE looking for a recursive scopeItem,
                         // then we're done.
-                        else if (currentIdentifierLiteral.startsWith("@")) {
+                        else if (
+                            IdentifierUtils.parseIdentifierReference(currentIdentifierLiteral, {
+                                context: IdentifierUtils.IdentifierContext.Reference,
+                            }).isInclusive
+                        ) {
                             return onRecursiveIdentifierLiteral(
                                 dereferencedPath,
                                 currentXorNode,
@@ -326,11 +330,27 @@ function onIdentifierNotInScope(
     inspectionSettings: InspectionSettings,
     identifierLiteral: string,
 ): PQP.Result<TDereferencedIdentifier[], PQP.CommonError.CommonError> {
-    const externalType: TPowerQueryType | undefined = inspectionSettings.library.externalTypeResolver(
-        ExternalTypeUtils.valueTypeRequest(
-            IdentifierExpressionUtils.assertNormalizedIdentifierExpression(identifierLiteral),
-        ),
-    );
+    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(identifierLiteral, {
+        context: IdentifierUtils.IdentifierContext.Reference,
+    });
+
+    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+
+    // The host resolver on master takes an M spelling, not a decoded lookup key.
+    const spelling: string | undefined =
+        key === undefined || !parsed.isQuoted
+            ? IdentifierUtils.getNormalizedSourceSpelling(parsed)
+            : IdentifierUtils.getNormalizedSourceSpelling(
+                  IdentifierUtils.parseIdentifier(IdentifierUtils.quoteIdentifier(key), {
+                      context: IdentifierUtils.IdentifierContext.Reference,
+                  }),
+              );
+
+    const externalType: TPowerQueryType | undefined =
+        spelling === undefined ||
+        (parsed.kind !== IdentifierUtils.ParsedIdentifierKind.HashReference && key === undefined)
+            ? undefined
+            : inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(spelling));
 
     const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined = externalType
         ? {

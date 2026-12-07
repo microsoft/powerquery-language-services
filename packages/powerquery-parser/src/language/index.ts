@@ -1,7 +1,6 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-export * as IdentifierExpressionUtils from "./identifierExpressionUtils";
 export * as IdentifierUtils from "./identifierUtils";
 export * as TextUtils from "./textUtils";
 import * as Comment from "./comment";

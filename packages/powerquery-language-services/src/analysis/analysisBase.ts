@@ -2,20 +2,8 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser/lib/powerquery-parser";
-import {
-    Assert,
-    CommonError,
-    ICancellationToken,
-    Result,
-    ResultUtils,
-    StringUtils,
-} from "@microsoft/powerquery-parser";
-import {
-    Ast,
-    IdentifierUtils,
-    KeywordUtils,
-    TextUtils,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Assert, CommonError, ICancellationToken, Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { Ast, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstNodeById,
     ChildIdsById,
@@ -41,6 +29,7 @@ import {
 import type { TextDocument, TextEdit } from "vscode-languageserver-textdocument";
 import { Trace, TraceConstant, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
+import * as ScopeUtils from "../inspection/scope/scopeUtils";
 import { ActiveNodeUtils, TActiveLeafIdentifier, TActiveNode, TypeCache } from "../inspection";
 import type {
     AutocompleteItemProviderContext,
@@ -53,12 +42,6 @@ import type {
     SignatureProviderContext,
 } from "../providers/commonTypes";
 import { CommonTypesUtils, Inspection, InspectionSettings, InspectionUtils, PositionUtils } from "..";
-import {
-    findDirectUpperScopeExpression,
-    findScopeItemByLiteral,
-    scopeCreatorIdentifier,
-    TScopeItem,
-} from "../inspection/scope/scopeUtils";
 import { LanguageAutocompleteItemProvider, LibraryProvider, LocalDocumentProvider } from "../providers";
 import type { Analysis } from "./analysis";
 import type { AnalysisSettings } from "./analysisSettings";
@@ -533,14 +516,14 @@ export class AnalysisBase implements Analysis {
                             scopeById,
                         );
 
-                        const scopeItem: Inspection.TScopeItem | undefined = findScopeItemByLiteral(
+                        const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
                             nodeScope,
                             leafIdentifier.normalizedLiteral,
                         );
 
                         if (scopeItem) {
                             const valueCreatorSearch: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                                scopeCreatorIdentifier(scopeItem);
+                                ScopeUtils.scopeCreatorIdentifier(scopeItem);
 
                             if (valueCreatorSearch?.kind === Ast.NodeKind.Identifier) {
                                 if (
@@ -588,22 +571,14 @@ export class AnalysisBase implements Analysis {
                 );
             }
 
-            const isQuoted: boolean =
-                newName.startsWith('#"') && StringUtils.findQuotes(newName, 1)?.indexEnd === newName.length;
+            const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
+                context: IdentifierUtils.IdentifierContext.LetBinding,
+            });
 
-            const isReservedName: boolean = newName === "null" || KeywordUtils.isKeyword(newName);
-
-            let replacementText: string;
-
-            if (
-                isQuoted ||
-                (IdentifierUtils.getIdentifierKind(newName) === IdentifierUtils.IdentifierKind.Regular &&
-                    !isReservedName)
-            ) {
-                replacementText = newName;
-            } else {
-                replacementText = `#"${TextUtils.escape(newName)}"`;
-            }
+            const replacementText: string =
+                IdentifierUtils.getIdentifierLookupKey(parsed) === undefined
+                    ? IdentifierUtils.quoteIdentifier(newName)
+                    : parsed.identifierSpelling;
 
             const result: TextEdit[] = identifiersToBeEdited.map((one: Ast.Identifier | Ast.GeneralizedIdentifier) => ({
                 range: PositionUtils.rangeFromTokenRange(one.tokenRange),
@@ -905,7 +880,10 @@ export class AnalysisBase implements Analysis {
         const childIdsById: ChildIdsById = nodeIdMapCollection.childIdsById;
         const originLiteral: string = valueCreator.literal;
 
-        const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(nodeIdMapCollection, valueCreator.id);
+        const entry: Ast.TNode | undefined = ScopeUtils.findDirectUpperScopeExpression(
+            nodeIdMapCollection,
+            valueCreator.id,
+        );
 
         if (entry) {
             const allIdentifierIdSet: Set<number> =
@@ -982,10 +960,13 @@ export class AnalysisBase implements Analysis {
                             oneIdentifierNode.id,
                         );
 
-                        const theScopeItem: TScopeItem | undefined = findScopeItemByLiteral(theScope, originLiteral);
+                        const theScopeItem: ScopeUtils.TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
+                            theScope,
+                            originLiteral,
+                        );
 
                         const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                            scopeCreatorIdentifier(theScopeItem);
+                            ScopeUtils.scopeCreatorIdentifier(theScopeItem);
 
                         return theCreatorIdentifier && theCreatorIdentifier.id === valueCreator.id;
                     } else if (

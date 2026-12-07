@@ -14,6 +14,7 @@ import { FieldSpecificationKeyValuePair } from "@microsoft/powerquery-parser/lib
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { InspectionTraceConstant, TraceUtils } from "../../..";
+import { fieldMapSpelling } from "./inspectTypeField/common";
 import { inspectTypeFieldSpecification } from "./inspectTypeFieldSpecification";
 import { InspectTypeState } from "./inspectTypeState";
 
@@ -40,10 +41,10 @@ export async function examineFieldSpecificationList(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.nodeIdMapCollection;
 
-    const fields: ReadonlyArray<[string, Type.TPowerQueryType]> = await ArrayUtils.mapAsync(
+    const fields: ReadonlyArray<[string | undefined, Type.TPowerQueryType]> = await ArrayUtils.mapAsync(
         NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
         async (fieldSpecification: FieldSpecificationKeyValuePair) => [
-            fieldSpecification.normalizedKeyLiteral,
+            fieldMapSpelling(fieldSpecification.keyLiteral),
             await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
         ],
     );
@@ -52,7 +53,12 @@ export async function examineFieldSpecificationList(
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
     const result: ExaminedFieldSpecificationList = {
-        fields: new Map(fields),
+        fields: new Map(
+            fields.filter(
+                (entry: [string | undefined, Type.TPowerQueryType]): entry is [string, Type.TPowerQueryType] =>
+                    entry[0] !== undefined,
+            ),
+        ),
         isOpen,
     };
 

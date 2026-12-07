@@ -119,10 +119,11 @@ export function getDefinition(
     libraryDefinitions: LibraryDefinitions,
     identifierLiteral: string,
 ): TLibraryDefinition | undefined {
-    const identifiers: ReadonlySet<string> = new Set([
-        identifierLiteral,
-        ...IdentifierUtils.getAllowedIdentifiers(identifierLiteral),
-    ]);
+    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(identifierLiteral, {
+        context: IdentifierUtils.IdentifierContext.Reference,
+    });
+
+    const identifiers: ReadonlySet<string> = new Set(IdentifierUtils.getAllowedIdentifierSpellings(parsed));
 
     // Resolve aliases within each library so static definitions retain precedence.
     for (const identifier of identifiers) {

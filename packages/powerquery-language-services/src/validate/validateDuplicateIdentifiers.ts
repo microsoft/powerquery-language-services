@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
+import { Ast, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DocumentUri } from "vscode-languageserver-types";
 import {
     NodeIdMap,
@@ -9,7 +10,6 @@ import {
     NodeIdMapUtils,
     TXorNode,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { ICancellationToken } from "@microsoft/powerquery-parser";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -249,7 +249,11 @@ function validateDuplicateIdentifiersForKeyValuePair(
             const knownFieldByKey: Map<string, NodeIdMapIterator.TKeyValuePair> = new Map();
 
             for (const field of iterNodeFactory(nodeIdMapCollection, node)) {
-                const keyLiteral: string = field.normalizedKeyLiteral;
+                const keyLiteral: string | undefined = IdentifierUtils.getIdentifierLookupKey(field.parsedKey);
+
+                if (keyLiteral === undefined) {
+                    continue;
+                }
 
                 const duplicateFields: NodeIdMapIterator.TKeyValuePair[] | undefined =
                     duplicateFieldsByKey.get(keyLiteral);

@@ -5,6 +5,7 @@ import "mocha";
 import { expect } from "chai";
 
 import { ArrayUtils, Assert, DefaultSettings, Language, MapUtils, Parser, Task, TaskUtils } from "../../../src";
+import { Ast, IdentifierUtils } from "../../../src/language";
 import { FieldSpecificationKeyValuePair, RecordKeyValuePair } from "../../../src/parser/nodeIdMap/nodeIdMapIterator";
 import {
     NodeIdMap,
@@ -16,7 +17,6 @@ import {
     XorNodeUtils,
 } from "../../../src/parser";
 import { AssertTestUtils } from "../../testUtils";
-import { Ast } from "../../../src/language";
 
 describe("nodeIdMapIterator", () => {
     it(`iterFieldSpecficationList`, async () => {
@@ -48,7 +48,7 @@ describe("nodeIdMapIterator", () => {
         );
 
         expect(firstKeyValuePair.optional).to.equal(undefined);
-        expect(firstKeyValuePair.normalizedKeyLiteral).to.equal("foo");
+        expect(firstKeyValuePair.parsedKey.identifierSpelling).to.equal("foo");
 
         const secondKeyValuePair: FieldSpecificationKeyValuePair = ArrayUtils.assertGet(
             fieldSpecificationKeyValuePairs,
@@ -56,7 +56,7 @@ describe("nodeIdMapIterator", () => {
         );
 
         expect(Boolean(secondKeyValuePair.optional)).to.equal(true);
-        expect(secondKeyValuePair.normalizedKeyLiteral).to.equal("bar");
+        expect(secondKeyValuePair.parsedKey.identifierSpelling).to.equal("bar");
     });
 
     describe(`iterFunctionExpressionParameters`, () => {
@@ -216,7 +216,13 @@ describe("nodeIdMapIterator", () => {
             expect(recordKeyValuePairs.length).to.equal(1);
 
             const keyValuePair: RecordKeyValuePair = ArrayUtils.assertGet(recordKeyValuePairs, 0);
-            expect(keyValuePair.normalizedKeyLiteral).to.equal("foo");
+
+            expect(keyValuePair.parsedKey).to.deep.include({
+                context: IdentifierUtils.IdentifierContext.FieldName,
+                kind: IdentifierUtils.ParsedIdentifierKind.Quoted,
+                identifierSpelling: '#"foo"',
+                bodySpelling: "foo",
+            });
         });
     });
 
@@ -245,7 +251,7 @@ describe("nodeIdMapIterator", () => {
         );
 
         expect(firstKeyValuePair.optional).to.equal(undefined);
-        expect(firstKeyValuePair.normalizedKeyLiteral).to.equal("foo");
+        expect(firstKeyValuePair.parsedKey.identifierSpelling).to.equal("foo");
 
         const secondKeyValuePair: FieldSpecificationKeyValuePair = ArrayUtils.assertGet(
             fieldSpecificationKeyValuePairs,
@@ -253,7 +259,7 @@ describe("nodeIdMapIterator", () => {
         );
 
         expect(Boolean(secondKeyValuePair.optional)).to.equal(true);
-        expect(secondKeyValuePair.normalizedKeyLiteral).to.equal("bar");
+        expect(secondKeyValuePair.parsedKey.identifierSpelling).to.equal("bar");
     });
 });
 

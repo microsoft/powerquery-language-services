@@ -7,6 +7,7 @@ import { Assert } from "@microsoft/powerquery-parser";
 import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { InspectionTraceConstant, TraceUtils } from "../../..";
+import { fieldMapSpelling } from "./inspectTypeField/common";
 import { InspectTypeState } from "./inspectTypeState";
 import { inspectXor } from "./common";
 import { TypeStrategy } from "../../../inspectionSettings";
@@ -37,7 +38,11 @@ export async function inspectTypeRecord(
                       await inspectXor(state, keyValuePair.value, trace.id)
                     : Type.UnknownInstance;
 
-                fields.set(keyValuePair.normalizedKeyLiteral, valueType);
+                const key: string | undefined = fieldMapSpelling(keyValuePair.keyLiteral);
+
+                if (key !== undefined) {
+                    fields.set(key, valueType);
+                }
             }
 
             result = {

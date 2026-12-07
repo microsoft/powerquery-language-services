@@ -11,8 +11,8 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
+import { fieldMapSpelling, inspectFieldType } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
-import { inspectFieldType } from "./common";
 import { InspectTypeState } from "../inspectTypeState";
 
 export async function inspectTypeFieldProjection(
@@ -30,10 +30,19 @@ export async function inspectTypeFieldProjection(
     state.cancellationToken?.throwIfCancelled();
     XorNodeUtils.assertIsNodeKind<Ast.FieldProjection>(xorNode, Ast.NodeKind.FieldProjection);
 
-    const projectedFieldLiterals: ReadonlyArray<string> = NodeIdMapIterator.iterFieldProjectionFieldLiterals(
-        state.nodeIdMapCollection,
-        xorNode,
-    );
+    const projectedFieldLiterals: string[] = [];
+
+    for (const spelling of NodeIdMapIterator.iterFieldProjectionFieldLiterals(state.nodeIdMapCollection, xorNode)) {
+        const key: string | undefined = fieldMapSpelling(spelling);
+
+        if (key === undefined) {
+            trace.exit();
+
+            return Type.UnknownInstance;
+        }
+
+        projectedFieldLiterals.push(key);
+    }
 
     const fieldType: Type.TPowerQueryType = await inspectFieldType(state, xorNode, trace.id);
 

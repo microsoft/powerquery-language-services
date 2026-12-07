@@ -135,12 +135,10 @@ export async function readGeneralizedIdentifier(
 
     const literal: string = lexerSnapshot.text.slice(contiguousIdentifierStartIndex, contiguousIdentifierEndIndex);
 
-    const literalKind: IdentifierUtils.IdentifierKind = IdentifierUtils.getIdentifierKind(literal, {
-        allowTrailingPeriod: true,
-        allowGeneralizedIdentifier: true,
-    });
-
-    if (literalKind === IdentifierUtils.IdentifierKind.Invalid) {
+    if (
+        IdentifierUtils.parseIdentifier(literal, { context: IdentifierUtils.IdentifierContext.FieldName }).kind ===
+        IdentifierUtils.ParsedIdentifierKind.Invalid
+    ) {
         trace.exit({
             [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
             [TraceConstant.IsThrowing]: true,

@@ -14,7 +14,7 @@ import { Ast, IdentifierUtils, Type, TypeUtils } from "@microsoft/powerquery-par
 import { ICancellationToken, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
 import { PrimitiveTypeConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/constant/constant";
 
-import { createScopeBindings, mergeScopeMaps, scopeForSelf, scopeMapEntries } from "./scopeBindingsUtils";
+import * as ScopeBindingsUtils from "./scopeBindingsUtils";
 import { DefaultInspectionMaxDepthThreshold, InspectionSettings } from "../../inspectionSettings";
 import { Inspection, InspectionTraceConstant, TraceUtils } from "../..";
 import {
@@ -187,14 +187,14 @@ function assignScopeForNodeId(
 
         if ([Ast.NodeKind.FieldProjection, Ast.NodeKind.FieldSelector].includes(xorNode.node.kind)) {
             const inheritedEachScopeItemEntries: ReadonlyArray<[string, TScopeItem]> = [
-                ...scopeMapEntries(inheritedScope.scopeItemByKey),
+                ...ScopeBindingsUtils.scopeMapEntries(inheritedScope.scopeItemByKey),
             ].filter(([_key, scopeItem]: [string, Inspection.TScopeItem]) => scopeItem.kind === ScopeItemKind.Each);
 
             nodeScope = {
                 createdForNodeId: nodeId,
                 scopeItemByKey: new Map([
                     ...inheritedEachScopeItemEntries,
-                    ...(newEntries === undefined ? [] : scopeMapEntries(newEntries)),
+                    ...(newEntries === undefined ? [] : ScopeBindingsUtils.scopeMapEntries(newEntries)),
                 ]),
             };
 
@@ -205,7 +205,7 @@ function assignScopeForNodeId(
         } else {
             nodeScope = {
                 createdForNodeId: nodeId,
-                scopeItemByKey: mergeScopeMaps(inheritedScope.scopeItemByKey, newEntries),
+                scopeItemByKey: ScopeBindingsUtils.mergeScopeMaps(inheritedScope.scopeItemByKey, newEntries),
             };
 
             traceResult = "created new scope";
@@ -396,7 +396,12 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
 
         const parameterScopeItem: ParameterScopeItem = scopeItemFactoryForParameter(parameter, type);
 
-        for (const scopeKey of IdentifierUtils.getAllowedIdentifiers(parameter.name.literal)) {
+        for (const scopeKey of ScopeBindingsUtils.bindingSpellings(
+            IdentifierUtils.parseIdentifier(parameter.name.literal, {
+                context: IdentifierUtils.IdentifierContext.Parameter,
+            }),
+            false,
+        )) {
             newEntries.set(scopeKey, parameterScopeItem);
         }
     }
@@ -438,9 +443,8 @@ function inspectLetExpression(state: ScopeInspectionState, letExpr: TXorNode, co
         letExpr,
     );
 
-    const bindings: ScopeBindings<LetVariableScopeItem> = createScopeBindings(
+    const bindings: ScopeBindings<LetVariableScopeItem> = ScopeBindingsUtils.createScopeBindings(
         keyValuePairs,
-        { allowRecursive: true },
         scopeItemFactoryForLetVariable,
         state.cancellationToken,
     );
@@ -484,12 +488,8 @@ function inspectRecordExpressionOrRecordLiteral(
         record,
     );
 
-    const bindings: ScopeBindings<RecordFieldScopeItem> = createScopeBindings(
+    const bindings: ScopeBindings<RecordFieldScopeItem> = ScopeBindingsUtils.createScopeBindings(
         keyValuePairs,
-        {
-            allowGeneralizedIdentifier: true,
-            allowRecursive: true,
-        },
         scopeItemFactoryForRecordMember,
         state.cancellationToken,
     );
@@ -513,9 +513,8 @@ function inspectSection(state: ScopeInspectionState, section: TXorNode, correlat
         section,
     );
 
-    const bindings: ScopeBindings<SectionMemberScopeItem> = createScopeBindings(
+    const bindings: ScopeBindings<SectionMemberScopeItem> = ScopeBindingsUtils.createScopeBindings(
         keyValuePairs,
-        { allowRecursive: true },
         scopeItemFactoryForSectionMember,
         state.cancellationToken,
     );
@@ -531,7 +530,7 @@ function inspectSection(state: ScopeInspectionState, section: TXorNode, correlat
             state,
             kvp.value.node.id,
             getParentScope(state, kvp.value.node.id),
-            scopeForSelf(bindings, kvp.key.id),
+            ScopeBindingsUtils.scopeForSelf(bindings, kvp.key.id),
             trace.id,
         );
     }
@@ -560,7 +559,13 @@ function inspectKeyValuePairs<T extends TKeyValuePairScopeItem>(
             continue;
         }
 
-        assignScopeForNodeId(state, kvp.value.node.id, inheritedScope, scopeForSelf(bindings, kvp.key.id), trace.id);
+        assignScopeForNodeId(
+            state,
+            kvp.value.node.id,
+            inheritedScope,
+            ScopeBindingsUtils.scopeForSelf(bindings, kvp.key.id),
+            trace.id,
+        );
     }
 
     trace.exit();
