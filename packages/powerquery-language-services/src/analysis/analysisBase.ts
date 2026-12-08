@@ -575,20 +575,19 @@ export class AnalysisBase implements Analysis {
             }
 
             const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
-                context: ParsedIdentifier.IdentifierContext.LetBinding,
+                context: ParsedIdentifier.IdentifierContext.Parameter,
             });
 
-            const replacementText: string =
-                IdentifierUtils.getIdentifierLookupKey(parsed) === undefined
-                    ? IdentifierUtils.quoteIdentifier(newName)
-                    : parsed.identifierSpelling;
+            const hasLookupKey: boolean = IdentifierUtils.getIdentifierLookupKey(parsed) !== undefined;
+
+            const replacementText: string = hasLookupKey
+                ? parsed.identifierSpelling
+                : IdentifierUtils.quoteIdentifier(newName);
 
             const parameterSpelling: string =
-                IdentifierUtils.getAllowedIdentifierSpellings(
-                    IdentifierUtils.parseIdentifier(replacementText, {
-                        context: ParsedIdentifier.IdentifierContext.Parameter,
-                    }),
-                )[0] ?? replacementText;
+                hasLookupKey && !parsed.isQuoted
+                    ? Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed))
+                    : replacementText;
 
             const result: TextEdit[] = identifiersToBeEdited.map((one: Ast.Identifier | Ast.GeneralizedIdentifier) => ({
                 range: PositionUtils.rangeFromTokenRange(one.tokenRange),

@@ -153,9 +153,7 @@ export function getNormalizedSourceSpelling(parsed: TParsedIdentifier): string |
 export function getIdentifierLookupKey(parsed: TParsedIdentifier): string | undefined {
     switch (parsed.kind) {
         case ParsedIdentifierKind.Quoted:
-            return TextUtils.isValidQuotedTextBody(parsed.bodySpelling)
-                ? TextUtils.unescape(parsed.bodySpelling)
-                : undefined;
+            return TextUtils.unescape(parsed.bodySpelling);
         case ParsedIdentifierKind.Regular:
         case ParsedIdentifierKind.Generalized:
             return parsed.identifierSpelling;
@@ -179,7 +177,7 @@ export function getAllowedIdentifierSpellings(
     } else if (parsed.kind === ParsedIdentifierKind.HashReference) {
         return [source];
     } else if (parsed.kind === ParsedIdentifierKind.Quoted) {
-        if (!TextUtils.isValidQuotedTextBody(parsed.bodySpelling)) {
+        if (getIdentifierLookupKey(parsed) === undefined) {
             return [];
         }
 

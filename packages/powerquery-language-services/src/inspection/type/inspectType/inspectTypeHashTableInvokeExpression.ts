@@ -102,10 +102,10 @@ function definedTableFields(columnsType: Type.TPowerQueryType): Type.OrderedFiel
         }
 
         // Convert the quoted M text literal to its unescaped column name.
-        const fieldName: string = TextUtils.unescape(element.literal.slice(1, -1));
+        const fieldName: string | undefined = TextUtils.unescape(element.literal.slice(1, -1));
 
         // '#table({"Name", "Name"}, {})'
-        if (fields.has(fieldName)) {
+        if (fieldName === undefined || fields.has(fieldName)) {
             return undefined;
         }
 

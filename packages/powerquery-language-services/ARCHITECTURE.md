@@ -293,8 +293,9 @@ Rename uses these creator relationships rather than replacing every equal string
 selected declaration, walks identifiers beneath the enclosing scope, and retains references resolving
 to that same creator. It returns document-local `TextEdit[]`; it does not apply edits, produce a
 workspace edit, or perform a host-level rename transaction. When no related set is found, the
-implementation can fall back to an edit for the selected identifier alone. The replacement text is
-the supplied `newName`, so the API is not a complete rename-validation service.
+implementation can fall back to an edit for the selected identifier alone. Rename preserves valid
+explicit quotes and adds quotes when the replacement needs them, including `optional` in a
+parameter declaration. It does not check whether the new name would collide with another binding.
 
 ## Type inference and lazy scope types
 
@@ -657,8 +658,9 @@ complemented by explicit latency/cancellation measurements when those properties
 Parse a whole spelling with `IdentifierUtils.parseIdentifier(spelling, { context })`. Use `FieldName`
 for a record field and `LetBinding` for a let key: `#"Order Total"` has the same lookup key in both
 contexts, but `getNormalizedSourceSpelling` removes the quotes only for the field. The parsed value
-retains the original spelling, including escapes. `getIdentifierLookupKey` validates and decodes
-those escapes for comparison; its result need not be M source.
+retains the original spelling, including escapes. `getIdentifierLookupKey` decodes those escapes
+for comparison using `TextUtils.unescape`, which returns `undefined` on malformed quoted content
+rather than a partially decoded value. The lookup key need not be M source.
 
 Use `parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Reference })` for references.
 Only `Reference` context accepts a leading `@` as syntax; it is not part of the name or proof of
