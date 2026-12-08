@@ -47,15 +47,13 @@ describe(`Jaro-Winkler`, () => {
         expect(calculateJaroWinklers(source, [option])).to.deep.equal([calculateJaroWinkler(source, option), option]);
     });
 
-    it(`pruned suggestion search preserves local-first ordering`, () => {
+    it(`pruned suggestion search accepts the first candidate that ties the baseline`, () => {
         const source: string = "table.addcolumn";
-        const localOptions: ReadonlyArray<string> = ["TABLE.ADDCOLUMN", "unrelated"];
-        const libraryOptions: ReadonlyArray<string> = ["Table.AddColumn", "Table.RemoveColumns"];
-        const libraryResult: [number, string] = calculateJaroWinklers(source, libraryOptions);
-        const expected: [number, string] = calculateJaroWinklers(source, [...localOptions, ...libraryOptions]);
+        const options: ReadonlyArray<string> = ["TABLE.ADDCOLUMN", "Table.AddColumn"];
+        const baselineScore: number = calculateJaroWinkler(source, "Table.AddColumn");
 
-        expect(findJaroWinklerSuggestionWithBaseline(source, localOptions, new Map(), libraryResult, 0.9)).to.equal(
-            expected[0] > 0.9 ? expected[1] : undefined,
+        expect(findJaroWinklerSuggestionWithBaseline(source, options, new Map(), baselineScore, 0.9)).to.equal(
+            "TABLE.ADDCOLUMN",
         );
     });
 
@@ -74,40 +72,38 @@ describe(`Jaro-Winkler`, () => {
             }
         }
 
-        const localOptions: ReadonlyArray<string> = values.filter((_: string, index: number) => index % 2 === 0);
-        const libraryOptions: ReadonlyArray<string> = values.filter((_: string, index: number) => index % 2 === 1);
+        const options: ReadonlyArray<string> = values.filter((_: string, index: number) => index % 2 === 0);
+        const baselineOptions: ReadonlyArray<string> = values.filter((_: string, index: number) => index % 2 === 1);
 
         for (const source of values) {
-            const libraryResult: [number, string] = calculateJaroWinklers(source, libraryOptions);
-            const expected: [number, string] = calculateJaroWinklers(source, [...localOptions, ...libraryOptions]);
+            const [baselineScore]: [number, string] = calculateJaroWinklers(source, baselineOptions);
+            const [score, candidate]: [number, string] = calculateJaroWinklers(source, options);
 
-            expect(findJaroWinklerSuggestionWithBaseline(source, localOptions, new Map(), libraryResult, 0.9)).to.equal(
-                expected[0] > 0.9 ? expected[1] : undefined,
+            expect(findJaroWinklerSuggestionWithBaseline(source, options, new Map(), baselineScore, 0.9)).to.equal(
+                score > 0.9 && score >= baselineScore ? candidate : undefined,
             );
         }
     });
 
-    it("preserves exhaustive selection at floating-point tie and threshold boundaries", () => {
+    it("matches direct scoring at floating-point tie and threshold boundaries", () => {
         for (let sourceLength: number = 1; sourceLength <= 20; sourceLength += 1) {
             const source: string = "a".repeat(sourceLength);
 
             for (let optionLength: number = sourceLength + 1; optionLength <= 200; optionLength += 1) {
-                const local: string = "A".repeat(optionLength);
-                const library: string = "a".repeat(optionLength);
-                const baseline: [number, string] = calculateJaroWinklers(source, [library]);
-                const exhaustive: [number, string] = calculateJaroWinklers(source, [local, library]);
+                const option: string = "A".repeat(optionLength);
+                const score: number = calculateJaroWinkler(source, option);
                 const cache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
 
-                for (const threshold of [0.9, exhaustive[0], exhaustive[0] - Number.EPSILON]) {
-                    const expected: string | undefined = exhaustive[0] > threshold ? exhaustive[1] : undefined;
+                for (const threshold of [0.9, score, score - Number.EPSILON]) {
+                    const expected: string | undefined = score > threshold ? option : undefined;
 
                     for (const scoreCache of [undefined, cache]) {
                         expect(
                             findJaroWinklerSuggestionWithBaseline(
                                 source,
-                                [local],
+                                [option],
                                 new Map(),
-                                baseline,
+                                score,
                                 threshold,
                                 scoreCache,
                             ),
@@ -133,9 +129,9 @@ describe(`Jaro-Winkler`, () => {
                 const source: string = option.slice(0, -1);
                 const expected: [number, string] = calculateJaroWinklers(source, [option]);
 
-                expect(
-                    findJaroWinklerSuggestionWithBaseline(source, [option], normalizedByValue, [0, ""], 0.9),
-                ).to.equal(expected[0] > 0.9 ? expected[1] : undefined);
+                expect(findJaroWinklerSuggestionWithBaseline(source, [option], normalizedByValue, 0, 0.9)).to.equal(
+                    expected[0] > 0.9 ? expected[1] : undefined,
+                );
 
                 expect(normalizedByValue.get(source)).to.equal(source.toLowerCase());
                 expect(normalizedByValue.get(option)).to.equal(option.toLowerCase());
@@ -144,21 +140,17 @@ describe(`Jaro-Winkler`, () => {
     });
 
     describe(`bounded score cache`, () => {
-        it(`reuses normalized pairs across scopes without retaining spelling or tie order`, () => {
+        it(`reuses normalized pairs across searches without retaining spelling or tie order`, () => {
             const cache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
             const normalizedByValue: Map<string, string> = new Map();
-            const baseline: [number, string] = [1, "Table.AddColumn"];
-            const firstScope: Map<string, undefined> = new Map([["TABLE.ADDCOLUMN", undefined]]);
-
-            const secondScope: Map<string, undefined> = new Map([
-                ["table.addcolumn", undefined],
-                ["TABLE.ADDCOLUMN", undefined],
-            ]);
+            const baseline: number = 1;
+            const firstOptions: ReadonlyArray<string> = ["TABLE.ADDCOLUMN"];
+            const secondOptions: ReadonlyArray<string> = ["table.addcolumn", "TABLE.ADDCOLUMN"];
 
             expect(
                 findJaroWinklerSuggestionWithBaseline(
                     "Table.AddColumn",
-                    firstScope.keys(),
+                    firstOptions,
                     normalizedByValue,
                     baseline,
                     0.9,
@@ -176,7 +168,7 @@ describe(`Jaro-Winkler`, () => {
             expect(
                 findJaroWinklerSuggestionWithBaseline(
                     "TABLE.ADDCOLUMN",
-                    secondScope.keys(),
+                    secondOptions,
                     normalizedByValue,
                     baseline,
                     0.9,
@@ -191,17 +183,15 @@ describe(`Jaro-Winkler`, () => {
             const cache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
 
             for (const [baseline, threshold] of [
-                [[1, "library"], 0.9],
-                [[-1, ""], 1],
-            ] as ReadonlyArray<[[number, string], number]>) {
+                [1, 0.9],
+                [-1, 1],
+            ]) {
                 findJaroWinklerSuggestionWithBaseline(source, [option], new Map(), baseline, threshold, cache);
 
                 expect(cache.get(source, option)).to.equal(undefined);
             }
 
-            expect(findJaroWinklerSuggestionWithBaseline(source, [option], new Map(), [-1, ""], 0, cache)).to.equal(
-                option,
-            );
+            expect(findJaroWinklerSuggestionWithBaseline(source, [option], new Map(), -1, 0, cache)).to.equal(option);
 
             expect(cache.get(source, option)).to.equal(calculateJaroWinkler(source, option));
         });
@@ -209,7 +199,7 @@ describe(`Jaro-Winkler`, () => {
         it(`reuses zero scores and applies the threshold strictly`, () => {
             const cache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
 
-            expect(findJaroWinklerSuggestionWithBaseline("aa", ["bb"], new Map(), [-1, ""], -1, cache)).to.equal("bb");
+            expect(findJaroWinklerSuggestionWithBaseline("aa", ["bb"], new Map(), -1, -1, cache)).to.equal("bb");
 
             expect(cache.get("aa", "bb")).to.equal(0);
 
@@ -217,11 +207,9 @@ describe(`Jaro-Winkler`, () => {
                 throw new Error("Unexpected zero-score recomputation");
             };
 
-            expect(findJaroWinklerSuggestionWithBaseline("AA", ["BB"], new Map(), [-1, ""], 0, cache)).to.equal(
-                undefined,
-            );
+            expect(findJaroWinklerSuggestionWithBaseline("AA", ["BB"], new Map(), -1, 0, cache)).to.equal(undefined);
 
-            expect(findJaroWinklerSuggestionWithBaseline("AA", ["BB"], new Map(), [-1, ""], -1, cache)).to.equal("BB");
+            expect(findJaroWinklerSuggestionWithBaseline("AA", ["BB"], new Map(), -1, -1, cache)).to.equal("BB");
         });
 
         it(`clears all pairs at capacity and counts distinct pairs rather than writes`, () => {
@@ -270,12 +258,7 @@ describe(`Jaro-Winkler`, () => {
                 "a\0b",
             ];
 
-            const baselines: ReadonlyArray<[number, string]> = [
-                [-1, ""],
-                [0.9, "library"],
-                [1, "LIBRARY"],
-                [1.2, "other"],
-            ];
+            const baselines: ReadonlyArray<number> = [-1, 0.9, 1, 1.2];
 
             for (let round: number = 0; round < 4; round += 1) {
                 const options: ReadonlyArray<string> = round % 2 ? [...values].reverse() : values;

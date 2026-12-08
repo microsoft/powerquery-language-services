@@ -78,13 +78,6 @@ describe("IdentifierUtils", () => {
             expect(getNormalizedIdentifier(quoted)).to.equal("@foo");
             const inclusive: ParsedIdentifier.TParsedIdentifier = parseIdentifier("@foo", reference);
             expect(getAllowedIdentifierSpellings(inclusive)).to.deep.equal(["foo", '#"foo"']);
-
-            expect(getAllowedIdentifierSpellings(inclusive, { includeInclusive: true })).to.deep.equal([
-                "foo",
-                '#"foo"',
-                "@foo",
-                '@#"foo"',
-            ]);
         });
 
         it("rejects misplaced or repeated prefixes without changing the source", () => {

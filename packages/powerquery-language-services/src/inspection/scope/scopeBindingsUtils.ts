@@ -68,14 +68,19 @@ export function scopeForSelf<T extends TKeyValuePairScopeItem>(
         ordinary = remaining;
     }
 
-    let self: BindingScopeMap<T>["self"];
+    let recursive: T | undefined;
 
     if (base.get(binding.key) === binding.nonRecursive) {
         binding.recursive ??= { ...binding.nonRecursive, isRecursive: true };
-        self = { key: binding.key, recursive: binding.recursive };
+        recursive = binding.recursive;
     }
 
-    return { kind: ScopeMapKind.Binding, base, ordinary, self };
+    return {
+        kind: ScopeMapKind.Binding,
+        base,
+        ordinary,
+        self: recursive === undefined ? undefined : { key: binding.key, recursive },
+    };
 }
 
 export function mergeScopeMaps<T extends object>(parent: ScopeMap<T>, own: ScopeMap<T>): ScopeMap<T> {
@@ -134,8 +139,8 @@ export function scopeMapHas<T extends object>(scope: ScopeMap<T>, spelling: stri
     return scopeMapGet(scope, spelling) !== undefined;
 }
 
-export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>): MapIterator<string> {
-    for (const [key] of scopeMapEntries(scope)) {
+export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>, inclusive: boolean = false): MapIterator<string> {
+    for (const [key] of scopeMapEntries(scope, inclusive)) {
         yield key;
     }
 }

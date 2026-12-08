@@ -666,7 +666,8 @@ Use `parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Ref
 Only `Reference` context accepts a leading `@` as syntax; it is not part of the name or proof of
 recursion. `@foo` and `#"@foo"` therefore bind
 differently. Bare hash syntax has no ordinary lookup key; `#date` is an intrinsic, `#unknown` is
-not, and `#"#date"` is an ordinary name. Use `getAllowedIdentifierSpellings` when generating aliases.
+not, and `#"#date"` is an ordinary name. `getAllowedIdentifierSpellings` generates aliases without
+the inclusive prefix; scope lookup handles that prefix separately.
 
 This replaces the string-based classification and normalization helpers. For example, migrate
 `getNormalizedIdentifier(text, { allowGeneralizedIdentifier: true })` to
@@ -678,9 +679,10 @@ Use `Parameter` and `FieldSpecification` when rendering declaration names: keep 
 `optional` would be read as a modifier. Parameter scope lookup uses the decoded name, so the
 unquoted reference can still resolve in the function body.
 
-Scope lookup accepts a parsed reference and uses the decoded key, with inclusive lookup kept separate
-from the name. Scope enumeration exposes decoded names and takes a separate inclusive mode.
-Completions render declaration spellings in reference context instead of treating keys as source. Rename uses
+Scope lookup accepts source spelling or a normalized key, with inclusive lookup kept separate from
+the name. Scope completion and local typo suggestions rank normalized keys and use declaration
+spelling in reference context for insertion or display. The typo validator handles library fallback
+and passes only its baseline score to the scorer. Rename uses
 decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
 diagnostics retain the reference spelling for display.
 

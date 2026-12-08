@@ -166,42 +166,23 @@ export function getNormalizedIdentifier(parsed: TParsedIdentifier): string | und
     }
 }
 
-export function getAllowedIdentifierSpellings(
-    parsed: TParsedIdentifier,
-    options?: { readonly includeInclusive?: boolean },
-): ReadonlyArray<string> {
+export function getAllowedIdentifierSpellings(parsed: TParsedIdentifier): ReadonlyArray<string> {
     const source: string | undefined = getNormalizedSourceSpelling(parsed);
-    let forms: string[];
 
-    if (source === undefined) {
+    if (
+        source === undefined ||
+        (parsed.kind === ParsedIdentifierKind.Quoted && getNormalizedIdentifier(parsed) === undefined)
+    ) {
         return [];
-    } else if (parsed.kind === ParsedIdentifierKind.HashReference) {
-        return [source];
     } else if (parsed.kind === ParsedIdentifierKind.Quoted) {
-        if (getNormalizedIdentifier(parsed) === undefined) {
-            return [];
-        }
-
-        forms = source === parsed.bodySpelling ? [parsed.identifierSpelling, source] : [parsed.identifierSpelling];
-    } else if (source !== parsed.identifierSpelling) {
-        forms = [source];
-    } else {
-        forms =
-            parsed.kind === ParsedIdentifierKind.Generalized
-                ? [makeQuoted(source), source]
-                : [source, makeQuoted(source)];
+        return source === parsed.bodySpelling ? [parsed.identifierSpelling, source] : [parsed.identifierSpelling];
+    } else if (parsed.kind === ParsedIdentifierKind.HashReference || source !== parsed.identifierSpelling) {
+        return [source];
     }
 
-    if (!options?.includeInclusive) {
-        return forms;
-    }
-
-    // A generalized field spelling may need its quotes back in an inclusive reference.
-    const referenceForms: string[] = forms.filter(
-        (form: string) => isQuotedIdentifier(form) || bareKind(form, IdentifierContext.Reference) !== undefined,
-    );
-
-    return forms.concat(referenceForms.map(prefixInclusiveConstant));
+    return parsed.kind === ParsedIdentifierKind.Generalized
+        ? [makeQuoted(source), source]
+        : [source, makeQuoted(source)];
 }
 
 // Returns the length of the identifier starting at the given index.
@@ -356,10 +337,6 @@ function getGeneralizedIdentifierLength(text: string, index: number): number | u
 
 function makeQuoted(text: string): string {
     return `#"${text}"`;
-}
-
-function prefixInclusiveConstant(text: string): string {
-    return `@${text}`;
 }
 
 function isGeneralizedIdentifier(text: string): boolean {

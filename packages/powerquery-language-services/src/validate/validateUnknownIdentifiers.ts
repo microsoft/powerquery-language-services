@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
+import { ArrayUtils, Assert, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
 import {
     Ast,
     AstUtils,
@@ -207,21 +207,29 @@ function findUnknownIdentifiers(
                     libraryResultByLiteral.set(normalizedLiteral, libraryResult);
                 }
 
-                suggestion = findJaroWinklerSuggestionWithBaseline(
-                    literal,
-                    Array.from(
-                        Inspection.ScopeBindingsUtils.scopeMapEntries(scopeItemByKey, parsed.isInclusive),
-                        ([key, item]: [string, Inspection.TScopeItem]) => {
-                            const spelling: string = Inspection.ScopeUtils.scopeItemReferenceSpelling(key, item);
+                const [libraryScore, librarySpelling]: [number, string] = libraryResult;
 
-                            return parsed.isInclusive ? `@${spelling}` : spelling;
-                        },
-                    ),
+                const normalizedKey: string | undefined = findJaroWinklerSuggestionWithBaseline(
+                    IdentifierUtils.getNormalizedIdentifier(parsed) ?? literal,
+                    Inspection.ScopeBindingsUtils.scopeMapKeys(scopeItemByKey, parsed.isInclusive),
                     normalizedLocalIdentifierByValue,
-                    libraryResult,
+                    libraryScore,
                     JaroWinklerSuggestionThreshold,
                     scoreCache,
                 );
+
+                if (normalizedKey !== undefined) {
+                    const item: Inspection.TScopeItem = Assert.asDefined(
+                        Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, normalizedKey, parsed.isInclusive),
+                    );
+
+                    suggestion = Inspection.ScopeUtils.scopeItemReferenceSpelling(
+                        { normalizedKey, item },
+                        parsed.isInclusive,
+                    );
+                } else {
+                    suggestion = libraryScore > JaroWinklerSuggestionThreshold ? librarySpelling : undefined;
+                }
 
                 suggestionsByLiteral.set(literal, suggestion);
             }

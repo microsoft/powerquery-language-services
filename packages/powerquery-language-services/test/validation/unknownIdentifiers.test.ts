@@ -157,6 +157,15 @@ describe("Validation - UnknownIdentifier", () => {
         it(`local scope`, async () =>
             await assertUnknownIdentifierSuggestions(`let foo = 1 in fo`, new Map([["fo", "foo"]])));
 
+        it("ranks local names by normalized key and suggests the original spelling", async () =>
+            await assertUnknownIdentifierSuggestions('let #"ABC" = 1 in AB', new Map([["AB", '#"ABC"']])));
+
+        it("preserves inclusive reference syntax in a local suggestion", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let #"A#(0042)C" = () => @AB in ABC',
+                new Map([["@AB", '@#"A#(0042)C"']]),
+            ));
+
         it(`library`, async () =>
             await assertUnknownIdentifierSuggestions(`test.n`, new Map([["test.n", "Test.Number"]])));
 

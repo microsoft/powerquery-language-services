@@ -182,6 +182,23 @@ describe("Library identifier lookup", () => {
         ).to.have.property("newText", '#"#(#)""z"""');
     });
 
+    it("ranks scope completions by normalized key while inserting original spelling", async () => {
+        const spelling: string = '#"A#(0042)C"';
+
+        const completions: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+            textWithPipe: `let ${spelling} = 1, ABX = 2 in ABC|`,
+            analysisSettings: analysisSettings(createLibrary(new Map())),
+        });
+
+        const completion: Inspection.AutocompleteItem | undefined = completions?.find(
+            (item: Inspection.AutocompleteItem) => item.label === spelling,
+        );
+
+        expect(completion?.jaroWinklerScore).to.equal(1);
+        expect(completion?.textEdit).to.have.property("newText", spelling);
+        expect(completion?.powerQueryType.kind).to.equal(Type.TypeKind.Number);
+    });
+
     it("preserves a record field's original spelling through projection and completion", async () => {
         const spelling: string = '#"A#(0042)"';
 
