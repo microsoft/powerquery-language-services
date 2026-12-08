@@ -49,7 +49,7 @@ export function resolveFieldKey(
             context: ParsedIdentifier.IdentifierContext.FieldName,
         });
 
-        // Text-list #table columns are stored as decoded names, including names that require quotes.
+        // A host-provided map may contain a raw name that is not valid M source.
         const key: string | undefined =
             parsed.kind === ParsedIdentifier.ParsedIdentifierKind.Invalid && !parsed.isQuoted
                 ? spelling

@@ -41,8 +41,8 @@ import {
     pseudoFunctionExpressionType,
     PseudoFunctionParameterType,
 } from "../pseudoFunctionExpressionType";
+import { ScopeBindings, ScopeMapKind } from "./scopeBindings";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { ScopeBindings } from "./scopeBindings";
 import { TypeById } from "../typeCache";
 
 type ScopeSettings = PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">;
@@ -421,7 +421,13 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
     );
 
     if (functionExpressionBody !== undefined) {
-        assignScopeForNodeId(state, functionExpressionBody.node.id, nodeScope, newEntries, trace.id);
+        assignScopeForNodeId(
+            state,
+            functionExpressionBody.node.id,
+            nodeScope,
+            { kind: ScopeMapKind.Binding, base: newEntries, ordinary: newEntries, self: undefined },
+            trace.id,
+        );
     }
 
     trace.exit();

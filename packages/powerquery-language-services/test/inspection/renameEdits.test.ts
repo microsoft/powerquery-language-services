@@ -24,6 +24,22 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        it("renames the parameter, not the outer binding, from an inclusive reference", async () => {
+            const textWithPipe: string = "let x = 1 in ((x) => @x|)(2)";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "y",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+            expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                "let x = 1 in ((y) => @y)(2)",
+            );
+        });
+
         for (const textWithPipe of [
             'let A|B = () => @#"A#(0042)" in {#"AB", let AB = 2 in AB}',
             'let AB = () => @#"A#(0042)" in {#"AB"|, let AB = 2 in AB}',

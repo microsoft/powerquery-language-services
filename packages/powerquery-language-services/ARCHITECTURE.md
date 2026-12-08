@@ -685,6 +685,8 @@ decoded keys to find candidates and checks declaration node IDs before editing. 
 diagnostics retain the reference spelling for display.
 
 Field selection and projection prefer exact stored spellings, then a unique decoded match.
+Text-list `#table` columns use printable M field spellings as inferred schema and row keys,
+so a literal name that looks like quoted M source cannot collide with a selector's spelling.
 Table row access uses the matched schema key. An unidentifiable field makes the inferred shape
 open rather than falsely complete. External lookup preserves exact reference spellings before
 trying canonical aliases, and lazy scope type resolution reuses completed types by node ID.

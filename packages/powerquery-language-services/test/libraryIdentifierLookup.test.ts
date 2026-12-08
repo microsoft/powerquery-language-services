@@ -147,6 +147,35 @@ describe("Library identifier lookup", () => {
         });
     });
 
+    it("quotes raw host field names in both the completion label and replacement", async () => {
+        const record: Library.TLibraryDefinition = LibraryDefinitionUtils.constantDefinition(
+            "ExternalRecord",
+            "",
+            TypeUtils.definedRecord(
+                false,
+                new Map([
+                    [".0", Type.NumberInstance],
+                    ["z", Type.NumberInstance],
+                ]),
+                false,
+            ),
+            CompletionItemKind.Constant,
+        );
+
+        const library: Library.ILibrary = createLibrary(new Map([["ExternalRecord", record]]));
+
+        const completions: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+            textWithPipe: "ExternalRecord[z|]",
+            analysisSettings: analysisSettings(library),
+        });
+
+        expect(
+            completions?.find((item: Inspection.AutocompleteItem) => item.label === '#".0"')?.textEdit,
+        ).to.have.property("newText", '#".0"');
+
+        expect(completions?.some((item: Inspection.AutocompleteItem) => item.label === "z")).to.equal(true);
+    });
+
     it("resolves a keyword-named function's return type and signature", async () => {
         const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
             TestConstants.SimpleLibraryDefinitions.staticLibraryDefinitions.get(

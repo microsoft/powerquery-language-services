@@ -153,6 +153,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
         });
 
         describe(`fieldAccess`, () => {
+            it("offers both columns when a table column requires quoting", async () =>
+                await runTest({
+                    textWithPipe: '#table({".0", "z"}, {})[|]',
+                    expected: { labels: ['#".0"', "z"], isTextEdit: false },
+                }));
+
             describe(`fieldProjection`, () => {
                 it(`match all`, async () =>
                     await runTest({

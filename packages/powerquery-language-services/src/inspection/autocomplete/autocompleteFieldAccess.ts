@@ -164,18 +164,23 @@ function createAutocompleteItem(
     textUnderPosition: string | undefined,
     textEditRange: Range | undefined,
 ): AutocompleteItem {
-    const jaroWinklerScore: number = textUnderPosition ? calculateJaroWinkler(label, textUnderPosition) : 1;
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(label, {
+        context: ParsedIdentifier.IdentifierContext.FieldName,
+    });
+
+    const spelling: string =
+        IdentifierUtils.getIdentifierLookupKey(parsed) === undefined
+            ? IdentifierUtils.quoteIdentifier(label)
+            : (IdentifierUtils.getNormalizedSourceSpelling(parsed) ?? parsed.identifierSpelling);
+
+    const jaroWinklerScore: number = textUnderPosition ? calculateJaroWinkler(spelling, textUnderPosition) : 1;
 
     return {
         jaroWinklerScore,
         kind: CompletionItemKind.Field,
-        label: Assert.asDefined(
-            IdentifierUtils.getNormalizedSourceSpelling(
-                IdentifierUtils.parseIdentifier(label, { context: ParsedIdentifier.IdentifierContext.FieldName }),
-            ),
-        ),
+        label: spelling,
         powerQueryType,
-        textEdit: textEditRange ? TextEdit.replace(textEditRange, label) : undefined,
+        textEdit: textEditRange ? TextEdit.replace(textEditRange, spelling) : undefined,
     };
 }
 

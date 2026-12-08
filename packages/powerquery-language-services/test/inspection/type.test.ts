@@ -744,10 +744,10 @@ describe(`Inspection - Type`, () => {
                     expected: definedTable([[`Name`, Type.TextInstance]]),
                 }));
 
-            it(`unescapes literal column names`, async () =>
+            it(`stores literal column names as valid field spellings`, async () =>
                 await assertEqualRootType({
                     text: `#table({"Display ""Name"""}, {})`,
-                    expected: definedTable([[`Display "Name"`, Type.AnyInstance]], []),
+                    expected: definedTable([[`#"Display ""Name"""`, Type.AnyInstance]], []),
                 }));
 
             it(`infers a column name from a quoted identifier`, async () =>
@@ -1366,6 +1366,19 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            for (const [selector, value] of [
+                ["a", 1],
+                ['#"a"', 1],
+                ['#"#""a"""', 2],
+            ] as const) {
+                it(`selects the column named by ${selector} rather than the selector spelling`, async () => {
+                    await assertEqualRootType({
+                        text: `#table({"a", "#""a"""}, {{1, 2}})[${selector}]`,
+                        expected: TypeUtils.definedList(false, [TypeUtils.numberLiteral(false, value)]),
+                    });
+                });
+            }
+
             it("reads projected table rows using the stored column key", async () => {
                 await assertEqualRootType({
                     text: '#table({"A-B"}, {{1}})[[#"A-B"]][#"A-B"]',
