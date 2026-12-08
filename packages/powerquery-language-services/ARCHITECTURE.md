@@ -680,9 +680,11 @@ Use `Parameter` and `FieldSpecification` when rendering declaration names: keep 
 unquoted reference can still resolve in the function body.
 
 Scope lookup accepts source spelling or a normalized key, with inclusive lookup kept separate from
-the name. Scope completion and local typo suggestions rank normalized keys and use declaration
-spelling in reference context for insertion or display. The typo validator handles library fallback
-and passes only its baseline score to the scorer. Rename uses
+the name. Scope completion and local typo suggestions rank normalized names and use declaration
+spelling in reference context for insertion or display. For inclusive typos, validation prefixes
+the names with `@` for scoring only, preserving the suggestion threshold behavior. Ordinary
+references also consider recursive bindings as `@name` corrections. The validator
+handles library fallback and passes only its baseline score to the scorer. Rename uses
 decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
 diagnostics retain the reference spelling for display.
 
@@ -691,10 +693,12 @@ including maps provided by hosts. For example, a field written as `#"A#(0042)"` 
 and `#"x"` is a key only when the name literally contains the hash and quotes.
 Each map value is now a `Field` (`{ type, sourceSpelling? }`), not a bare type. Hosts that only
 have the normalized name can omit `sourceSpelling`. Selectors and projections use
-`getNormalizedIdentifier`; completion and display prefer the original spelling when it names
-the same field, and otherwise format the normalized name. Type comparisons ignore spelling.
+`getNormalizedIdentifier`; field completion ranks decoded names, while insertion and display
+prefer the original spelling when it names the same field, and otherwise format the normalized
+name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape
 open rather than falsely complete. External lookup preserves exact reference spellings before
-trying canonical aliases, and lazy scope type resolution reuses completed types by node ID.
+trying canonical aliases and decoded host keys such as `let` for `#"let"`. Lazy scope type
+resolution reuses completed types by node ID.
 The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
 looks up a type using quoted or inclusive source syntax.

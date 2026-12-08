@@ -101,6 +101,8 @@ describe("Library identifier lookup", () => {
         ['#"Query1"', "Query1"],
         ['#"let"', '#"let"'],
         ['#"null"', '#"null"'],
+        ["let", '#"let"'],
+        ["null", '#"null"'],
         ['#"A#(0042)"', '#"A#(0042)"'],
         ["AB", '#"A#(0042)"'],
         ['#"#date"', '#"#date"'],
@@ -198,6 +200,27 @@ describe("Library identifier lookup", () => {
         expect(completion?.textEdit).to.have.property("newText", spelling);
         expect(completion?.powerQueryType.kind).to.equal(Type.TypeKind.Number);
     });
+
+    for (const selector of ["Customer", '#"Cust#(006F)mer"']) {
+        it(`ranks an exact field name above a similar name for ${selector}`, async () => {
+            const completions: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+                textWithPipe: `[#"Customer" = 1, Customers = 2][${selector}|]`,
+                analysisSettings: analysisSettings(createLibrary(new Map())),
+            });
+
+            const exact: Inspection.AutocompleteItem | undefined = completions?.find(
+                (item: Inspection.AutocompleteItem) => item.label === '#"Customer"',
+            );
+
+            const similar: Inspection.AutocompleteItem | undefined = completions?.find(
+                (item: Inspection.AutocompleteItem) => item.label === "Customers",
+            );
+
+            expect(exact?.jaroWinklerScore).to.equal(1);
+            expect(similar?.jaroWinklerScore).to.be.lessThan(1);
+            expect(exact?.textEdit).to.have.property("newText", '#"Customer"');
+        });
+    }
 
     it("preserves a record field's original spelling through projection and completion", async () => {
         const spelling: string = '#"A#(0042)"';

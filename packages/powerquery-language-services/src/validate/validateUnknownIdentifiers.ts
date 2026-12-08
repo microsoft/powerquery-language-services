@@ -209,24 +209,32 @@ function findUnknownIdentifiers(
 
                 const [libraryScore, librarySpelling]: [number, string] = libraryResult;
 
-                const normalizedKey: string | undefined = findJaroWinklerSuggestionWithBaseline(
-                    IdentifierUtils.getNormalizedIdentifier(parsed) ?? literal,
-                    Inspection.ScopeBindingsUtils.scopeMapKeys(scopeItemByKey, parsed.isInclusive),
+                const normalizedName: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
+                const prefix: string = parsed.isInclusive ? "@" : "";
+
+                const match: string | undefined = findJaroWinklerSuggestionWithBaseline(
+                    normalizedName === undefined ? literal : `${prefix}${normalizedName}`,
+                    scopeSuggestionOptions(scopeItemByKey, parsed.isInclusive),
                     normalizedLocalIdentifierByValue,
                     libraryScore,
                     JaroWinklerSuggestionThreshold,
                     scoreCache,
                 );
 
-                if (normalizedKey !== undefined) {
+                if (match !== undefined) {
+                    // Prefer an ordinary binding on a tie with an inclusive spelling (e.g. #"@x").
+                    const inclusive: boolean =
+                        parsed.isInclusive ||
+                        (match.startsWith("@") &&
+                            Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, match) === undefined);
+
+                    const normalizedKey: string = inclusive ? match.slice(1) : match;
+
                     const item: Inspection.TScopeItem = Assert.asDefined(
-                        Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, normalizedKey, parsed.isInclusive),
+                        Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, normalizedKey, inclusive),
                     );
 
-                    suggestion = Inspection.ScopeUtils.scopeItemReferenceSpelling(
-                        { normalizedKey, item },
-                        parsed.isInclusive,
-                    );
+                    suggestion = Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, inclusive);
                 } else {
                     suggestion = libraryScore > JaroWinklerSuggestionThreshold ? librarySpelling : undefined;
                 }
@@ -245,6 +253,23 @@ function findUnknownIdentifiers(
     trace.exit();
 
     return unknownIdentifiers;
+}
+
+function* scopeSuggestionOptions(
+    scope: Inspection.ScopeMap<Inspection.TScopeItem>,
+    inclusive: boolean,
+): IterableIterator<string> {
+    for (const key of Inspection.ScopeBindingsUtils.scopeMapKeys(scope, inclusive)) {
+        yield inclusive ? `@${key}` : key;
+    }
+
+    if (!inclusive) {
+        for (const [key, item] of Inspection.ScopeBindingsUtils.scopeMapEntries(scope, true)) {
+            if (item.isRecursive) {
+                yield `@${key}`;
+            }
+        }
+    }
 }
 
 function unknownIdentifiersToDiagnostics(

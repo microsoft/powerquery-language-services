@@ -7,7 +7,12 @@ import {
     ParameterInformation,
     SignatureInformation,
 } from "vscode-languageserver-types";
-import { IdentifierUtils, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    KeywordUtils,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ExternalTypeRequestKind, TExternalTypeRequest, TExternalTypeResolverFn } from "../externalType/externalType";
 import {
@@ -134,6 +139,12 @@ export function getDefinition(
 
         for (const spelling of IdentifierUtils.getAllowedIdentifierSpellings(canonical)) {
             identifiers.add(spelling);
+        }
+
+        // A host can key a definition by its decoded name even when it cannot be written bare.
+        // Keep ordinary quoted names distinct from bare hash intrinsics.
+        if (!(lookupKey.startsWith("#") && KeywordUtils.isKeyword(lookupKey))) {
+            identifiers.add(lookupKey);
         }
     }
 

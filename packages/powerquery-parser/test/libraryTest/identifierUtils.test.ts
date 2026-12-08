@@ -131,6 +131,20 @@ describe("IdentifierUtils", () => {
             expect(getNormalizedIdentifier(parseIdentifier('#"#date"', reference))).to.equal("#date");
         });
 
+        it("parses a generalized field name ending in a Unicode format character", async () => {
+            const name: string = "A B\uFEFF";
+
+            expect(
+                getNormalizedIdentifier(
+                    parseIdentifier(name, { context: ParsedIdentifier.IdentifierContext.FieldName }),
+                ),
+            ).to.equal(name);
+
+            expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(DefaultSettings, `[${name} = 1]`))).to.equal(
+                true,
+            );
+        });
+
         it("preserves required quotes and does not repair malformed escapes or padded names", () => {
             for (const word of ["let", "null"]) {
                 expect(parseIdentifier(word, reference).kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.Invalid);

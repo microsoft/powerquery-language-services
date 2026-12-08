@@ -12,7 +12,12 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position, Range } from "vscode-languageserver-types";
 import { Token, TokenKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/token";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -146,8 +151,17 @@ function createAutocompleteItems(
     const autocompleteItems: AutocompleteItem[] = [];
     const { textUnderPosition, textEditRange }: InspectedFieldAccess = inspectedFieldAccess;
 
+    const matchText: string | undefined =
+        textUnderPosition === undefined
+            ? undefined
+            : (IdentifierUtils.getNormalizedIdentifier(
+                  IdentifierUtils.parseIdentifier(textUnderPosition, {
+                      context: ParsedIdentifier.IdentifierContext.FieldName,
+                  }),
+              ) ?? textUnderPosition);
+
     for (const [key, field] of fieldEntries) {
-        autocompleteItems.push(createAutocompleteItem(key, field, textUnderPosition, textEditRange));
+        autocompleteItems.push(createAutocompleteItem(key, field, matchText, textEditRange));
     }
 
     return autocompleteItems;
@@ -156,12 +170,12 @@ function createAutocompleteItems(
 function createAutocompleteItem(
     key: string,
     field: Type.Field,
-    textUnderPosition: string | undefined,
+    matchText: string | undefined,
     textEditRange: Range | undefined,
 ): AutocompleteItem {
     const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
 
-    const jaroWinklerScore: number = textUnderPosition ? calculateJaroWinkler(spelling, textUnderPosition) : 1;
+    const jaroWinklerScore: number = matchText !== undefined ? calculateJaroWinkler(key, matchText) : 1;
 
     return {
         jaroWinklerScore,

@@ -24,6 +24,24 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        it("keeps a trailing period separate from a following range operator", async () => {
+            const textWithPipe: string = "let foo| = 1 in {foo..3}";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "last.",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+            const renamed: string = TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? []);
+            expect(renamed).to.equal('let #"last." = 1 in {#"last."..3}');
+
+            expect(
+                TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(TestConstants.SimpleInspectionSettings, renamed)),
+            ).to.equal(true);
+        });
+
         it("renames the parameter, not the outer binding, from an inclusive reference", async () => {
             const textWithPipe: string = "let x = 1 in ((x) => @x|)(2)";
 

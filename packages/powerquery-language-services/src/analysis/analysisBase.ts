@@ -578,14 +578,16 @@ export class AnalysisBase implements Analysis {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             });
 
-            const hasLookupKey: boolean = IdentifierUtils.getNormalizedIdentifier(parsed) !== undefined;
+            // A bare final period would merge with a following range operator.
+            const useParsedSpelling: boolean =
+                IdentifierUtils.getNormalizedIdentifier(parsed) !== undefined && !newName.endsWith(".");
 
-            const replacementText: string = hasLookupKey
+            const replacementText: string = useParsedSpelling
                 ? parsed.identifierSpelling
                 : IdentifierUtils.quoteIdentifier(newName);
 
             const parameterSpelling: string =
-                hasLookupKey && !parsed.isQuoted
+                useParsedSpelling && !parsed.isQuoted
                     ? Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed))
                     : replacementText;
 

@@ -166,6 +166,21 @@ describe("Validation - UnknownIdentifier", () => {
                 new Map([["@AB", '@#"A#(0042)C"']]),
             ));
 
+        it("suggests short inclusive names without discarding a literal at sign", async () => {
+            await assertUnknownIdentifierSuggestions("let fo = () => @f in fo", new Map([["@f", "@fo"]]));
+
+            await assertUnknownIdentifierSuggestions(
+                'let #"@fo" = () => @#"@f" in #"@fo"',
+                new Map([['@#"@f"', '@#"@fo"']]),
+            );
+        });
+
+        it("suggests the inclusive reference when a self-reference omits @", async () =>
+            await assertUnknownIdentifierSuggestions(
+                "let fibonacci = () => fibonacci in fibonacci",
+                new Map([["fibonacci", "@fibonacci"]]),
+            ));
+
         it(`library`, async () =>
             await assertUnknownIdentifierSuggestions(`test.n`, new Map([["test.n", "Test.Number"]])));
 
