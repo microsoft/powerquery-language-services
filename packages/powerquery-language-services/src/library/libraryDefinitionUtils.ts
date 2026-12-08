@@ -7,7 +7,7 @@ import {
     ParameterInformation,
     SignatureInformation,
 } from "vscode-languageserver-types";
-import { IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { IdentifierUtils, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ExternalTypeRequestKind, TExternalTypeRequest, TExternalTypeResolverFn } from "../externalType/externalType";
 import {
@@ -119,11 +119,23 @@ export function getDefinition(
     libraryDefinitions: LibraryDefinitions,
     identifierLiteral: string,
 ): TLibraryDefinition | undefined {
-    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(identifierLiteral, {
-        context: IdentifierUtils.IdentifierContext.Reference,
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(identifierLiteral, {
+        context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    const identifiers: ReadonlySet<string> = new Set(IdentifierUtils.getAllowedIdentifierSpellings(parsed));
+    const identifiers: Set<string> = new Set(IdentifierUtils.getAllowedIdentifierSpellings(parsed));
+    const lookupKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+
+    if (lookupKey !== undefined && parsed.isQuoted) {
+        const canonical: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
+            IdentifierUtils.quoteIdentifier(lookupKey),
+            { context: ParsedIdentifier.IdentifierContext.Reference },
+        );
+
+        for (const spelling of IdentifierUtils.getAllowedIdentifierSpellings(canonical)) {
+            identifiers.add(spelling);
+        }
+    }
 
     // Resolve aliases within each library so static definitions retain precedence.
     for (const identifier of identifiers) {

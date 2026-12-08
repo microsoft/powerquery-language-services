@@ -2,17 +2,16 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
+import { Ast, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstNodeById,
     ChildIdsById,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser/nodeIdMap/nodeIdMap";
 import { NodeIdMap, TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position } from "vscode-languageserver-types";
 
 import { ActiveNodeUtils, TActiveNode } from "./activeNode";
-import { findDirectUpperScopeExpression, findScopeItemByLiteral, scopeCreatorIdentifier } from "./scope/scopeUtils";
 import { Inspection, InspectionTraceConstant } from "..";
 import { ScopeUtils, TriedNodeScope, tryNodeScope, TScopeItem } from "./scope";
 import { TriedExpectedType, tryExpectedType } from "./expectedType";
@@ -68,9 +67,11 @@ export class InspectionInstance implements Inspected {
     ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
         const astNodeById: AstNodeById = this.nodeIdMapCollection.astNodeById;
         const childIdsById: ChildIdsById = this.nodeIdMapCollection.childIdsById;
-        const originLiteral: string = valueCreator.literal;
 
-        const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(this.nodeIdMapCollection, valueCreator.id);
+        const entry: Ast.TNode | undefined = ScopeUtils.findDirectUpperScopeExpression(
+            this.nodeIdMapCollection,
+            valueCreator.id,
+        );
 
         if (entry) {
             const allIdentifierIdSet: Set<number> =
@@ -108,9 +109,13 @@ export class InspectionInstance implements Inspected {
                 .map((one: number) => astNodeById.get(one))
                 .filter(Boolean) as Array<Ast.Identifier | Ast.GeneralizedIdentifier>;
 
+            const references: ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> =
+                ScopeUtils.identifierReferencesById(this.nodeIdMapCollection, valueCreator, completeIdentifierNodes);
+
             let filteredIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> =
                 completeIdentifierNodes.filter(
-                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) => one.literal === originLiteral,
+                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) =>
+                        one.id === valueCreator.id || references.has(one.id),
                 );
 
             // populate the scope items for each
@@ -135,10 +140,15 @@ export class InspectionInstance implements Inspected {
                             oneIdentifierNode.id,
                         );
 
-                        const theScopeItem: TScopeItem | undefined = findScopeItemByLiteral(theScope, originLiteral);
+                        const reference: ParsedIdentifier.TParsedIdentifier | undefined = references.get(
+                            oneIdentifierNode.id,
+                        );
+
+                        const theScopeItem: TScopeItem | undefined =
+                            reference && ScopeUtils.findScopeItemByIdentifier(theScope, reference);
 
                         const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                            scopeCreatorIdentifier(theScopeItem);
+                            ScopeUtils.scopeCreatorIdentifier(theScopeItem);
 
                         return theCreatorIdentifier && theCreatorIdentifier.id === valueCreator.id;
                     } else if (

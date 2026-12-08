@@ -2,9 +2,14 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import { NodeIdMap, NodeIdMapUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import {
@@ -56,10 +61,10 @@ export async function validateUnknownIdentifiers(
                 Ast.NodeKind.IdentifierExpression,
             );
 
-        const literal: string =
-            identifierExpression && identifierExpression.inclusiveConstant !== undefined
-                ? `@${identifier.literal}`
-                : identifier.literal;
+        const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
+            AstUtils.getIdentifierLiteral(identifierExpression ?? identifier),
+            { context: ParsedIdentifier.IdentifierContext.Reference },
+        );
 
         const triedNodeScope: TriedNodeScope = await Inspection.tryNodeScope(
             updatedSettings,
@@ -75,7 +80,7 @@ export async function validateUnknownIdentifiers(
 
         return {
             identifier: identifierExpression ?? identifier,
-            literal,
+            parsed,
             triedNodeScope,
         };
     });
@@ -97,13 +102,13 @@ const JaroWinklerSuggestionThreshold: number = 0.9;
 
 interface IdentifierWithNodeScope {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly literal: string;
+    readonly parsed: ParsedIdentifier.TParsedIdentifier;
     readonly triedNodeScope: TriedNodeScope;
 }
 
 interface UnknownIdentifier {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly literal: string;
+    readonly parsed: ParsedIdentifier.TParsedIdentifier;
     readonly suggestion: string | undefined;
 }
 
@@ -163,10 +168,11 @@ function findUnknownIdentifiers(
 
         const identifier: Ast.Identifier | Ast.IdentifierExpression = identifierWithNodeScope.identifier;
         const nodeScope: Inspection.NodeScope = identifierWithNodeScope.triedNodeScope.value;
-        const literal: string = identifierWithNodeScope.literal;
+        const parsed: ParsedIdentifier.TParsedIdentifier = identifierWithNodeScope.parsed;
+        const literal: string = parsed.sourceSpelling;
 
         if (
-            !Inspection.ScopeBindingsUtils.scopeMapHas(nodeScope.scopeItemByKey, literal) &&
+            Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&
             !LibraryUtils.hasDefinition(validationSettings.library, literal) &&
             !validationSettings.library.externalTypeResolver({
                 kind: ExternalTypeRequestKind.Value,
@@ -203,7 +209,14 @@ function findUnknownIdentifiers(
 
                 suggestion = findJaroWinklerSuggestionWithBaseline(
                     literal,
-                    Inspection.ScopeBindingsUtils.scopeMapKeys(scopeItemByKey),
+                    Array.from(
+                        Inspection.ScopeBindingsUtils.scopeMapEntries(scopeItemByKey, parsed.isInclusive),
+                        ([key, item]: [string, Inspection.TScopeItem]) => {
+                            const spelling: string = Inspection.ScopeUtils.scopeItemReferenceSpelling(key, item);
+
+                            return parsed.isInclusive ? `@${spelling}` : spelling;
+                        },
+                    ),
                     normalizedLocalIdentifierByValue,
                     libraryResult,
                     JaroWinklerSuggestionThreshold,
@@ -215,7 +228,7 @@ function findUnknownIdentifiers(
 
             unknownIdentifiers.push({
                 identifier,
-                literal,
+                parsed,
                 suggestion,
             });
         }
@@ -236,7 +249,7 @@ function unknownIdentifiersToDiagnostics(
         code: DiagnosticErrorCode.UnknownIdentifier,
         message: Localization.error_validation_unknownIdentifier(
             templates,
-            unknownIdentifier.literal,
+            unknownIdentifier.parsed.sourceSpelling,
             unknownIdentifier.suggestion,
         ),
         range: PositionUtils.rangeFromTokenRange(unknownIdentifier.identifier.tokenRange),

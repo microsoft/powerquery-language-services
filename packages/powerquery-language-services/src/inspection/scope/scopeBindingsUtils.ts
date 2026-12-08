@@ -1,115 +1,81 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { ICancellationToken } from "@microsoft/powerquery-parser";
-import { IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapIterator } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import { Binding, BindingScopeMap, MergedScopeMap, ScopeBindings, ScopeMapKind } from "./scopeBindings";
 import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
-// Build sibling descriptors once; self views reuse them rather than copying the full table.
 export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair, T extends TKeyValuePairScopeItem>(
     pairs: ReadonlyArray<KVP>,
     factory: (pair: KVP) => T,
     cancellationToken: ICancellationToken | undefined,
 ): ScopeBindings<T> {
-    const all: Map<string, T> = new Map();
+    const base: Map<string, T> = new Map();
     const bindingByKeyId: Map<number, Binding<T>> = new Map();
     let hasDuplicateKeys: boolean = false;
 
     for (const pair of pairs) {
         cancellationToken?.throwIfCancelled();
 
-        if (pair.value === undefined) {
+        const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(pair.parsedKey);
+
+        if (pair.value === undefined || key === undefined) {
             continue;
         }
 
-        const binding: Binding<T> = {
-            keys: bindingSpellings(pair.parsedKey, true),
-            nonRecursive: factory(pair),
-            recursive: undefined,
-        };
-
-        bindingByKeyId.set(pair.key.id, binding);
-
-        for (const key of binding.keys) {
-            const previous: T | undefined = all.get(key);
-
-            if (previous !== undefined && previous.nodeId !== binding.nonRecursive.nodeId) {
-                hasDuplicateKeys = true;
-            }
-
-            all.set(key, binding.nonRecursive);
-        }
+        const nonRecursive: T = factory(pair);
+        hasDuplicateKeys ||= base.has(key);
+        base.set(key, nonRecursive);
+        bindingByKeyId.set(pair.key.id, { key, nonRecursive, recursive: undefined });
     }
 
-    return { all, bindingByKeyId, hasDuplicateKeys, cancellationToken };
+    return {
+        all: { kind: ScopeMapKind.Binding, base, ordinary: base, self: undefined },
+        bindingByKeyId,
+        hasDuplicateKeys,
+        cancellationToken,
+    };
 }
 
 export function scopeForSelf<T extends TKeyValuePairScopeItem>(
     state: ScopeBindings<T>,
     keyNodeId: number,
 ): ScopeMap<T> {
-    // Excluding a duplicate's first occurrence can change insertion order, not just its value.
-    if (state.hasDuplicateKeys) {
-        const result: Map<string, T> = new Map();
-
-        for (const binding of state.bindingByKeyId.values()) {
-            state.cancellationToken?.throwIfCancelled();
-            const isRecursive: boolean = keyNodeId === binding.nonRecursive.key.id;
-
-            for (const key of binding.keys) {
-                if (!isRecursive || key.startsWith("@")) {
-                    result.set(key, isRecursive ? recursiveItem(binding) : binding.nonRecursive);
-                }
-            }
-        }
-
-        return result;
-    }
-
     const binding: Binding<T> | undefined = state.bindingByKeyId.get(keyNodeId);
 
     if (binding === undefined) {
         return state.all;
     }
 
-    const hidden: Set<string> = new Set();
-    const recursive: Map<string, T> = new Map();
+    const base: ReadonlyMap<string, T> = state.all.base;
+    let ordinary: ReadonlyMap<string, T> = base;
 
-    // Ordinary self-references are hidden, while @ aliases must resolve recursively.
-    for (const key of binding.keys) {
-        if (key.startsWith("@")) {
-            recursive.set(key, recursiveItem(binding));
-        } else {
-            hidden.add(key);
+    // With duplicate declarations, excluding self can expose another sibling with the same name.
+    if (state.hasDuplicateKeys) {
+        const remaining: Map<string, T> = new Map();
+
+        for (const [nodeId, entry] of state.bindingByKeyId) {
+            state.cancellationToken?.throwIfCancelled();
+
+            if (nodeId !== keyNodeId) {
+                remaining.set(entry.key, entry.nonRecursive);
+            }
         }
+
+        ordinary = remaining;
     }
 
-    return createBindingScopeMap(state.all, hidden, recursive);
-}
+    let self: BindingScopeMap<T>["self"];
 
-function recursiveItem<T extends TKeyValuePairScopeItem>(binding: Binding<T>): T {
-    if (binding.recursive === undefined) {
-        binding.recursive = { ...binding.nonRecursive, isRecursive: true };
+    if (base.get(binding.key) === binding.nonRecursive) {
+        binding.recursive ??= { ...binding.nonRecursive, isRecursive: true };
+        self = { key: binding.key, recursive: binding.recursive };
     }
 
-    return binding.recursive;
-}
-
-export function createBindingScopeMap<T extends object>(
-    base: ReadonlyMap<string, T>,
-    hidden: ReadonlySet<string>,
-    recursive: ReadonlyMap<string, T>,
-): BindingScopeMap<T> {
-    return {
-        kind: ScopeMapKind.Binding,
-        base,
-        hidden,
-        recursive,
-        size: base.size - [...hidden].filter((key: string) => base.has(key)).length,
-    };
+    return { kind: ScopeMapKind.Binding, base, ordinary, self };
 }
 
 export function mergeScopeMaps<T extends object>(parent: ScopeMap<T>, own: ScopeMap<T>): ScopeMap<T> {
@@ -122,52 +88,29 @@ export function mergeScopeMaps<T extends object>(parent: ScopeMap<T>, own: Scope
     return { kind: ScopeMapKind.Merged, parent, own };
 }
 
-export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
-    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(key, {
-        context: IdentifierUtils.IdentifierContext.Reference,
-    });
-
-    const lookupKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
-
-    if (lookupKey !== undefined && parsed.isQuoted) {
-        const canonical: string = `${parsed.isInclusive ? "@" : ""}${IdentifierUtils.quoteIdentifier(lookupKey)}`;
-
-        if (canonical !== key) {
-            return getBySpelling(scope, canonical) ?? getBySpelling(scope, key);
-        }
-    }
-
-    return getBySpelling(scope, key);
+export function scopeMapGet<T extends object>(scope: ScopeMap<T>, spelling: string): T | undefined {
+    return scopeMapGetIdentifier(
+        scope,
+        IdentifierUtils.parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Reference }),
+    );
 }
 
-export function bindingSpellings(
-    parsed: IdentifierUtils.TParsedIdentifier,
-    includeInclusive: boolean,
-): ReadonlyArray<string> {
+export function scopeMapGetIdentifier<T extends object>(
+    scope: ScopeMap<T>,
+    parsed: ParsedIdentifier.TParsedIdentifier,
+): T | undefined {
     const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
 
-    if (key === undefined) {
-        return [];
-    }
-
-    const forms: ReadonlyArray<string> = IdentifierUtils.getAllowedIdentifierSpellings(parsed, { includeInclusive });
-    const quoted: string = IdentifierUtils.quoteIdentifier(key);
-
-    if (!parsed.isQuoted || quoted === parsed.identifierSpelling) {
-        return forms;
-    }
-
-    const canonical: ReadonlyArray<string> = IdentifierUtils.getAllowedIdentifierSpellings(
-        IdentifierUtils.parseIdentifier(quoted, { context: parsed.context }),
-        { includeInclusive },
-    );
-
-    return [...new Set([...forms, ...canonical])];
+    return key === undefined ? undefined : scopeMapGetKey(scope, key, parsed.isInclusive);
 }
 
-function getBySpelling<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
+export function scopeMapGetKey<T extends object>(
+    scope: ScopeMap<T>,
+    key: string,
+    inclusive: boolean = false,
+): T | undefined {
     while (isMergedScopeMap(scope)) {
-        const value: T | undefined = getBySpelling(scope.own, key);
+        const value: T | undefined = scopeMapGetKey(scope.own, key, inclusive);
 
         if (value !== undefined) {
             return value;
@@ -177,14 +120,18 @@ function getBySpelling<T extends object>(scope: ScopeMap<T>, key: string): T | u
     }
 
     if (isBindingScopeMap(scope)) {
-        return scope.hidden.has(key) ? undefined : (scope.recursive.get(key) ?? scope.base.get(key));
+        if (inclusive) {
+            return scope.self?.key === key ? scope.self.recursive : scope.base.get(key);
+        }
+
+        return scope.ordinary === scope.base && scope.self?.key === key ? undefined : scope.ordinary.get(key);
     }
 
-    return scope.get(key);
+    return inclusive ? undefined : scope.get(key);
 }
 
-export function scopeMapHas<T extends object>(scope: ScopeMap<T>, key: string): boolean {
-    return scopeMapGet(scope, key) !== undefined;
+export function scopeMapHas<T extends object>(scope: ScopeMap<T>, spelling: string): boolean {
+    return scopeMapGet(scope, spelling) !== undefined;
 }
 
 export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>): MapIterator<string> {
@@ -193,17 +140,24 @@ export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>): MapIterator
     }
 }
 
-export function* scopeMapEntries<T extends object>(scope: ScopeMap<T>): MapIterator<[string, T]> {
+export function* scopeMapEntries<T extends object>(
+    scope: ScopeMap<T>,
+    inclusive: boolean = false,
+): MapIterator<[string, T]> {
     if (isBindingScopeMap(scope)) {
-        for (const [key, value] of scope.base) {
-            if (!scope.hidden.has(key)) {
-                yield [key, scope.recursive.get(key) ?? value];
+        for (const key of (inclusive ? scope.base : scope.ordinary).keys()) {
+            const value: T | undefined = scopeMapGetKey(scope, key, inclusive);
+
+            if (value !== undefined) {
+                yield [key, value];
             }
         }
 
         return;
     } else if (!isMergedScopeMap(scope)) {
-        yield* scope.entries();
+        if (!inclusive) {
+            yield* scope.entries();
+        }
 
         return;
     }
@@ -215,11 +169,10 @@ export function* scopeMapEntries<T extends object>(scope: ScopeMap<T>): MapItera
         scope = scope.parent;
     }
 
-    // Materialize only for enumeration; walk parent layers iteratively to support deep scopes.
-    const entries: Map<string, T> = new Map(scopeMapEntries(scope));
+    const entries: Map<string, T> = new Map(scopeMapEntries(scope, inclusive));
 
     for (let index: number = layers.length - 1; index >= 0; index -= 1) {
-        for (const [key, value] of scopeMapEntries(layers[index])) {
+        for (const [key, value] of scopeMapEntries(layers[index], inclusive)) {
             entries.set(key, value);
         }
     }
@@ -236,6 +189,9 @@ function isMergedScopeMap<T extends object>(scope: ScopeMap<T>): scope is Merged
 }
 
 function isEmptyScopeMap<T extends object>(scope: ScopeMap<T>): boolean {
-    // Merged scopes are only created from nonempty layers.
-    return !isMergedScopeMap(scope) && scope.size === 0;
+    if (isMergedScopeMap(scope)) {
+        return false;
+    }
+
+    return (isBindingScopeMap(scope) ? scope.base : scope).size === 0;
 }

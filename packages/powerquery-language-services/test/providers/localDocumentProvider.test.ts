@@ -60,24 +60,23 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
     describe(`getAutocompleteItems`, () => {
         describe(`scope`, () => {
             describe(`${Inspection.ScopeItemKind.LetVariable}`, () => {
+                it("renders decoded bindings with their declaration spelling", async () =>
+                    await runTest({
+                        textWithPipe: 'let #"A#(0042)" = 1, #"@AB" = 2 in AB|',
+                        expected: { labels: ['#"A#(0042)"', '#"@AB"'], isTextEdit: true },
+                    }));
+
+                it("uses inclusive lookup when completing a prefixed reference", async () =>
+                    await runTest({
+                        textWithPipe: 'let AB = 1, #"@AB" = 2 in @AB|',
+                        expected: { labels: ["@AB", '@#"@AB"'], isTextEdit: true },
+                    }));
+
                 it(`match all`, async () =>
                     await runTest({
                         textWithPipe: `let foo = 1, bar = 2, foobar = 3 in |`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: false,
                         },
                     }));
@@ -86,20 +85,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `let foo = 1, bar = 2, foobar = 3 in foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: true,
                         },
                     }));
@@ -110,7 +96,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `(foo, bar, foobar) => |`,
                         expected: {
-                            labels: [`foo`, `#"foo"`, `bar`, `#"bar"`, `foobar`, `#"foobar"`],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: false,
                         },
                     }));
@@ -119,7 +105,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `(foo, bar, foobar) => foo|`,
                         expected: {
-                            labels: [`foo`, `#"foo"`, `bar`, `#"bar"`, `foobar`, `#"foobar"`],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: true,
                         },
                     }));
@@ -130,22 +116,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `[foo = 1, bar = 2, foobar = 3, x = |][`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: false,
                         },
                     }));
@@ -154,22 +125,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `[foo = 1, bar = 2, foobar = 3, x = foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: true,
                         },
                     }));
@@ -180,22 +136,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `section; foo = 1; bar = 2; foobar = 3; x = |`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: false,
                         },
                     }));
@@ -204,22 +145,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `section; foo = 1; bar = 2; foobar = 3; x = foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: true,
                         },
                     }));

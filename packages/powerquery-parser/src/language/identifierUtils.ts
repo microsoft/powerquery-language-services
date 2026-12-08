@@ -17,9 +17,6 @@ import {
 import { KeywordKind } from "./keyword/keyword";
 import { LanguageConstant } from "./constant/constant";
 
-export { IdentifierContext, ParsedIdentifierKind } from "./parsedIdentifier";
-export type { ParseIdentifierOptions, TParsedIdentifier } from "./parsedIdentifier";
-
 const IdentifierStartAtPosition: RegExp = new RegExp(
     Pattern.IdentifierStartCharacter.source,
     `${Pattern.IdentifierStartCharacter.flags}y`,
@@ -34,21 +31,7 @@ const IdentifierPartAtPosition: RegExp = new RegExp(
 type BareKind = ParsedIdentifierKind.Regular | ParsedIdentifierKind.Generalized;
 
 export function parseIdentifier(sourceSpelling: string, options: ParseIdentifierOptions): TParsedIdentifier {
-    return parseSpelling(sourceSpelling, options, false);
-}
-
-export function parseIdentifierReference(
-    sourceSpelling: string,
-    options: ParseIdentifierOptions & { readonly context: IdentifierContext.Reference },
-): TParsedIdentifier {
-    return parseSpelling(sourceSpelling, options, sourceSpelling.startsWith("@"));
-}
-
-function parseSpelling(
-    sourceSpelling: string,
-    options: ParseIdentifierOptions,
-    isInclusive: boolean,
-): TParsedIdentifier {
+    const isInclusive: boolean = options.context === IdentifierContext.Reference && sourceSpelling.startsWith("@");
     const identifierSpelling: string = isInclusive ? sourceSpelling.slice(1) : sourceSpelling;
 
     const common: ParsedIdentifierBase = {

@@ -3,7 +3,7 @@
 
 import * as PQP from "@microsoft/powerquery-parser/lib/powerquery-parser";
 import { Assert, CommonError, ICancellationToken, Result, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstNodeById,
     ChildIdsById,
@@ -516,9 +516,12 @@ export class AnalysisBase implements Analysis {
                             scopeById,
                         );
 
-                        const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
+                        const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByIdentifier(
                             nodeScope,
-                            leafIdentifier.normalizedLiteral,
+                            ScopeUtils.parseScopeReference(
+                                parseState.contextState.nodeIdMapCollection,
+                                identifierExpression,
+                            ),
                         );
 
                         if (scopeItem) {
@@ -571,8 +574,8 @@ export class AnalysisBase implements Analysis {
                 );
             }
 
-            const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
-                context: IdentifierUtils.IdentifierContext.LetBinding,
+            const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
+                context: ParsedIdentifier.IdentifierContext.LetBinding,
             });
 
             const replacementText: string =
@@ -583,7 +586,7 @@ export class AnalysisBase implements Analysis {
             const parameterSpelling: string =
                 IdentifierUtils.getAllowedIdentifierSpellings(
                     IdentifierUtils.parseIdentifier(replacementText, {
-                        context: IdentifierUtils.IdentifierContext.Parameter,
+                        context: ParsedIdentifier.IdentifierContext.Parameter,
                     }),
                 )[0] ?? replacementText;
 
@@ -671,6 +674,7 @@ export class AnalysisBase implements Analysis {
                 initialCorrelationId: trace.id,
                 range: CommonTypesUtils.rangeFromTokenRange(activeLeafIdentifier.node.tokenRange),
                 text: activeLeafIdentifier.normalizedLiteral,
+                isInclusiveIdentifier: activeLeafIdentifier.normalizedRecursiveLiteral !== undefined,
                 tokenKind: activeLeafIdentifier.node.kind,
             };
         } else {
@@ -889,7 +893,6 @@ export class AnalysisBase implements Analysis {
     ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
         const astNodeById: AstNodeById = nodeIdMapCollection.astNodeById;
         const childIdsById: ChildIdsById = nodeIdMapCollection.childIdsById;
-        const originLiteral: string = valueCreator.literal;
 
         const entry: Ast.TNode | undefined = ScopeUtils.findDirectUpperScopeExpression(
             nodeIdMapCollection,
@@ -932,9 +935,13 @@ export class AnalysisBase implements Analysis {
                 .map((one: number) => astNodeById.get(one))
                 .filter(Boolean) as Array<Ast.Identifier | Ast.GeneralizedIdentifier>;
 
+            const references: ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> =
+                ScopeUtils.identifierReferencesById(nodeIdMapCollection, valueCreator, completeIdentifierNodes);
+
             let filteredIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> =
                 completeIdentifierNodes.filter(
-                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) => one.literal === originLiteral,
+                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) =>
+                        one.id === valueCreator.id || references.has(one.id),
                 );
 
             // populate the scope items for each
@@ -971,10 +978,12 @@ export class AnalysisBase implements Analysis {
                             oneIdentifierNode.id,
                         );
 
-                        const theScopeItem: ScopeUtils.TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-                            theScope,
-                            originLiteral,
+                        const reference: ParsedIdentifier.TParsedIdentifier | undefined = references.get(
+                            oneIdentifierNode.id,
                         );
+
+                        const theScopeItem: ScopeUtils.TScopeItem | undefined =
+                            reference && ScopeUtils.findScopeItemByIdentifier(theScope, reference);
 
                         const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
                             ScopeUtils.scopeCreatorIdentifier(theScopeItem);

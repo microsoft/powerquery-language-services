@@ -546,9 +546,8 @@ describe(`Inspection - Type`, () => {
                     textWithPipe: `(foo as number, bar as nullable number) => foo + bar|`,
                     expected: new Map([
                         [`foo`, Type.NumberInstance],
-                        [`#"foo"`, Type.NumberInstance],
+
                         [`bar`, Type.NullableNumberInstance],
-                        [`#"bar"`, Type.NullableNumberInstance],
                     ]),
                 }));
         });
@@ -1367,6 +1366,24 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            it("reads projected table rows using the stored column key", async () => {
+                await assertEqualRootType({
+                    text: '#table({"A-B"}, {{1}})[[#"A-B"]][#"A-B"]',
+                    expected: TypeUtils.definedList(false, [TypeUtils.numberLiteral(false, 1)]),
+                });
+            });
+
+            it("retains known fields without claiming a complete shape for a malformed name", async () => {
+                await assertEqualRootType({
+                    text: '[#"A#(bad)" = 1, OK = 2]',
+                    expected: TypeUtils.definedRecord(
+                        false,
+                        definedRow([["OK", TypeUtils.numberLiteral(false, 2)]]),
+                        true,
+                    ),
+                });
+            });
+
             it(`selects a table column as an exact list in row order`, async () =>
                 await assertEqualRootType({
                     text: `#table(type table [A = number, B = text], {{1, "x"}, {2, "y"}})[A]`,
@@ -2392,28 +2409,19 @@ describe(`Inspection - Type`, () => {
             it(`(foo as number) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(foo as number) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NumberInstance],
-                        [`#"foo"`, Type.NumberInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NumberInstance]]),
                 }));
 
             it(`(optional foo as number) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(optional foo as number) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NullableNumberInstance],
-                        [`#"foo"`, Type.NullableNumberInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NullableNumberInstance]]),
                 }));
 
             it(`(foo) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(foo) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NullableAnyInstance],
-                        [`#"foo"`, Type.NullableAnyInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NullableAnyInstance]]),
                 }));
         });
 

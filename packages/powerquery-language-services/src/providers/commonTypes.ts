@@ -27,6 +27,7 @@ export interface IAutocompleteItemProvider {
 }
 
 export interface AutocompleteItemProviderContext extends ProviderContext {
+    readonly isInclusiveIdentifier?: boolean;
     readonly autocomplete: Autocomplete;
     readonly triedNodeScope: Inspection.TriedNodeScope;
     readonly triedScopeType: Inspection.TriedScopeType;

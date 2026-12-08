@@ -1,12 +1,18 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapUtils, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { MapUtils } from "@microsoft/powerquery-parser";
 
-import { fieldMapSpelling, inspectFieldType } from "./common";
+import { inspectFieldType, resolveFieldKey } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
 import { InspectTypeState } from "../inspectTypeState";
 
@@ -58,10 +64,14 @@ export async function inspectTypeFieldSelector(
             Ast.NodeKind.Constant,
         ) !== undefined;
 
-    const key: string | undefined = fieldMapSpelling(fieldName.literal);
+    const identifier: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(fieldName.literal, {
+        context: ParsedIdentifier.IdentifierContext.FieldName,
+    });
 
     const result: Type.TPowerQueryType =
-        key === undefined ? Type.UnknownInstance : getFieldSelectorType(fieldType, key, isOptional);
+        IdentifierUtils.getIdentifierLookupKey(identifier) === undefined
+            ? Type.UnknownInstance
+            : getFieldSelectorType(fieldType, identifier, isOptional);
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
 
@@ -70,7 +80,7 @@ export async function inspectTypeFieldSelector(
 
 function getFieldSelectorType(
     fieldType: Type.TPowerQueryType,
-    fieldName: string,
+    identifier: ParsedIdentifier.TParsedIdentifier,
     isOptional: boolean,
 ): Type.TPowerQueryType {
     switch (fieldType.kind) {
@@ -82,7 +92,7 @@ function getFieldSelectorType(
 
         case Type.TypeKind.Record:
         case Type.TypeKind.Table:
-            return inspectRecordOrTable(fieldType, fieldName, isOptional);
+            return inspectRecordOrTable(fieldType, identifier, isOptional);
 
         default:
             return Type.NoneInstance;
@@ -91,10 +101,15 @@ function getFieldSelectorType(
 
 function inspectRecordOrTable(
     fieldType: Type.TRecord | Type.TTable,
-    fieldName: string,
+    identifier: ParsedIdentifier.TParsedIdentifier,
     isOptional: boolean,
 ): Type.TPowerQueryType {
-    if (fieldType.extendedKind === undefined || (fieldType.isOpen && !fieldType.fields.has(fieldName))) {
+    const fieldName: string | null | undefined =
+        fieldType.extendedKind === undefined ? undefined : resolveFieldKey(fieldType.fields, identifier);
+
+    if (fieldName === null) {
+        return Type.UnknownInstance;
+    } else if (fieldType.extendedKind === undefined || (fieldType.isOpen && fieldName === undefined)) {
         if (fieldType.kind === Type.TypeKind.Table) {
             return TypeUtils.primitiveType(isOptional, Type.TypeKind.List);
         }
@@ -102,9 +117,7 @@ function inspectRecordOrTable(
         return Type.AnyInstance;
     }
 
-    const namedField: Type.TPowerQueryType | undefined = fieldType.fields.get(fieldName);
-
-    if (namedField === undefined) {
+    if (fieldName === undefined) {
         if (isOptional) {
             return Type.NullInstance;
         }
@@ -113,7 +126,7 @@ function inspectRecordOrTable(
     }
 
     if (fieldType.kind === Type.TypeKind.Record) {
-        return namedField;
+        return MapUtils.assertGet(fieldType.fields, fieldName);
     }
 
     if (fieldType.rows === undefined) {

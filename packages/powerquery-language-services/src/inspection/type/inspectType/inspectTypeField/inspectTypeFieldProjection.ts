@@ -2,7 +2,13 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMapIterator,
     NodeIdMapUtils,
@@ -11,7 +17,7 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
-import { fieldMapSpelling, inspectFieldType } from "./common";
+import { fieldMapSpelling, inspectFieldType, resolveFieldKey } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
 import { InspectTypeState } from "../inspectTypeState";
 
@@ -30,10 +36,15 @@ export async function inspectTypeFieldProjection(
     state.cancellationToken?.throwIfCancelled();
     XorNodeUtils.assertIsNodeKind<Ast.FieldProjection>(xorNode, Ast.NodeKind.FieldProjection);
 
+    const fieldType: Type.TPowerQueryType = await inspectFieldType(state, xorNode, trace.id);
     const projectedFieldLiterals: string[] = [];
 
     for (const spelling of NodeIdMapIterator.iterFieldProjectionFieldLiterals(state.nodeIdMapCollection, xorNode)) {
-        const key: string | undefined = fieldMapSpelling(spelling);
+        const identifier: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
+            context: ParsedIdentifier.IdentifierContext.FieldName,
+        });
+
+        const key: string | undefined = fieldMapSpelling(identifier);
 
         if (key === undefined) {
             trace.exit();
@@ -41,10 +52,19 @@ export async function inspectTypeFieldProjection(
             return Type.UnknownInstance;
         }
 
-        projectedFieldLiterals.push(key);
-    }
+        const storedKey: string | null | undefined =
+            TypeUtils.isDefinedRecord(fieldType) || TypeUtils.isDefinedTable(fieldType)
+                ? resolveFieldKey(fieldType.fields, identifier)
+                : undefined;
 
-    const fieldType: Type.TPowerQueryType = await inspectFieldType(state, xorNode, trace.id);
+        if (storedKey === null) {
+            trace.exit();
+
+            return Type.UnknownInstance;
+        }
+
+        projectedFieldLiterals.push(storedKey ?? key);
+    }
 
     const isOptional: boolean =
         NodeIdMapUtils.nthChildAstChecked<Ast.TConstant>(

@@ -46,8 +46,24 @@ export async function getAutocompleteItemsFromScope(
 
     const result: Inspection.AutocompleteItem[] = [];
 
-    for (const [label, scopeItem] of Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey)) {
-        // Resolve sequentially because aliases share the type inspector's cycle-detection state.
+    const inclusive: boolean = context.isInclusiveIdentifier ?? false;
+
+    const entries: [string, Inspection.TScopeItem][] = Array.from(
+        Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey, inclusive),
+    );
+
+    if (!inclusive) {
+        for (const [key, item] of Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey, true)) {
+            if (item.isRecursive) {
+                entries.push([key, item]);
+            }
+        }
+    }
+
+    for (const [key, scopeItem] of entries) {
+        const spelling: string = Inspection.ScopeUtils.scopeItemReferenceSpelling(key, scopeItem);
+        const label: string = inclusive || scopeItem.isRecursive ? `@${spelling}` : spelling;
+
         const scopeItemType: Type.TPowerQueryType =
             // eslint-disable-next-line no-await-in-loop
             (await Inspection.ScopeUtils.resolveType(scopeTypeByKey, label)) ?? Type.UnknownInstance;

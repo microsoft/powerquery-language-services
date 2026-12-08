@@ -103,6 +103,10 @@ describe(`ScopeTypeByKey`, () => {
         );
 
         expect(receivedItems.length).to.equal(0);
+        expect(await ScopeUtils.resolveType(lazy, "foo")).to.equal(Type.NumberInstance);
+        expect(await ScopeUtils.resolveType(lazy, '#"foo"')).to.equal(Type.NumberInstance);
+        expect(receivedItems.length).to.equal(1);
+
         const resolved: ReadonlyMap<string, Type.TPowerQueryType> = await ScopeUtils.resolveAll(lazy);
         expect(resolved).to.equal(lazy.resolved);
         expect(receivedItems.length).to.equal(2);

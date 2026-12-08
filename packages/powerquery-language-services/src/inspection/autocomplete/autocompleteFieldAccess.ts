@@ -12,7 +12,12 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position, Range } from "vscode-languageserver-types";
 import { Token, TokenKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/token";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -166,7 +171,7 @@ function createAutocompleteItem(
         kind: CompletionItemKind.Field,
         label: Assert.asDefined(
             IdentifierUtils.getNormalizedSourceSpelling(
-                IdentifierUtils.parseIdentifier(label, { context: IdentifierUtils.IdentifierContext.FieldName }),
+                IdentifierUtils.parseIdentifier(label, { context: ParsedIdentifier.IdentifierContext.FieldName }),
             ),
         ),
         powerQueryType,

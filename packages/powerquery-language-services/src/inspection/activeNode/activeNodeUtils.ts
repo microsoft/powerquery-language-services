@@ -11,7 +11,13 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { ArrayUtils, Assert, CommonError } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, Constant, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    Constant,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position } from "vscode-languageserver-types";
 
 import {
@@ -436,7 +442,7 @@ function findLeafIdentifier(
             const normalizedLiteral: string = Assert.asDefined(
                 IdentifierUtils.getNormalizedSourceSpelling(
                     IdentifierUtils.parseIdentifier(identifier.identifier.literal, {
-                        context: IdentifierUtils.IdentifierContext.Reference,
+                        context: ParsedIdentifier.IdentifierContext.Reference,
                     }),
                 ),
             );
@@ -459,16 +465,16 @@ function findLeafIdentifier(
 
 function activeIdentifierContext(
     identifier: Ast.Identifier | Ast.GeneralizedIdentifier,
-): IdentifierUtils.IdentifierContext {
+): ParsedIdentifier.IdentifierContext {
     if (identifier.kind === Ast.NodeKind.GeneralizedIdentifier) {
-        return IdentifierUtils.IdentifierContext.FieldName;
+        return ParsedIdentifier.IdentifierContext.FieldName;
     } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Parameter) {
-        return IdentifierUtils.IdentifierContext.Parameter;
+        return ParsedIdentifier.IdentifierContext.Parameter;
     } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Key) {
-        return IdentifierUtils.IdentifierContext.LetBinding;
+        return ParsedIdentifier.IdentifierContext.LetBinding;
     }
 
-    return IdentifierUtils.IdentifierContext.Reference;
+    return ParsedIdentifier.IdentifierContext.Reference;
 }
 
 function isInKey(ancestry: ReadonlyArray<TXorNode>): boolean {

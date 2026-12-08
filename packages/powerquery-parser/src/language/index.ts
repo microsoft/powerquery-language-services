@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 export * as IdentifierUtils from "./identifierUtils";
+export * as ParsedIdentifier from "./parsedIdentifier";
 export * as TextUtils from "./textUtils";
 import * as Comment from "./comment";
 import * as Token from "./token";

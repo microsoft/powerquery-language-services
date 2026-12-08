@@ -31,6 +31,7 @@ export async function inspectTypeRecord(
     switch (state.typeStrategy) {
         case TypeStrategy.Extended: {
             const fields: Map<string, Type.TPowerQueryType> = new Map();
+            let isOpen: boolean = false;
 
             for (const keyValuePair of NodeIdMapIterator.iterRecord(state.nodeIdMapCollection, xorNode)) {
                 const valueType: Type.TPowerQueryType = keyValuePair.value
@@ -38,10 +39,12 @@ export async function inspectTypeRecord(
                       await inspectXor(state, keyValuePair.value, trace.id)
                     : Type.UnknownInstance;
 
-                const key: string | undefined = fieldMapSpelling(keyValuePair.keyLiteral);
+                const key: string | undefined = fieldMapSpelling(keyValuePair.parsedKey);
 
                 if (key !== undefined) {
                     fields.set(key, valueType);
+                } else {
+                    isOpen = true;
                 }
             }
 
@@ -50,7 +53,7 @@ export async function inspectTypeRecord(
                 extendedKind: Type.ExtendedTypeKind.DefinedRecord,
                 isNullable: false,
                 fields,
-                isOpen: false,
+                isOpen,
             };
 
             break;

@@ -10,7 +10,13 @@ import {
     TXorNode,
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast, IdentifierUtils, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { ICancellationToken, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
 import { PrimitiveTypeConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/constant/constant";
 
@@ -396,12 +402,13 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
 
         const parameterScopeItem: ParameterScopeItem = scopeItemFactoryForParameter(parameter, type);
 
-        for (const scopeKey of ScopeBindingsUtils.bindingSpellings(
-            IdentifierUtils.parseIdentifierReference(parameter.name.literal, {
-                context: IdentifierUtils.IdentifierContext.Reference,
+        const scopeKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(
+            IdentifierUtils.parseIdentifier(parameter.name.literal, {
+                context: ParsedIdentifier.IdentifierContext.Parameter,
             }),
-            false,
-        )) {
+        );
+
+        if (scopeKey !== undefined) {
             newEntries.set(scopeKey, parameterScopeItem);
         }
     }

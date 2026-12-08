@@ -24,6 +24,25 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        for (const textWithPipe of [
+            'let A|B = () => @#"A#(0042)" in {#"AB", let AB = 2 in AB}',
+            'let AB = () => @#"A#(0042)" in {#"AB"|, let AB = 2 in AB}',
+        ]) {
+            it(`renames equivalent spellings without touching shadowed bindings: ${textWithPipe}`, async () => {
+                const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                    textWithPipe,
+                    newName: "renamed",
+                    analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+                });
+
+                const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+                expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                    "let renamed = () => @renamed in {renamed, let AB = 2 in AB}",
+                );
+            });
+        }
+
         it("quotes a parameter renamed to optional only in the declaration", async () => {
             const textWithPipe: string = "(x|) => x";
 

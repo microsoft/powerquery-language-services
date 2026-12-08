@@ -5,35 +5,34 @@ import "mocha";
 import { expect } from "chai";
 
 import { DefaultSettings, Lexer, ResultUtils, TaskUtils } from "../../src";
-import { IdentifierUtils, Token } from "../../src/language";
+import { IdentifierUtils, ParsedIdentifier, Token } from "../../src/language";
 
 describe("IdentifierUtils", () => {
     describe("parseIdentifier", () => {
         const {
             parseIdentifier,
-            parseIdentifierReference,
             getIdentifierLookupKey,
             getNormalizedSourceSpelling,
             getAllowedIdentifierSpellings,
         }: typeof IdentifierUtils = IdentifierUtils;
 
-        const reference: { readonly context: IdentifierUtils.IdentifierContext.Reference } = {
-            context: IdentifierUtils.IdentifierContext.Reference,
+        const reference: { readonly context: ParsedIdentifier.IdentifierContext.Reference } = {
+            context: ParsedIdentifier.IdentifierContext.Reference,
         };
 
         it("uses the position to determine when quotes are optional, not to change the decoded name", () => {
             const source: string = '#"Order Total"';
 
             for (const context of [
-                IdentifierUtils.IdentifierContext.FieldName,
-                IdentifierUtils.IdentifierContext.LetBinding,
-                IdentifierUtils.IdentifierContext.Reference,
+                ParsedIdentifier.IdentifierContext.FieldName,
+                ParsedIdentifier.IdentifierContext.LetBinding,
+                ParsedIdentifier.IdentifierContext.Reference,
             ] as const) {
-                const parsed: IdentifierUtils.TParsedIdentifier = parseIdentifier(source, { context });
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(source, { context });
 
                 expect(parsed).to.deep.include({
                     context,
-                    kind: IdentifierUtils.ParsedIdentifierKind.Quoted,
+                    kind: ParsedIdentifier.ParsedIdentifierKind.Quoted,
                     sourceSpelling: source,
                     bodySpelling: "Order Total",
                 });
@@ -42,28 +41,28 @@ describe("IdentifierUtils", () => {
                 expect(getIdentifierLookupKey(parsed)).to.equal("Order Total");
 
                 expect(getNormalizedSourceSpelling(parsed)).to.equal(
-                    context === IdentifierUtils.IdentifierContext.FieldName ? "Order Total" : source,
+                    context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : source,
                 );
 
-                const bare: IdentifierUtils.TParsedIdentifier = parseIdentifier("Order Total", { context });
+                const bare: ParsedIdentifier.TParsedIdentifier = parseIdentifier("Order Total", { context });
 
                 expect(bare.kind).to.equal(
-                    context === IdentifierUtils.IdentifierContext.FieldName
-                        ? IdentifierUtils.ParsedIdentifierKind.Generalized
-                        : IdentifierUtils.ParsedIdentifierKind.Invalid,
+                    context === ParsedIdentifier.IdentifierContext.FieldName
+                        ? ParsedIdentifier.ParsedIdentifierKind.Generalized
+                        : ParsedIdentifier.ParsedIdentifierKind.Invalid,
                 );
 
                 expect(getIdentifierLookupKey(bare)).to.equal(
-                    context === IdentifierUtils.IdentifierContext.FieldName ? "Order Total" : undefined,
+                    context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : undefined,
                 );
             }
         });
 
         it("separates the inclusive reference marker from the escaped body and generated forms", () => {
-            const parsed: IdentifierUtils.TParsedIdentifier = parseIdentifierReference('@#"@A#(0042)"', reference);
+            const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('@#"@A#(0042)"', reference);
 
             expect(parsed).to.deep.include({
-                kind: IdentifierUtils.ParsedIdentifierKind.Quoted,
+                kind: ParsedIdentifier.ParsedIdentifierKind.Quoted,
                 sourceSpelling: '@#"@A#(0042)"',
                 identifierSpelling: '#"@A#(0042)"',
                 isInclusive: true,
@@ -73,9 +72,11 @@ describe("IdentifierUtils", () => {
 
             expect(getIdentifierLookupKey(parsed)).to.equal("@AB");
             expect(getNormalizedSourceSpelling(parsed)).to.equal('#"@A#(0042)"');
-            expect(getIdentifierLookupKey(parseIdentifierReference("@foo", reference))).to.equal("foo");
-            expect(getIdentifierLookupKey(parseIdentifierReference('#"@foo"', reference))).to.equal("@foo");
-            const inclusive: IdentifierUtils.TParsedIdentifier = parseIdentifierReference("@foo", reference);
+            expect(getIdentifierLookupKey(parseIdentifier("@foo", reference))).to.equal("foo");
+            const quoted: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"@foo"', reference);
+            expect(quoted.isInclusive).to.equal(false);
+            expect(getIdentifierLookupKey(quoted)).to.equal("@foo");
+            const inclusive: ParsedIdentifier.TParsedIdentifier = parseIdentifier("@foo", reference);
             expect(getAllowedIdentifierSpellings(inclusive)).to.deep.equal(["foo", '#"foo"']);
 
             expect(getAllowedIdentifierSpellings(inclusive, { includeInclusive: true })).to.deep.equal([
@@ -87,21 +88,25 @@ describe("IdentifierUtils", () => {
         });
 
         it("rejects misplaced or repeated prefixes without changing the source", () => {
-            for (const parsed of [
-                parseIdentifier("@foo", reference),
-                parseIdentifierReference("@", reference),
-                parseIdentifierReference("@@foo", reference),
-                parseIdentifierReference('#"foo"tail', reference),
-            ]) {
+            for (const [spelling, context] of [
+                ["@foo", ParsedIdentifier.IdentifierContext.LetBinding],
+                ["@", reference.context],
+                ["@@foo", reference.context],
+                ["@#date", reference.context],
+                ['#"foo"tail', reference.context],
+            ] as const) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, { context });
+
                 expect(parsed).to.deep.include({
-                    context: IdentifierUtils.IdentifierContext.Reference,
-                    kind: IdentifierUtils.ParsedIdentifierKind.Invalid,
+                    context,
+                    kind: ParsedIdentifier.ParsedIdentifierKind.Invalid,
+                    sourceSpelling: spelling,
                 });
 
                 for (const spelling of ['#"optional"', "optional"]) {
                     it(`renders ${spelling} safely in a parameter declaration without changing its lookup key`, async () => {
-                        const parsed: IdentifierUtils.TParsedIdentifier = parseIdentifier(spelling, {
-                            context: IdentifierUtils.IdentifierContext.Parameter,
+                        const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, {
+                            context: ParsedIdentifier.IdentifierContext.Parameter,
                         });
 
                         const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
@@ -124,44 +129,44 @@ describe("IdentifierUtils", () => {
 
         it("separates hash syntax, recognized intrinsics, and ordinary quoted names", () => {
             for (const spelling of ["#date", "#Date", "#unknown"]) {
-                const parsed: IdentifierUtils.TParsedIdentifier = parseIdentifierReference(spelling, reference);
-                expect(parsed.kind).to.equal(IdentifierUtils.ParsedIdentifierKind.HashReference);
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, reference);
+                expect(parsed.kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.HashReference);
                 expect(getIdentifierLookupKey(parsed)).to.be.undefined;
                 expect(getNormalizedSourceSpelling(parsed)).to.equal(spelling === "#date" ? spelling : undefined);
             }
 
-            expect(getIdentifierLookupKey(parseIdentifierReference('#"#date"', reference))).to.equal("#date");
+            expect(getIdentifierLookupKey(parseIdentifier('#"#date"', reference))).to.equal("#date");
         });
 
         it("preserves required quotes and does not repair malformed escapes or padded names", () => {
             for (const word of ["let", "null"]) {
-                expect(parseIdentifier(word, reference).kind).to.equal(IdentifierUtils.ParsedIdentifierKind.Invalid);
+                expect(parseIdentifier(word, reference).kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.Invalid);
                 expect(getNormalizedSourceSpelling(parseIdentifier(`#"${word}"`, reference))).to.equal(`#"${word}"`);
 
                 expect(
                     getNormalizedSourceSpelling(
-                        parseIdentifier(`#"${word}"`, { context: IdentifierUtils.IdentifierContext.FieldName }),
+                        parseIdentifier(`#"${word}"`, { context: ParsedIdentifier.IdentifierContext.FieldName }),
                     ),
                 ).to.equal(word);
             }
 
-            const malformed: IdentifierUtils.TParsedIdentifier = parseIdentifier('#"A#(invalid)"', reference);
+            const malformed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"A#(invalid)"', reference);
             expect(getNormalizedSourceSpelling(malformed)).to.equal('#"A#(invalid)"');
             expect(getIdentifierLookupKey(malformed)).to.be.undefined;
 
             expect(
                 getNormalizedSourceSpelling(
-                    parseIdentifier('#" a "', { context: IdentifierUtils.IdentifierContext.FieldName }),
+                    parseIdentifier('#" a "', { context: ParsedIdentifier.IdentifierContext.FieldName }),
                 ),
             ).to.equal('#" a "');
 
             expect(
                 getIdentifierLookupKey(
-                    parseIdentifier(" a ", { context: IdentifierUtils.IdentifierContext.FieldName }),
+                    parseIdentifier(" a ", { context: ParsedIdentifier.IdentifierContext.FieldName }),
                 ),
             ).to.be.undefined;
 
-            const trailing: IdentifierUtils.TParsedIdentifier = parseIdentifier("A.", reference);
+            const trailing: ParsedIdentifier.TParsedIdentifier = parseIdentifier("A.", reference);
             expect(getIdentifierLookupKey(trailing)).to.equal("A.");
             expect(getNormalizedSourceSpelling(trailing)).to.equal("A.");
         });
@@ -232,7 +237,7 @@ describe("IdentifierUtils", () => {
                 expect(
                     IdentifierUtils.getIdentifierLookupKey(
                         IdentifierUtils.parseIdentifier(source, {
-                            context: IdentifierUtils.IdentifierContext.FieldName,
+                            context: ParsedIdentifier.IdentifierContext.FieldName,
                         }),
                     ),
                 ).to.equal(key);
@@ -242,7 +247,7 @@ describe("IdentifierUtils", () => {
                 expect(
                     IdentifierUtils.getIdentifierLookupKey(
                         IdentifierUtils.parseIdentifier(sourceSpelling, {
-                            context: IdentifierUtils.IdentifierContext.FieldName,
+                            context: ParsedIdentifier.IdentifierContext.FieldName,
                         }),
                     ),
                 ).to.equal(key);

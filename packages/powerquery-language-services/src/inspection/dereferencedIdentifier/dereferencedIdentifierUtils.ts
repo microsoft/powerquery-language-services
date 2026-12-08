@@ -3,7 +3,12 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstXorNode,
     NodeIdMap,
@@ -228,8 +233,8 @@ async function dereferenceScopeItem(
                         // Else if it's a recursive scopeItem and we ARE looking for a recursive scopeItem,
                         // then we're done.
                         else if (
-                            IdentifierUtils.parseIdentifierReference(currentIdentifierLiteral, {
-                                context: IdentifierUtils.IdentifierContext.Reference,
+                            IdentifierUtils.parseIdentifier(currentIdentifierLiteral, {
+                                context: ParsedIdentifier.IdentifierContext.Reference,
                             }).isInclusive
                         ) {
                             return onRecursiveIdentifierLiteral(
@@ -330,8 +335,8 @@ function onIdentifierNotInScope(
     inspectionSettings: InspectionSettings,
     identifierLiteral: string,
 ): PQP.Result<TDereferencedIdentifier[], PQP.CommonError.CommonError> {
-    const parsed: IdentifierUtils.TParsedIdentifier = IdentifierUtils.parseIdentifierReference(identifierLiteral, {
-        context: IdentifierUtils.IdentifierContext.Reference,
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(identifierLiteral, {
+        context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
     const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
@@ -342,15 +347,23 @@ function onIdentifierNotInScope(
             ? IdentifierUtils.getNormalizedSourceSpelling(parsed)
             : IdentifierUtils.getNormalizedSourceSpelling(
                   IdentifierUtils.parseIdentifier(IdentifierUtils.quoteIdentifier(key), {
-                      context: IdentifierUtils.IdentifierContext.Reference,
+                      context: ParsedIdentifier.IdentifierContext.Reference,
                   }),
               );
 
-    const externalType: TPowerQueryType | undefined =
+    const exactType: TPowerQueryType | undefined =
         spelling === undefined ||
-        (parsed.kind !== IdentifierUtils.ParsedIdentifierKind.HashReference && key === undefined)
+        (parsed.kind !== ParsedIdentifier.ParsedIdentifierKind.HashReference && key === undefined)
             ? undefined
-            : inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(spelling));
+            : inspectionSettings.library.externalTypeResolver(
+                  ExternalTypeUtils.valueTypeRequest(parsed.identifierSpelling),
+              );
+
+    const externalType: TPowerQueryType | undefined =
+        exactType ??
+        (spelling !== undefined && key !== undefined && spelling !== parsed.identifierSpelling
+            ? inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(spelling))
+            : undefined);
 
     const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined = externalType
         ? {

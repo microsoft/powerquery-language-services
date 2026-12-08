@@ -70,10 +70,7 @@ describe(`dereferenceIdentifierUtils`, () => {
             it(`happy path`, async () => {
                 await runScopeTypeTest({
                     textWithPipe: `(foo as number) => |`,
-                    expected: new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`#"foo"`, Type.NumberInstance],
-                    ]),
+                    expected: new Map<string, Type.TPowerQueryType>([[`foo`, Type.NumberInstance]]),
                 });
             });
         });
@@ -112,14 +109,7 @@ describe(`dereferenceIdentifierUtils`, () => {
             it(`happy path`, async () => {
                 await runScopeTypeTest({
                     textWithPipe: `section Document1; foo = 42; bar = |`,
-                    expected: new Map<string, Type.TPowerQueryType>([
-                        [`foo`, numberLiteral],
-                        [`@foo`, numberLiteral],
-                        [`#"foo"`, numberLiteral],
-                        [`@#"foo"`, numberLiteral],
-                        [`@bar`, Type.UnknownInstance],
-                        [`@#"bar"`, Type.UnknownInstance],
-                    ]),
+                    expected: new Map<string, Type.TPowerQueryType>([[`foo`, numberLiteral]]),
                 });
             });
 
@@ -128,15 +118,8 @@ describe(`dereferenceIdentifierUtils`, () => {
                     textWithPipe: `section Document1; foo = 42; bar = #"foo"; baz = |`,
                     expected: new Map<string, Type.TPowerQueryType>([
                         [`foo`, numberLiteral],
-                        [`@foo`, numberLiteral],
-                        [`#"foo"`, numberLiteral],
-                        [`@#"foo"`, numberLiteral],
+
                         [`bar`, numberLiteral],
-                        [`@bar`, numberLiteral],
-                        [`#"bar"`, numberLiteral],
-                        [`@#"bar"`, numberLiteral],
-                        [`@baz`, Type.UnknownInstance],
-                        [`@#"baz"`, Type.UnknownInstance],
                     ]),
                 });
             });

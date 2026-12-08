@@ -1,7 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstNodeById,
     ParentIdById,
@@ -14,7 +20,7 @@ import {
     RecordLiteral,
     SectionMember,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/ast/ast";
-import { NodeIdMap } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
+import { NodeIdMap, NodeIdMapUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import {
     EachScopeItem,
@@ -31,7 +37,7 @@ import {
     TScopeItem,
     UndefinedScopeItem,
 } from "./scope";
-import { scopeMapEntries, scopeMapGet } from "./scopeBindingsUtils";
+import { scopeMapEntries, scopeMapGet, scopeMapGetIdentifier } from "./scopeBindingsUtils";
 
 export * from "./scope";
 export * from "./scopeInspection";
@@ -81,20 +87,29 @@ export function createScopeTypeByKey(nodeScope: NodeScope, resolver: ScopeItemTy
     return { nodeScope, resolver, resolved: new Map() };
 }
 
-export async function resolveType(state: ScopeTypeByKey, key: string): Promise<Type.TPowerQueryType | undefined> {
-    const cached: Type.TPowerQueryType | undefined = state.resolved.get(key);
+const resolvedTypesByScope: WeakMap<ScopeTypeByKey, Map<number, Type.TPowerQueryType>> = new WeakMap();
 
-    if (cached !== undefined) {
-        return cached;
+function resolvedTypesByNodeId(state: ScopeTypeByKey): Map<number, Type.TPowerQueryType> {
+    let resolved: Map<number, Type.TPowerQueryType> | undefined = resolvedTypesByScope.get(state);
+
+    if (resolved === undefined) {
+        resolved = new Map();
+        resolvedTypesByScope.set(state, resolved);
     }
 
+    return resolved;
+}
+
+export async function resolveType(state: ScopeTypeByKey, key: string): Promise<Type.TPowerQueryType | undefined> {
     const scopeItem: TScopeItem | undefined = scopeMapGet(state.nodeScope.scopeItemByKey, key);
 
     if (scopeItem === undefined) {
         return undefined;
     }
 
-    const type: Type.TPowerQueryType = await state.resolver(scopeItem);
+    const resolved: Map<number, Type.TPowerQueryType> = resolvedTypesByNodeId(state);
+    const type: Type.TPowerQueryType = resolved.get(scopeItem.nodeId) ?? (await state.resolver(scopeItem));
+    resolved.set(scopeItem.nodeId, type);
     state.resolved.set(key, type);
 
     return type;
@@ -104,9 +119,14 @@ export async function resolveAll(state: ScopeTypeByKey): Promise<ReadonlyMap<str
     // Inspect each unresolved syntax node once: concurrent alias resolution can appear
     // recursive to the type inspector's cycle detector.
     const groupsByNodeId: Map<number, ScopeItemTypeGroup> = new Map();
+    const resolved: Map<number, Type.TPowerQueryType> = resolvedTypesByNodeId(state);
 
     for (const [key, scopeItem] of scopeMapEntries(state.nodeScope.scopeItemByKey)) {
-        if (!state.resolved.has(key)) {
+        const cached: Type.TPowerQueryType | undefined = resolved.get(scopeItem.nodeId);
+
+        if (cached !== undefined) {
+            state.resolved.set(key, cached);
+        } else {
             const existing: ScopeItemTypeGroup | undefined = groupsByNodeId.get(scopeItem.nodeId);
 
             if (existing) {
@@ -128,6 +148,8 @@ export async function resolveAll(state: ScopeTypeByKey): Promise<ReadonlyMap<str
     );
 
     for (const [group, type] of resolvedGroups) {
+        resolved.set(group.scopeItem.nodeId, type);
+
         for (const key of group.keys) {
             state.resolved.set(key, type);
         }
@@ -189,6 +211,72 @@ export function findScopeItemByLiteral(
     literalString: string,
 ): TScopeItem | undefined {
     return nodeScope === undefined ? undefined : scopeMapGet(nodeScope.scopeItemByKey, literalString);
+}
+
+export function findScopeItemByIdentifier(
+    nodeScope: NodeScope | undefined,
+    identifier: ParsedIdentifier.TParsedIdentifier,
+): TScopeItem | undefined {
+    return nodeScope === undefined ? undefined : scopeMapGetIdentifier(nodeScope.scopeItemByKey, identifier);
+}
+
+export function scopeItemReferenceSpelling(key: string, item: TScopeItem): string {
+    const declaration: Ast.Identifier | Ast.GeneralizedIdentifier | undefined = scopeCreatorIdentifier(item);
+    const spelling: string = declaration?.literal ?? key;
+
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
+        context: ParsedIdentifier.IdentifierContext.Reference,
+    });
+
+    return IdentifierUtils.getIdentifierLookupKey(parsed) === key ? spelling : IdentifierUtils.quoteIdentifier(key);
+}
+
+export function parseScopeReference(
+    collection: NodeIdMap.Collection,
+    node: Ast.Identifier,
+): ParsedIdentifier.TParsedIdentifier {
+    const expression: Ast.IdentifierExpression | undefined = NodeIdMapUtils.parentAstChecked<Ast.IdentifierExpression>(
+        collection,
+        node.id,
+        Ast.NodeKind.IdentifierExpression,
+    );
+
+    return IdentifierUtils.parseIdentifier(AstUtils.getIdentifierLiteral(expression ?? node), {
+        context: ParsedIdentifier.IdentifierContext.Reference,
+    });
+}
+
+export function identifierReferencesById(
+    collection: NodeIdMap.Collection,
+    declaration: Ast.Identifier | Ast.GeneralizedIdentifier,
+    candidates: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier>,
+): ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> {
+    const declared: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(declaration.literal, {
+        context:
+            declaration.kind === Ast.NodeKind.GeneralizedIdentifier
+                ? ParsedIdentifier.IdentifierContext.FieldName
+                : ParsedIdentifier.IdentifierContext.LetBinding,
+    });
+
+    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(declared);
+    const references: Map<number, ParsedIdentifier.TParsedIdentifier> = new Map();
+
+    if (key !== undefined) {
+        for (const candidate of candidates) {
+            if (
+                candidate.kind === Ast.NodeKind.Identifier &&
+                candidate.identifierContextKind === Ast.IdentifierContextKind.Value
+            ) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseScopeReference(collection, candidate);
+
+                if (IdentifierUtils.getIdentifierLookupKey(parsed) === key) {
+                    references.set(candidate.id, parsed);
+                }
+            }
+        }
+    }
+
+    return references;
 }
 
 export function scopeCreatorIdentifier(

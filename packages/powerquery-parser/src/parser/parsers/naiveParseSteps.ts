@@ -2,7 +2,16 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, Assert, CommonError, Result, ResultUtils } from "../../common";
-import { Ast, AstUtils, Comment, Constant, ConstantUtils, IdentifierUtils, Token } from "../../language";
+import {
+    Ast,
+    AstUtils,
+    Comment,
+    Constant,
+    ConstantUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Token,
+} from "../../language";
 import { Disambiguation, DisambiguationUtils } from "../disambiguation";
 import { NaiveParseSteps, ParseError } from "..";
 import { Parser, ParseStateCheckpoint } from "../parser";
@@ -136,8 +145,8 @@ export async function readGeneralizedIdentifier(
     const literal: string = lexerSnapshot.text.slice(contiguousIdentifierStartIndex, contiguousIdentifierEndIndex);
 
     if (
-        IdentifierUtils.parseIdentifier(literal, { context: IdentifierUtils.IdentifierContext.FieldName }).kind ===
-        IdentifierUtils.ParsedIdentifierKind.Invalid
+        IdentifierUtils.parseIdentifier(literal, { context: ParsedIdentifier.IdentifierContext.FieldName }).kind ===
+        ParsedIdentifier.ParsedIdentifierKind.Invalid
     ) {
         trace.exit({
             [NaiveTraceConstant.TokenIndex]: state.tokenIndex,

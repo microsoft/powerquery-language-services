@@ -266,7 +266,7 @@ combined completion results.
 
 [Scope inspection](src/inspection/scope/scopeInspection.ts) builds scopes
 top-down along a node's ancestry, reusing entries from `scopeById` when available.
-A [NodeScope](src/inspection/scope/scope.ts) maps identifier spellings to
+A [NodeScope](src/inspection/scope/scope.ts) maps decoded identifier names to
 scope items, not directly to types.
 
 Scope items represent let variables, record fields, section members, function parameters, the
@@ -279,9 +279,8 @@ Key rules implemented here:
   merged map, with the newer entries taking precedence.
 - Function bodies receive parameter bindings. `each` bodies receive `_`, whose contextual type can
   be supplied through `InspectionSettings.eachScopeById`.
-- Let bindings, record fields, and section members populate scopes with allowed identifier forms,
-  including quoted spellings. Within a binding's own value, its recursive spelling is distinguished
-  from an ordinary reference to the same name.
+- Let bindings, record fields, and section members share one decoded-name map across sibling
+  values. Within a binding's own value, ordinary lookup skips self and inclusive lookup can resolve it.
 - Field selectors and projections inherit only `Each` items from their parent scope, not all lexical
   bindings. Their field names are not ordinary variable references.
 
@@ -661,17 +660,29 @@ contexts, but `getNormalizedSourceSpelling` removes the quotes only for the fiel
 retains the original spelling, including escapes. `getIdentifierLookupKey` validates and decodes
 those escapes for comparison; its result need not be M source.
 
-Use `parseIdentifierReference(spelling, { context: IdentifierUtils.IdentifierContext.Reference })` for references. A leading `@`
-is syntax, not part of the name and not proof of recursion. `@foo` and `#"@foo"` therefore bind
+Use `parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Reference })` for references.
+Only `Reference` context accepts a leading `@` as syntax; it is not part of the name or proof of
+recursion. `@foo` and `#"@foo"` therefore bind
 differently. Bare hash syntax has no ordinary lookup key; `#date` is an intrinsic, `#unknown` is
 not, and `#"#date"` is an ordinary name. Use `getAllowedIdentifierSpellings` when generating aliases.
 
 This replaces the string-based classification and normalization helpers. For example, migrate
 `getNormalizedIdentifier(text, { allowGeneralizedIdentifier: true })` to
-`getNormalizedSourceSpelling(parseIdentifier(text, { context: IdentifierUtils.IdentifierContext.FieldName }))` when producing
+`getNormalizedSourceSpelling(parseIdentifier(text, { context: ParsedIdentifier.IdentifierContext.FieldName }))` when producing
 source, or to `getIdentifierLookupKey` on the same parsed value when comparing names. Key/value
 iterators expose `parsedKey` rather than choosing a normalization on behalf of their callers.
 
 Use `Parameter` and `FieldSpecification` when rendering declaration names: keep quotes if bare
-`optional` would be read as a modifier. Generate parameter scope aliases in `Reference` context so
-the unquoted name can still resolve in the function body.
+`optional` would be read as a modifier. Parameter scope lookup uses the decoded name, so the
+unquoted reference can still resolve in the function body.
+
+Scope lookup accepts a parsed reference and uses the decoded key, with inclusive lookup kept separate
+from the name. Scope enumeration exposes decoded names and takes a separate inclusive mode.
+Completions render declaration spellings in reference context instead of treating keys as source. Rename uses
+decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
+diagnostics retain the reference spelling for display.
+
+Field selection and projection prefer exact stored spellings, then a unique decoded match.
+Table row access uses the matched schema key. An unidentifiable field makes the inferred shape
+open rather than falsely complete. External lookup preserves exact reference spellings before
+trying canonical aliases, and lazy scope type resolution reuses completed types by node ID.

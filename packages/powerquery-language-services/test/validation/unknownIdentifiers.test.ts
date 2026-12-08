@@ -128,6 +128,9 @@ describe("Validation - UnknownIdentifier", () => {
     });
 
     describe(`no suggestion`, () => {
+        it("resolves escaped, inclusive, and literal-at names independently", async () =>
+            await assertNoUnknownIdentifiers('let foo = () => @#"f#(006F)o", #"@foo" = 2 in {foo, #"@foo"}'));
+
         it(`found in local scope`, async () => await assertNoUnknownIdentifiers(`let foo = 1 in foo`));
 
         it(`found recursive in local scope`, async () =>

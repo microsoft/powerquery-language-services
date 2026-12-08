@@ -44,12 +44,13 @@ export async function examineFieldSpecificationList(
     const fields: ReadonlyArray<[string | undefined, Type.TPowerQueryType]> = await ArrayUtils.mapAsync(
         NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
         async (fieldSpecification: FieldSpecificationKeyValuePair) => [
-            fieldMapSpelling(fieldSpecification.keyLiteral),
+            fieldMapSpelling(fieldSpecification.parsedKey),
             await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
         ],
     );
 
     const isOpen: boolean =
+        fields.some(([key]: [string | undefined, Type.TPowerQueryType]) => key === undefined) ||
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
     const result: ExaminedFieldSpecificationList = {

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import {
     NodeIdMap,
@@ -77,7 +77,7 @@ function validateNoDuplicateParameter(
 
         const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(
             IdentifierUtils.parseIdentifier(parameter.literal, {
-                context: IdentifierUtils.IdentifierContext.Parameter,
+                context: ParsedIdentifier.IdentifierContext.Parameter,
             }),
         );
 

@@ -5,7 +5,7 @@ import "mocha";
 import { expect } from "chai";
 
 import { ArrayUtils, Assert, DefaultSettings, Language, MapUtils, Parser, Task, TaskUtils } from "../../../src";
-import { Ast, IdentifierUtils } from "../../../src/language";
+import { Ast, IdentifierUtils, ParsedIdentifier } from "../../../src/language";
 import { FieldSpecificationKeyValuePair, RecordKeyValuePair } from "../../../src/parser/nodeIdMap/nodeIdMapIterator";
 import {
     NodeIdMap,
@@ -220,8 +220,8 @@ describe("nodeIdMapIterator", () => {
             const keyValuePair: RecordKeyValuePair = ArrayUtils.assertGet(recordKeyValuePairs, 0);
 
             expect(keyValuePair.parsedKey).to.deep.include({
-                context: IdentifierUtils.IdentifierContext.FieldName,
-                kind: IdentifierUtils.ParsedIdentifierKind.Quoted,
+                context: ParsedIdentifier.IdentifierContext.FieldName,
+                kind: ParsedIdentifier.ParsedIdentifierKind.Quoted,
                 identifierSpelling: '#"foo"',
                 bodySpelling: "foo",
             });

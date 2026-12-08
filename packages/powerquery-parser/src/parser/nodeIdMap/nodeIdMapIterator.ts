@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, Assert } from "../../common";
-import { Ast, Constant, IdentifierUtils } from "../../language";
+import { Ast, Constant, IdentifierUtils, ParsedIdentifier } from "../../language";
 import { NodeIdMap, NodeIdMapUtils, TXorNode, XorNodeKind, XorNodeUtils } from ".";
 import { XorNode } from "./xorNode";
 
@@ -13,7 +13,7 @@ export interface IKeyValuePair<Key extends Ast.GeneralizedIdentifier | Ast.Ident
     readonly key: Key;
     readonly pairKind: PairKind;
     readonly keyLiteral: string;
-    readonly parsedKey: IdentifierUtils.TParsedIdentifier;
+    readonly parsedKey: ParsedIdentifier.TParsedIdentifier;
     readonly value: TXorNode | undefined;
 }
 
@@ -342,7 +342,7 @@ export function iterFieldSpecificationList(
             optional,
             value,
             parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
-                context: IdentifierUtils.IdentifierContext.FieldSpecification,
+                context: ParsedIdentifier.IdentifierContext.FieldSpecification,
             }),
             pairKind: PairKind.FieldSpecification,
             source: fieldSpecification,
@@ -452,7 +452,7 @@ export function iterSection(
                 key: namePairedExpression.key,
                 keyLiteral,
                 parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
-                    context: IdentifierUtils.IdentifierContext.SectionMember,
+                    context: ParsedIdentifier.IdentifierContext.SectionMember,
                 }),
                 value: XorNodeUtils.boxAst(namePairedExpression.value),
                 pairKind: PairKind.SectionMember,
@@ -508,7 +508,7 @@ export function iterSection(
             key,
             keyLiteral,
             parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
-                context: IdentifierUtils.IdentifierContext.SectionMember,
+                context: ParsedIdentifier.IdentifierContext.SectionMember,
             }),
             value: NodeIdMapUtils.nthChildXor(nodeIdMapCollection, keyValuePairNodeId, 2),
             pairKind: PairKind.SectionMember,
@@ -547,8 +547,8 @@ function iterKeyValuePairs<
             parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
                 context:
                     pairKind === PairKind.Record
-                        ? IdentifierUtils.IdentifierContext.FieldName
-                        : IdentifierUtils.IdentifierContext.LetBinding,
+                        ? ParsedIdentifier.IdentifierContext.FieldName
+                        : ParsedIdentifier.IdentifierContext.LetBinding,
             }),
             value: NodeIdMapUtils.nthChildXor(nodeIdMapCollection, keyValuePair.node.id, 2),
             pairKind,

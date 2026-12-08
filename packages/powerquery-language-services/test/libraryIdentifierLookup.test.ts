@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { AnalysisSettings, CompletionItemKind, Inspection, Library, LibraryDefinitionUtils } from "../src";
 import { TestConstants, TestUtils } from ".";
@@ -101,6 +101,9 @@ describe("Library identifier lookup", () => {
         ['#"Query1"', "Query1"],
         ['#"let"', '#"let"'],
         ['#"null"', '#"null"'],
+        ['#"A#(0042)"', '#"A#(0042)"'],
+        ["AB", '#"A#(0042)"'],
+        ['#"#date"', '#"#date"'],
     ]) {
         it(`infers and hovers ${key} referenced as ${reference}`, async () => {
             const library: Library.ILibrary = createLibrary(new Map(), () => new Map([[key, numberDefinition]]));
@@ -119,6 +122,30 @@ describe("Library identifier lookup", () => {
             });
         });
     }
+
+    it("resolves exact and equivalent spellings for host-provided record fields", async () => {
+        const record: Library.TLibraryDefinition = LibraryDefinitionUtils.constantDefinition(
+            "ExternalRecord",
+            "",
+            TypeUtils.definedRecord(false, new Map([['#"A#(0042)"', Type.NumberInstance]]), false),
+            CompletionItemKind.Constant,
+        );
+
+        const library: Library.ILibrary = createLibrary(new Map([["ExternalRecord", record]]));
+        const settings: AnalysisSettings = analysisSettings(library);
+
+        await TestUtils.assertEqualRootType({
+            text: 'ExternalRecord[#"A#(0042)"]',
+            expected: Type.NumberInstance,
+            settings: settings.inspectionSettings,
+        });
+
+        await TestUtils.assertEqualRootType({
+            text: "ExternalRecord[[AB]][AB]",
+            expected: Type.NumberInstance,
+            settings: settings.inspectionSettings,
+        });
+    });
 
     it("resolves a keyword-named function's return type and signature", async () => {
         const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
