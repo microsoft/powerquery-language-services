@@ -342,7 +342,7 @@ export function iterFieldSpecificationList(
             optional,
             value,
             parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
-                context: IdentifierUtils.IdentifierContext.FieldName,
+                context: IdentifierUtils.IdentifierContext.FieldSpecification,
             }),
             pairKind: PairKind.FieldSpecification,
             source: fieldSpecification,

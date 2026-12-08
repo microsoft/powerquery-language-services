@@ -671,3 +671,7 @@ This replaces the string-based classification and normalization helpers. For exa
 `getNormalizedSourceSpelling(parseIdentifier(text, { context: IdentifierUtils.IdentifierContext.FieldName }))` when producing
 source, or to `getIdentifierLookupKey` on the same parsed value when comparing names. Key/value
 iterators expose `parsedKey` rather than choosing a normalization on behalf of their callers.
+
+Use `Parameter` and `FieldSpecification` when rendering declaration names: keep quotes if bare
+`optional` would be read as a modifier. Generate parameter scope aliases in `Reference` context so
+the unquoted name can still resolve in the function body.

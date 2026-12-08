@@ -397,8 +397,8 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
         const parameterScopeItem: ParameterScopeItem = scopeItemFactoryForParameter(parameter, type);
 
         for (const scopeKey of ScopeBindingsUtils.bindingSpellings(
-            IdentifierUtils.parseIdentifier(parameter.name.literal, {
-                context: IdentifierUtils.IdentifierContext.Parameter,
+            IdentifierUtils.parseIdentifierReference(parameter.name.literal, {
+                context: IdentifierUtils.IdentifierContext.Reference,
             }),
             false,
         )) {

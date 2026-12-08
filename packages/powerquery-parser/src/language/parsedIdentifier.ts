@@ -3,6 +3,7 @@
 
 export enum IdentifierContext {
     FieldName = "FieldName",
+    FieldSpecification = "FieldSpecification",
     LetBinding = "LetBinding",
     Parameter = "Parameter",
     Reference = "Reference",

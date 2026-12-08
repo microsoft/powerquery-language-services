@@ -24,6 +24,28 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        it("quotes a parameter renamed to optional only in the declaration", async () => {
+            const textWithPipe: string = "(x|) => x";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "optional",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+            const renamed: string = TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? []);
+
+            expect(renamed).to.equal('(#"optional") => optional');
+
+            const [analysis, position]: [Analysis, Position] = TestUtils.assertAnalysisAndPositionFromText({
+                textWithPipe: `${renamed}|`,
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            expect(ResultUtils.assertOk(await analysis.getDefinition(position))).to.have.lengthOf(1);
+        });
+
         for (const [description, textWithPipe, scopeResolution] of [
             ["the selected reference", "let x = 1 in x|", 1],
             ["a deeper reference to the selected declaration", "let x| = 1 in x + (((x)))", 5],

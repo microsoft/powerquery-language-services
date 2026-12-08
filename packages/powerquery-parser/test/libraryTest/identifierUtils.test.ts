@@ -98,6 +98,25 @@ describe("IdentifierUtils", () => {
                     kind: IdentifierUtils.ParsedIdentifierKind.Invalid,
                 });
 
+                for (const spelling of ['#"optional"', "optional"]) {
+                    it(`renders ${spelling} safely in a parameter declaration without changing its lookup key`, async () => {
+                        const parsed: IdentifierUtils.TParsedIdentifier = parseIdentifier(spelling, {
+                            context: IdentifierUtils.IdentifierContext.Parameter,
+                        });
+
+                        const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
+
+                        expect(getIdentifierLookupKey(parsed)).to.equal("optional");
+                        expect(getAllowedIdentifierSpellings(parsed)).to.deep.equal(['#"optional"']);
+
+                        expect(
+                            TaskUtils.isParseStageOk(
+                                await TaskUtils.tryLexParse(DefaultSettings, `(${normalized}) => optional`),
+                            ),
+                        ).to.equal(/* value */ true);
+                    });
+                }
+
                 expect(parsed).to.have.property("reason");
                 expect(getIdentifierLookupKey(parsed)).to.be.undefined;
             }

@@ -580,9 +580,20 @@ export class AnalysisBase implements Analysis {
                     ? IdentifierUtils.quoteIdentifier(newName)
                     : parsed.identifierSpelling;
 
+            const parameterSpelling: string =
+                IdentifierUtils.getAllowedIdentifierSpellings(
+                    IdentifierUtils.parseIdentifier(replacementText, {
+                        context: IdentifierUtils.IdentifierContext.Parameter,
+                    }),
+                )[0] ?? replacementText;
+
             const result: TextEdit[] = identifiersToBeEdited.map((one: Ast.Identifier | Ast.GeneralizedIdentifier) => ({
                 range: PositionUtils.rangeFromTokenRange(one.tokenRange),
-                newText: replacementText,
+                newText:
+                    one.kind === Ast.NodeKind.Identifier &&
+                    one.identifierContextKind === Ast.IdentifierContextKind.Parameter
+                        ? parameterSpelling
+                        : replacementText,
             }));
 
             trace.exit();

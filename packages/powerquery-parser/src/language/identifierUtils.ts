@@ -15,6 +15,7 @@ import {
     TParsedIdentifier,
 } from "./parsedIdentifier";
 import { KeywordKind } from "./keyword/keyword";
+import { LanguageConstant } from "./constant/constant";
 
 export { IdentifierContext, ParsedIdentifierKind } from "./parsedIdentifier";
 export type { ParseIdentifierOptions, TParsedIdentifier } from "./parsedIdentifier";
@@ -94,7 +95,7 @@ function bareKind(text: string, context: IdentifierContext): BareKind | undefine
         return ParsedIdentifierKind.Regular;
     }
 
-    return context === IdentifierContext.FieldName &&
+    return (context === IdentifierContext.FieldName || context === IdentifierContext.FieldSpecification) &&
         isGeneralizedIdentifier(text) &&
         isWritableGeneralizedIdentifier(text)
         ? ParsedIdentifierKind.Generalized
@@ -136,16 +137,27 @@ function isWritableGeneralizedIdentifier(text: string): boolean {
     });
 }
 
+function needsQuotesAtModifierPosition(text: string, context: IdentifierContext): boolean {
+    return (
+        (context === IdentifierContext.Parameter && text === LanguageConstant.Optional) ||
+        (context === IdentifierContext.FieldSpecification &&
+            (text === LanguageConstant.Optional || text.startsWith(`${LanguageConstant.Optional} `)))
+    );
+}
+
 // Returns the identifier portion, never the reference prefix. Do not decode source escapes.
 export function getNormalizedSourceSpelling(parsed: TParsedIdentifier): string | undefined {
     switch (parsed.kind) {
         case ParsedIdentifierKind.Quoted:
-            return bareKind(parsed.bodySpelling, parsed.context) === undefined
+            return bareKind(parsed.bodySpelling, parsed.context) === undefined ||
+                needsQuotesAtModifierPosition(parsed.bodySpelling, parsed.context)
                 ? parsed.identifierSpelling
                 : parsed.bodySpelling;
         case ParsedIdentifierKind.Regular:
         case ParsedIdentifierKind.Generalized:
-            return parsed.identifierSpelling;
+            return needsQuotesAtModifierPosition(parsed.identifierSpelling, parsed.context)
+                ? makeQuoted(parsed.identifierSpelling)
+                : parsed.identifierSpelling;
         case ParsedIdentifierKind.HashReference:
             return AllowedHashKeywords.has(parsed.identifierSpelling) ? parsed.identifierSpelling : undefined;
         case ParsedIdentifierKind.Invalid:
@@ -189,6 +201,8 @@ export function getAllowedIdentifierSpellings(
         }
 
         forms = source === parsed.bodySpelling ? [parsed.identifierSpelling, source] : [parsed.identifierSpelling];
+    } else if (source !== parsed.identifierSpelling) {
+        forms = [source];
     } else {
         forms =
             parsed.kind === ParsedIdentifierKind.Generalized

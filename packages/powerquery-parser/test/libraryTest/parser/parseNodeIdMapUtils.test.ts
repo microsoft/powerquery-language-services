@@ -20,7 +20,7 @@ import { AssertTestUtils } from "../../testUtils";
 
 describe("nodeIdMapIterator", () => {
     it(`iterFieldSpecficationList`, async () => {
-        const text: string = `type [foo = number, optional bar = logical]`;
+        const text: string = `type [#"optional X" = number, optional bar = logical]`;
         const parseOk: Task.ParseTaskOk = await AssertTestUtils.assertGetLexParseOk(DefaultSettings, text);
 
         const fieldSpecificationListIds: Set<number> = MapUtils.assertGet(
@@ -48,7 +48,9 @@ describe("nodeIdMapIterator", () => {
         );
 
         expect(firstKeyValuePair.optional).to.equal(undefined);
-        expect(firstKeyValuePair.parsedKey.identifierSpelling).to.equal("foo");
+        expect(IdentifierUtils.getNormalizedSourceSpelling(firstKeyValuePair.parsedKey)).to.equal('#"optional X"');
+        expect(IdentifierUtils.getIdentifierLookupKey(firstKeyValuePair.parsedKey)).to.equal("optional X");
+        expect(IdentifierUtils.formatFieldName("optional X")).to.equal("optional X");
 
         const secondKeyValuePair: FieldSpecificationKeyValuePair = ArrayUtils.assertGet(
             fieldSpecificationKeyValuePairs,
