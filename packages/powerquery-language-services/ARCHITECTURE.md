@@ -658,7 +658,7 @@ complemented by explicit latency/cancellation measurements when those properties
 Parse a whole spelling with `IdentifierUtils.parseIdentifier(spelling, { context })`. Use `FieldName`
 for a record field and `LetBinding` for a let key: `#"Order Total"` has the same lookup key in both
 contexts, but `getNormalizedSourceSpelling` removes the quotes only for the field. The parsed value
-retains the original spelling, including escapes. `getIdentifierLookupKey` decodes those escapes
+retains the original spelling, including escapes. `getNormalizedIdentifier` decodes those escapes
 for comparison using `TextUtils.unescape`, which returns `undefined` on malformed quoted content
 rather than a partially decoded value. The lookup key need not be M source.
 
@@ -671,7 +671,7 @@ not, and `#"#date"` is an ordinary name. Use `getAllowedIdentifierSpellings` whe
 This replaces the string-based classification and normalization helpers. For example, migrate
 `getNormalizedIdentifier(text, { allowGeneralizedIdentifier: true })` to
 `getNormalizedSourceSpelling(parseIdentifier(text, { context: ParsedIdentifier.IdentifierContext.FieldName }))` when producing
-source, or to `getIdentifierLookupKey` on the same parsed value when comparing names. Key/value
+source, or to `getNormalizedIdentifier` on the same parsed value when comparing names. Key/value
 iterators expose `parsedKey` rather than choosing a normalization on behalf of their callers.
 
 Use `Parameter` and `FieldSpecification` when rendering declaration names: keep quotes if bare
@@ -684,9 +684,15 @@ Completions render declaration spellings in reference context instead of treatin
 decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
 diagnostics retain the reference spelling for display.
 
-Field selection and projection prefer exact stored spellings, then a unique decoded match.
-Text-list `#table` columns use printable M field spellings as inferred schema and row keys,
-so a literal name that looks like quoted M source cannot collide with a selector's spelling.
-Table row access uses the matched schema key. An unidentifiable field makes the inferred shape
+Record schemas, table schemas, and table rows use normalized, case-sensitive names as keys,
+including maps provided by hosts. For example, a field written as `#"A#(0042)"` is keyed by `AB`,
+and `#"x"` is a key only when the name literally contains the hash and quotes.
+Each map value is now a `Field` (`{ type, sourceSpelling? }`), not a bare type. Hosts that only
+have the normalized name can omit `sourceSpelling`. Selectors and projections use
+`getNormalizedIdentifier`; completion and display prefer the original spelling when it names
+the same field, and otherwise format the normalized name. Type comparisons ignore spelling.
+An unidentifiable field makes the inferred shape
 open rather than falsely complete. External lookup preserves exact reference spellings before
 trying canonical aliases, and lazy scope type resolution reuses completed types by node ID.
+The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
+looks up a type using quoted or inclusive source syntax.

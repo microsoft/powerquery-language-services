@@ -17,8 +17,8 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
-import { fieldMapSpelling, inspectFieldType, resolveFieldKey } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
+import { inspectFieldType } from "./common";
 import { InspectTypeState } from "../inspectTypeState";
 
 export async function inspectTypeFieldProjection(
@@ -37,14 +37,14 @@ export async function inspectTypeFieldProjection(
     XorNodeUtils.assertIsNodeKind<Ast.FieldProjection>(xorNode, Ast.NodeKind.FieldProjection);
 
     const fieldType: Type.TPowerQueryType = await inspectFieldType(state, xorNode, trace.id);
-    const projectedFieldLiterals: string[] = [];
+    const projectedFields: Type.UnorderedFields = new Map();
 
     for (const spelling of NodeIdMapIterator.iterFieldProjectionFieldLiterals(state.nodeIdMapCollection, xorNode)) {
         const identifier: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
             context: ParsedIdentifier.IdentifierContext.FieldName,
         });
 
-        const key: string | undefined = fieldMapSpelling(identifier);
+        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
 
         if (key === undefined) {
             trace.exit();
@@ -52,18 +52,7 @@ export async function inspectTypeFieldProjection(
             return Type.UnknownInstance;
         }
 
-        const storedKey: string | null | undefined =
-            TypeUtils.isDefinedRecord(fieldType) || TypeUtils.isDefinedTable(fieldType)
-                ? resolveFieldKey(fieldType.fields, identifier)
-                : undefined;
-
-        if (storedKey === null) {
-            trace.exit();
-
-            return Type.UnknownInstance;
-        }
-
-        projectedFieldLiterals.push(storedKey ?? key);
+        projectedFields.set(key, { type: Type.AnyInstance, sourceSpelling: spelling });
     }
 
     const isOptional: boolean =
@@ -78,10 +67,6 @@ export async function inspectTypeFieldProjection(
 
     switch (fieldType.kind) {
         case Type.TypeKind.Any: {
-            const projectedFields: Type.UnorderedFields = new Map(
-                projectedFieldLiterals.map((fieldName: string) => [fieldName, Type.AnyInstance]),
-            );
-
             result = {
                 kind: Type.TypeKind.Any,
                 extendedKind: Type.ExtendedTypeKind.AnyUnion,
@@ -109,7 +94,7 @@ export async function inspectTypeFieldProjection(
 
         case Type.TypeKind.Record:
         case Type.TypeKind.Table:
-            result = inspectRecordOrTableProjection(fieldType, projectedFieldLiterals, isOptional);
+            result = inspectRecordOrTableProjection(fieldType, projectedFields, isOptional);
             break;
 
         case Type.TypeKind.Unknown:
@@ -128,72 +113,41 @@ export async function inspectTypeFieldProjection(
 
 function inspectRecordOrTableProjection(
     fieldType: Type.TRecord | Type.TTable,
-    projectedFieldLiterals: ReadonlyArray<string>,
+    projectedFields: Type.UnorderedFields,
     isOptional: boolean,
 ): Type.TPowerQueryType {
-    // All we know is fieldType was a Record/Table.
-    // Create a DefinedRecord/DefinedTable with the projected fields.
-    if (TypeUtils.isDefinedRecord(fieldType)) {
-        return reducedFieldsToKeys(fieldType, projectedFieldLiterals, isOptional, reducedRecordFields);
-    } else if (TypeUtils.isDefinedTable(fieldType)) {
-        return reducedTableToKeys(fieldType, projectedFieldLiterals, isOptional);
-    } else {
-        const newFields: Map<string, Type.TPowerQueryType> = new Map(
-            projectedFieldLiterals.map((fieldName: string) => [fieldName, Type.AnyInstance]),
-        );
+    const fields: Type.UnorderedFields = new Map();
+    let hasUndeclaredField: boolean = false;
 
-        return fieldType.kind === Type.TypeKind.Record
-            ? TypeUtils.definedRecord(false, newFields, false)
-            : TypeUtils.definedTable(fieldType.isNullable, new PQP.OrderedMap([...newFields]));
-    }
-}
+    for (const [key, projectedField] of projectedFields) {
+        const existingField: Type.Field | undefined =
+            fieldType.extendedKind === undefined ? undefined : fieldType.fields.get(key);
 
-// Returns a subset of `current` using `keys`.
-// If a mismatch is found it either returns Null if isOptional, else None.
-function reducedFieldsToKeys<T extends Type.DefinedRecord | Type.DefinedTable>(
-    current: T,
-    keys: ReadonlyArray<string>,
-    isOptional: boolean,
-    fieldsFactory: (
-        current: T,
-        keys: ReadonlyArray<string>,
-    ) => T extends Type.DefinedRecord ? Type.UnorderedFields : Type.OrderedFields,
-): T | Type.None | Type.Null {
-    const currentFieldNames: ReadonlyArray<string> = [...current.fields.keys()];
+        if (existingField === undefined) {
+            if (fieldType.extendedKind !== undefined && !fieldType.isOpen) {
+                return isOptional ? Type.NullInstance : Type.NoneInstance;
+            }
 
-    if (!current.isOpen && !PQP.ArrayUtils.isSubset(currentFieldNames, keys)) {
-        return isOptional ? Type.NullInstance : Type.NoneInstance;
+            hasUndeclaredField = true;
+            fields.set(key, projectedField);
+        } else {
+            fields.set(
+                key,
+                existingField.sourceSpelling === undefined
+                    ? { ...existingField, sourceSpelling: projectedField.sourceSpelling }
+                    : existingField,
+            );
+        }
     }
 
-    return {
-        ...current,
-        fields: fieldsFactory(current, keys),
-        isOpen: false,
-    };
-}
-
-function reducedRecordFields(current: Type.DefinedRecord, keys: ReadonlyArray<string>): Type.UnorderedFields {
-    return new Map(keys.map((key: string) => [key, current.fields.get(key) ?? Type.AnyInstance]));
-}
-
-function reducedTableToKeys(
-    current: Type.DefinedTable,
-    keys: ReadonlyArray<string>,
-    isOptional: boolean,
-): Type.DefinedTable | Type.None | Type.Null {
-    const hasUndeclaredField: boolean = keys.some((key: string) => !current.fields.has(key));
-
-    if (!current.isOpen && hasUndeclaredField) {
-        return isOptional ? Type.NullInstance : Type.NoneInstance;
+    if (fieldType.kind === Type.TypeKind.Record) {
+        return TypeUtils.definedRecord(fieldType.extendedKind !== undefined && fieldType.isNullable, fields, false);
     }
 
-    const fields: Type.OrderedFields = new PQP.OrderedMap(
-        keys.map((key: string) => [key, current.fields.get(key) ?? Type.AnyInstance]),
-    );
+    const rows: ReadonlyArray<Type.UnorderedFields> | undefined =
+        hasUndeclaredField || fieldType.extendedKind === undefined
+            ? undefined
+            : fieldType.rows?.map((row: Type.UnorderedFields) => PQP.MapUtils.pick(row, [...fields.keys()]));
 
-    const rows: ReadonlyArray<Type.UnorderedFields> | undefined = hasUndeclaredField
-        ? undefined
-        : current.rows?.map((row: Type.UnorderedFields) => PQP.MapUtils.pick(row, keys));
-
-    return TypeUtils.definedTable(current.isNullable, fields, rows);
+    return TypeUtils.definedTable(fieldType.isNullable, new PQP.OrderedMap(fields), rows);
 }

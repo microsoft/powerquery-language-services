@@ -12,8 +12,8 @@ import { NodeIdMapUtils, TXorNode, XorNodeUtils } from "@microsoft/powerquery-pa
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { MapUtils } from "@microsoft/powerquery-parser";
 
-import { inspectFieldType, resolveFieldKey } from "./common";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
+import { inspectFieldType } from "./common";
 import { InspectTypeState } from "../inspectTypeState";
 
 // A field selection/projection is an operation done on some value.
@@ -68,21 +68,17 @@ export async function inspectTypeFieldSelector(
         context: ParsedIdentifier.IdentifierContext.FieldName,
     });
 
+    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
+
     const result: Type.TPowerQueryType =
-        IdentifierUtils.getIdentifierLookupKey(identifier) === undefined
-            ? Type.UnknownInstance
-            : getFieldSelectorType(fieldType, identifier, isOptional);
+        key === undefined ? Type.UnknownInstance : getFieldSelectorType(fieldType, key, isOptional);
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(result) });
 
     return result;
 }
 
-function getFieldSelectorType(
-    fieldType: Type.TPowerQueryType,
-    identifier: ParsedIdentifier.TParsedIdentifier,
-    isOptional: boolean,
-): Type.TPowerQueryType {
+function getFieldSelectorType(fieldType: Type.TPowerQueryType, key: string, isOptional: boolean): Type.TPowerQueryType {
     switch (fieldType.kind) {
         case Type.TypeKind.Any:
             return Type.AnyInstance;
@@ -92,7 +88,7 @@ function getFieldSelectorType(
 
         case Type.TypeKind.Record:
         case Type.TypeKind.Table:
-            return inspectRecordOrTable(fieldType, identifier, isOptional);
+            return inspectRecordOrTable(fieldType, key, isOptional);
 
         default:
             return Type.NoneInstance;
@@ -101,15 +97,10 @@ function getFieldSelectorType(
 
 function inspectRecordOrTable(
     fieldType: Type.TRecord | Type.TTable,
-    identifier: ParsedIdentifier.TParsedIdentifier,
+    key: string,
     isOptional: boolean,
 ): Type.TPowerQueryType {
-    const fieldName: string | null | undefined =
-        fieldType.extendedKind === undefined ? undefined : resolveFieldKey(fieldType.fields, identifier);
-
-    if (fieldName === null) {
-        return Type.UnknownInstance;
-    } else if (fieldType.extendedKind === undefined || (fieldType.isOpen && fieldName === undefined)) {
+    if (fieldType.extendedKind === undefined || (fieldType.isOpen && !fieldType.fields.has(key))) {
         if (fieldType.kind === Type.TypeKind.Table) {
             return TypeUtils.primitiveType(isOptional, Type.TypeKind.List);
         }
@@ -117,7 +108,9 @@ function inspectRecordOrTable(
         return Type.AnyInstance;
     }
 
-    if (fieldName === undefined) {
+    const field: Type.TPowerQueryType | undefined = fieldType.fields.get(key)?.type;
+
+    if (field === undefined) {
         if (isOptional) {
             return Type.NullInstance;
         }
@@ -126,7 +119,7 @@ function inspectRecordOrTable(
     }
 
     if (fieldType.kind === Type.TypeKind.Record) {
-        return MapUtils.assertGet(fieldType.fields, fieldName);
+        return field;
     }
 
     if (fieldType.rows === undefined) {
@@ -135,6 +128,6 @@ function inspectRecordOrTable(
 
     return TypeUtils.definedList(
         false,
-        fieldType.rows.map((row: Type.UnorderedFields) => MapUtils.assertGet(row, fieldName)),
+        fieldType.rows.map((row: Type.UnorderedFields) => MapUtils.assertGet(row, key).type),
     );
 }

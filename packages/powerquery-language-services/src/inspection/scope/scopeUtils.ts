@@ -37,7 +37,7 @@ import {
     TScopeItem,
     UndefinedScopeItem,
 } from "./scope";
-import { scopeMapEntries, scopeMapGet, scopeMapGetIdentifier } from "./scopeBindingsUtils";
+import { scopeMapEntries, scopeMapGet, scopeMapGetIdentifier, scopeMapGetKey } from "./scopeBindingsUtils";
 
 export * from "./scope";
 export * from "./scopeInspection";
@@ -100,8 +100,19 @@ function resolvedTypesByNodeId(state: ScopeTypeByKey): Map<number, Type.TPowerQu
     return resolved;
 }
 
-export async function resolveType(state: ScopeTypeByKey, key: string): Promise<Type.TPowerQueryType | undefined> {
-    const scopeItem: TScopeItem | undefined = scopeMapGet(state.nodeScope.scopeItemByKey, key);
+export async function resolveType(state: ScopeTypeByKey, spelling: string): Promise<Type.TPowerQueryType | undefined> {
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
+        context: ParsedIdentifier.IdentifierContext.Reference,
+    });
+
+    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
+
+    if (key === undefined) {
+        return undefined;
+    }
+
+    const scope: NodeScope["scopeItemByKey"] = state.nodeScope.scopeItemByKey;
+    const scopeItem: TScopeItem | undefined = scopeMapGetKey(scope, key, parsed.isInclusive);
 
     if (scopeItem === undefined) {
         return undefined;
@@ -110,7 +121,11 @@ export async function resolveType(state: ScopeTypeByKey, key: string): Promise<T
     const resolved: Map<number, Type.TPowerQueryType> = resolvedTypesByNodeId(state);
     const type: Type.TPowerQueryType = resolved.get(scopeItem.nodeId) ?? (await state.resolver(scopeItem));
     resolved.set(scopeItem.nodeId, type);
-    state.resolved.set(key, type);
+
+    // The bulk map represents ordinary lookup; an inclusive lookup may select a different binding.
+    if (!parsed.isInclusive || scopeMapGetKey(scope, key) === scopeItem) {
+        state.resolved.set(key, type);
+    }
 
     return type;
 }
@@ -228,7 +243,7 @@ export function scopeItemReferenceSpelling(key: string, item: TScopeItem): strin
         context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    return IdentifierUtils.getIdentifierLookupKey(parsed) === key ? spelling : IdentifierUtils.quoteIdentifier(key);
+    return IdentifierUtils.getNormalizedIdentifier(parsed) === key ? spelling : IdentifierUtils.quoteIdentifier(key);
 }
 
 export function parseScopeReference(
@@ -258,7 +273,7 @@ export function identifierReferencesById(
                 : ParsedIdentifier.IdentifierContext.LetBinding,
     });
 
-    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(declared);
+    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(declared);
     const references: Map<number, ParsedIdentifier.TParsedIdentifier> = new Map();
 
     if (key !== undefined) {
@@ -269,7 +284,7 @@ export function identifierReferencesById(
             ) {
                 const parsed: ParsedIdentifier.TParsedIdentifier = parseScopeReference(collection, candidate);
 
-                if (IdentifierUtils.getIdentifierLookupKey(parsed) === key) {
+                if (IdentifierUtils.getNormalizedIdentifier(parsed) === key) {
                     references.set(candidate.id, parsed);
                 }
             }

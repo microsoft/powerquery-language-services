@@ -320,7 +320,7 @@ describe("Shared sibling bindings", () => {
 
                 for (const pair of pairs) {
                     const recursive: boolean = pair.key.id === ownId;
-                    const key: string = PQP.Assert.asDefined(IdentifierUtils.getIdentifierLookupKey(pair.parsedKey));
+                    const key: string = PQP.Assert.asDefined(IdentifierUtils.getNormalizedIdentifier(pair.parsedKey));
 
                     expectedInclusive.set(key, scopeItem(pair, recursive));
 

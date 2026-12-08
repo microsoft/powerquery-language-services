@@ -49,7 +49,7 @@ describe("nodeIdMapIterator", () => {
 
         expect(firstKeyValuePair.optional).to.equal(undefined);
         expect(IdentifierUtils.getNormalizedSourceSpelling(firstKeyValuePair.parsedKey)).to.equal('#"optional X"');
-        expect(IdentifierUtils.getIdentifierLookupKey(firstKeyValuePair.parsedKey)).to.equal("optional X");
+        expect(IdentifierUtils.getNormalizedIdentifier(firstKeyValuePair.parsedKey)).to.equal("optional X");
         expect(IdentifierUtils.formatFieldName("optional X")).to.equal("optional X");
 
         const secondKeyValuePair: FieldSpecificationKeyValuePair = ArrayUtils.assertGet(

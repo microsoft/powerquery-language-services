@@ -75,7 +75,7 @@ function validateNoDuplicateParameter(
     for (const parameter of NodeIdMapIterator.iterFunctionExpressionParameterNames(nodeIdMapCollection, fnExpression)) {
         validationSettings.cancellationToken?.throwIfCancelled();
 
-        const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(
+        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(
             IdentifierUtils.parseIdentifier(parameter.literal, {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             }),

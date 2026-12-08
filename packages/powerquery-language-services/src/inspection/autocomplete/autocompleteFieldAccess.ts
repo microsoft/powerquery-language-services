@@ -12,12 +12,7 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import {
-    Ast,
-    IdentifierUtils,
-    ParsedIdentifier,
-    Type,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position, Range } from "vscode-languageserver-types";
 import { Token, TokenKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/token";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -130,7 +125,7 @@ async function autocompleteFieldAccess(
     const fieldType: Type.TPowerQueryType = triedFieldType.value;
 
     // We can only autocomplete a field access if we know what fields are present.
-    const fieldEntries: ReadonlyArray<[string, Type.TPowerQueryType]> = fieldEntriesFromFieldType(fieldType);
+    const fieldEntries: ReadonlyArray<[string, Type.Field]> = fieldEntriesFromFieldType(fieldType);
 
     if (fieldEntries.length === 0) {
         return undefined;
@@ -145,33 +140,26 @@ async function autocompleteFieldAccess(
 }
 
 function createAutocompleteItems(
-    fieldEntries: ReadonlyArray<[string, Type.TPowerQueryType]>,
+    fieldEntries: ReadonlyArray<[string, Type.Field]>,
     inspectedFieldAccess: InspectedFieldAccess,
 ): ReadonlyArray<AutocompleteItem> {
     const autocompleteItems: AutocompleteItem[] = [];
     const { textUnderPosition, textEditRange }: InspectedFieldAccess = inspectedFieldAccess;
 
-    for (const [label, powerQueryType] of fieldEntries) {
-        autocompleteItems.push(createAutocompleteItem(label, powerQueryType, textUnderPosition, textEditRange));
+    for (const [key, field] of fieldEntries) {
+        autocompleteItems.push(createAutocompleteItem(key, field, textUnderPosition, textEditRange));
     }
 
     return autocompleteItems;
 }
 
 function createAutocompleteItem(
-    label: string,
-    powerQueryType: Type.TPowerQueryType,
+    key: string,
+    field: Type.Field,
     textUnderPosition: string | undefined,
     textEditRange: Range | undefined,
 ): AutocompleteItem {
-    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(label, {
-        context: ParsedIdentifier.IdentifierContext.FieldName,
-    });
-
-    const spelling: string =
-        IdentifierUtils.getIdentifierLookupKey(parsed) === undefined
-            ? IdentifierUtils.quoteIdentifier(label)
-            : (IdentifierUtils.getNormalizedSourceSpelling(parsed) ?? parsed.identifierSpelling);
+    const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
 
     const jaroWinklerScore: number = textUnderPosition ? calculateJaroWinkler(spelling, textUnderPosition) : 1;
 
@@ -179,7 +167,7 @@ function createAutocompleteItem(
         jaroWinklerScore,
         kind: CompletionItemKind.Field,
         label: spelling,
-        powerQueryType,
+        powerQueryType: field.type,
         textEdit: textEditRange ? TextEdit.replace(textEditRange, spelling) : undefined,
     };
 }
@@ -193,14 +181,14 @@ function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFie
     };
 }
 
-function fieldEntriesFromFieldType(type: Type.TPowerQueryType): ReadonlyArray<[string, Type.TPowerQueryType]> {
-    const fields: [string, Type.TPowerQueryType][] = [];
+function fieldEntriesFromFieldType(type: Type.TPowerQueryType): ReadonlyArray<[string, Type.Field]> {
+    const fields: [string, Type.Field][] = [];
     appendFieldEntriesFromFieldType(type, fields);
 
     return fields;
 }
 
-function appendFieldEntriesFromFieldType(type: Type.TPowerQueryType, fields: [string, Type.TPowerQueryType][]): void {
+function appendFieldEntriesFromFieldType(type: Type.TPowerQueryType, fields: [string, Type.Field][]): void {
     switch (type.extendedKind) {
         case Type.ExtendedTypeKind.AnyUnion: {
             for (const field of type.unionedTypePairs) {

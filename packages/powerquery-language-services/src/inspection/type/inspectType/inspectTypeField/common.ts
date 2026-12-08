@@ -1,12 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import {
-    Ast,
-    IdentifierUtils,
-    ParsedIdentifier,
-    Type,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -19,53 +14,6 @@ import { assertGetOrCreateNodeScope, inspectXor } from "../common";
 import { EachScopeItem, ScopeItemKind, ScopeUtils } from "../../../scope";
 import { InspectionTraceConstant, TraceUtils } from "../../../..";
 import { InspectTypeState } from "../inspectTypeState";
-
-// Field maps expose printable M spellings. Decode for equality before selecting the map spelling.
-export function fieldMapSpelling(identifier: ParsedIdentifier.TParsedIdentifier): string | undefined {
-    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(identifier);
-
-    return key === undefined ? undefined : IdentifierUtils.formatFieldName(key);
-}
-
-// Undefined means missing; null means no unique decoded match.
-export function resolveFieldKey(
-    fields: Type.OrderedFields | Type.UnorderedFields,
-    identifier: ParsedIdentifier.TParsedIdentifier,
-): string | null | undefined {
-    if (fields.has(identifier.sourceSpelling)) {
-        return identifier.sourceSpelling;
-    }
-
-    const lookupKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(identifier);
-
-    if (lookupKey === undefined) {
-        return undefined;
-    }
-
-    let match: string | undefined;
-
-    for (const spelling of fields.keys()) {
-        const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
-            context: ParsedIdentifier.IdentifierContext.FieldName,
-        });
-
-        // A host-provided map may contain a raw name that is not valid M source.
-        const key: string | undefined =
-            parsed.kind === ParsedIdentifier.ParsedIdentifierKind.Invalid && !parsed.isQuoted
-                ? spelling
-                : IdentifierUtils.getIdentifierLookupKey(parsed);
-
-        if (key === lookupKey) {
-            if (match !== undefined) {
-                return null;
-            }
-
-            match = spelling;
-        }
-    }
-
-    return match;
-}
 
 // A field selection/projection is an operation a target value,
 // where the target is either an EachExpression or a RecursivePrimaryExpression.

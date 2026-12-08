@@ -423,15 +423,16 @@ function isCompatibleWithFieldSpecificationList(
     } else if (!right.isOpen && (left.isOpen || left.fields.size !== right.fields.size)) {
         result = false;
     } else {
-        result = MapUtils.isSubsetMap(
-            right.fields,
-            left.fields,
-            (rightValue: Type.TPowerQueryType, leftValue: Type.TPowerQueryType) => {
-                const subsetResult: boolean | undefined = isCompatible(leftValue, rightValue, traceManager, trace.id);
+        result = MapUtils.isSubsetMap(right.fields, left.fields, (rightValue: Type.Field, leftValue: Type.Field) => {
+            const subsetResult: boolean | undefined = isCompatible(
+                leftValue.type,
+                rightValue.type,
+                traceManager,
+                trace.id,
+            );
 
-                return subsetResult !== undefined && subsetResult;
-            },
-        );
+            return subsetResult !== undefined && subsetResult;
+        });
     }
 
     trace.exit();

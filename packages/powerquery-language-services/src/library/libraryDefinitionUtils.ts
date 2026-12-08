@@ -124,7 +124,7 @@ export function getDefinition(
     });
 
     const identifiers: Set<string> = new Set(IdentifierUtils.getAllowedIdentifierSpellings(parsed));
-    const lookupKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+    const lookupKey: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     if (lookupKey !== undefined && parsed.isQuoted) {
         const canonical: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(

@@ -20,7 +20,7 @@ export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair,
     for (const pair of pairs) {
         cancellationToken?.throwIfCancelled();
 
-        const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(pair.parsedKey);
+        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(pair.parsedKey);
 
         if (pair.value === undefined || key === undefined) {
             continue;
@@ -99,7 +99,7 @@ export function scopeMapGetIdentifier<T extends object>(
     scope: ScopeMap<T>,
     parsed: ParsedIdentifier.TParsedIdentifier,
 ): T | undefined {
-    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     return key === undefined ? undefined : scopeMapGetKey(scope, key, parsed.isInclusive);
 }

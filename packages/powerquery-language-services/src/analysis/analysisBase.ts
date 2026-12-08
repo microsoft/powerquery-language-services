@@ -578,7 +578,7 @@ export class AnalysisBase implements Analysis {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             });
 
-            const hasLookupKey: boolean = IdentifierUtils.getIdentifierLookupKey(parsed) !== undefined;
+            const hasLookupKey: boolean = IdentifierUtils.getNormalizedIdentifier(parsed) !== undefined;
 
             const replacementText: string = hasLookupKey
                 ? parsed.identifierSpelling

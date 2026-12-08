@@ -249,7 +249,7 @@ function validateDuplicateIdentifiersForKeyValuePair(
             const knownFieldByKey: Map<string, NodeIdMapIterator.TKeyValuePair> = new Map();
 
             for (const field of iterNodeFactory(nodeIdMapCollection, node)) {
-                const keyLiteral: string | undefined = IdentifierUtils.getIdentifierLookupKey(field.parsedKey);
+                const keyLiteral: string | undefined = IdentifierUtils.getNormalizedIdentifier(field.parsedKey);
 
                 if (keyLiteral === undefined) {
                     continue;

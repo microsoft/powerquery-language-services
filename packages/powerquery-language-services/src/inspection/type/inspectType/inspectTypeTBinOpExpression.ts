@@ -447,7 +447,7 @@ function inspectTableUnion(
 }
 
 function unionRecordFields([leftType, rightType]: [Type.DefinedRecord, Type.DefinedRecord]): Type.DefinedRecord {
-    const combinedFields: Map<string, Type.TPowerQueryType> = new Map(leftType.fields);
+    const combinedFields: Type.UnorderedFields = new Map(leftType.fields);
 
     for (const [key, value] of rightType.fields.entries()) {
         combinedFields.set(key, value);
@@ -495,22 +495,27 @@ function unionTableFields(
     [leftType, rightType]: [Type.DefinedTable, Type.DefinedTable],
     correlationId: number,
 ): Type.OrderedFields {
-    const combinedFields: Type.OrderedFields = new PQP.OrderedMap([...leftType.fields]);
+    const combinedFields: Type.OrderedFields = new PQP.OrderedMap();
 
-    for (const [key, value] of leftType.fields.entries()) {
-        combinedFields.set(
-            key,
-            TypeUtils.anyUnion(
-                [value, rightType.fields.get(key) ?? Type.NullInstance],
+    for (const [key, leftField] of leftType.fields) {
+        const rightField: Type.Field | undefined = rightType.fields.get(key);
+
+        combinedFields.set(key, {
+            type: TypeUtils.anyUnion(
+                [leftField.type, rightField?.type ?? Type.NullInstance],
                 state.traceManager,
                 correlationId,
             ),
-        );
+            sourceSpelling: leftField.sourceSpelling ?? rightField?.sourceSpelling,
+        });
     }
 
-    for (const [key, value] of rightType.fields.entries()) {
+    for (const [key, field] of rightType.fields.entries()) {
         if (!combinedFields.has(key)) {
-            combinedFields.set(key, TypeUtils.anyUnion([value, Type.NullInstance], state.traceManager, correlationId));
+            combinedFields.set(key, {
+                ...field,
+                type: TypeUtils.anyUnion([field.type, Type.NullInstance], state.traceManager, correlationId),
+            });
         }
     }
 
@@ -521,8 +526,8 @@ function unionTableFields(
 function normalizeTableRow(row: Type.UnorderedFields, fields: Type.OrderedFields): Type.UnorderedFields {
     const normalizedRow: Type.UnorderedFields = new Map();
 
-    for (const fieldName of fields.keys()) {
-        normalizedRow.set(fieldName, row.get(fieldName) ?? Type.NullInstance);
+    for (const [key, field] of fields) {
+        normalizedRow.set(key, row.get(key) ?? { ...field, type: Type.NullInstance });
     }
 
     return normalizedRow;

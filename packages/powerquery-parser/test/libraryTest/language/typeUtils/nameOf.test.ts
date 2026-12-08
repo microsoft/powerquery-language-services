@@ -238,9 +238,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`complex`, () => {
                 const type: Type.TPowerQueryType = TypeUtils.anyUnion(
                     [
-                        TypeUtils.definedRecord(false, new Map([[`foo`, Type.NumberInstance]]), false),
+                        TypeUtils.definedRecord(false, new Map([[`foo`, { type: Type.NumberInstance }]]), false),
                         TypeUtils.definedList(false, [Type.TextInstance]),
-                        TypeUtils.definedTable(false, new OrderedMap([[`bar`, Type.TextInstance]]), []),
+                        TypeUtils.definedTable(false, new OrderedMap([[`bar`, { type: Type.TextInstance }]]), []),
                     ],
                     NoOpTraceManagerInstance,
                     undefined,
@@ -399,9 +399,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`[foo = number, bar = nullable text]`, () => {
                 const type: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -414,9 +414,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`[foo = number, bar = nullable text, ...]`, () => {
                 const type: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );
@@ -437,9 +437,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`table [foo = number, bar = nullable text]`, () => {
                 const type: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new OrderedMap<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     [],
                 );
@@ -449,19 +449,20 @@ describe(`TypeUtils.nameOf`, () => {
                 expect(actual).to.equal(`table [foo: number, bar: nullable text]`, undefined);
             });
 
-            it(`table [#"foo" = number, #"space space"]`, () => {
+            it(`renders decoded names, quoting only when needed`, () => {
                 const type: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`#"space space"`, Type.NullableTextInstance],
+                    new OrderedMap<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`space space`, { type: Type.NullableTextInstance }],
+                        [`#"foo"`, { type: Type.NumberInstance }],
                     ]),
                     [],
                 );
 
                 const actual: string = noopNameOf(type);
 
-                expect(actual).to.equal(`table [foo: number, #"space space": nullable text]`, undefined);
+                expect(actual).to.equal(`table [foo: number, space space: nullable text, #"#(#)""foo""": number]`);
             });
         });
 
@@ -533,7 +534,7 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type [foo = number]`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
-                    new Map([[`foo`, Type.NumberInstance]]),
+                    new Map([[`foo`, { type: Type.NumberInstance }]]),
                     false,
                 );
 
@@ -550,9 +551,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type [foo = number, bar = nullable text]`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -565,9 +566,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type [foo = number, bar = nullable text, ...]`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );
@@ -580,7 +581,11 @@ describe(`TypeUtils.nameOf`, () => {
 
         describe(`${Type.ExtendedTypeKind.TableType}`, () => {
             it(`type table [foo = number]`, () => {
-                const type: Type.TableType = TypeUtils.tableType(false, new Map([[`foo`, Type.NumberInstance]]), false);
+                const type: Type.TableType = TypeUtils.tableType(
+                    false,
+                    new Map([[`foo`, { type: Type.NumberInstance }]]),
+                    false,
+                );
 
                 const actual: string = noopNameOf(type);
                 expect(actual).to.equal(`type table [foo: number]`);
@@ -595,9 +600,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type table [foo = number, bar = nullable text]`, () => {
                 const type: Type.TableType = TypeUtils.tableType(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -610,9 +615,9 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type table [foo = number, bar = nullable text, ...]`, () => {
                 const type: Type.TableType = TypeUtils.tableType(
                     false,
-                    new Map<string, Type.TPowerQueryType>([
-                        [`foo`, Type.NumberInstance],
-                        [`bar`, Type.NullableTextInstance],
+                    new Map<string, Type.Field>([
+                        [`foo`, { type: Type.NumberInstance }],
+                        [`bar`, { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );

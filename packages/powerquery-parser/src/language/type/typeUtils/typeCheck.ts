@@ -283,8 +283,8 @@ function typeCheckGenericNumber<
 }
 
 function typeCheckRecordOrTable(
-    valueFields: Map<string, Type.TPowerQueryType>,
-    schemaFields: Map<string, Type.TPowerQueryType>,
+    valueFields: Type.TFields,
+    schemaFields: Type.TFields,
     schemaIsOpen: boolean,
     traceManager: TraceManager,
     correlationId: number | undefined,
@@ -303,8 +303,8 @@ function typeCheckRecordOrTable(
         (key: string) => !valueFields.has(key),
     );
 
-    for (const [key, type] of valueFields.entries()) {
-        const schemaValueType: Type.TPowerQueryType | undefined = schemaFields.get(key);
+    for (const [key, { type }] of valueFields.entries()) {
+        const schemaValueType: Type.TPowerQueryType | undefined = schemaFields.get(key)?.type;
 
         if (schemaValueType !== undefined) {
             if (isCompatible(type, schemaValueType, traceManager, trace.id)) {

@@ -11,7 +11,7 @@ describe("IdentifierUtils", () => {
     describe("parseIdentifier", () => {
         const {
             parseIdentifier,
-            getIdentifierLookupKey,
+            getNormalizedIdentifier,
             getNormalizedSourceSpelling,
             getAllowedIdentifierSpellings,
         }: typeof IdentifierUtils = IdentifierUtils;
@@ -38,7 +38,7 @@ describe("IdentifierUtils", () => {
                 });
 
                 expect(parsed).not.to.have.property("lookupKey");
-                expect(getIdentifierLookupKey(parsed)).to.equal("Order Total");
+                expect(getNormalizedIdentifier(parsed)).to.equal("Order Total");
 
                 expect(getNormalizedSourceSpelling(parsed)).to.equal(
                     context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : source,
@@ -52,7 +52,7 @@ describe("IdentifierUtils", () => {
                         : ParsedIdentifier.ParsedIdentifierKind.Invalid,
                 );
 
-                expect(getIdentifierLookupKey(bare)).to.equal(
+                expect(getNormalizedIdentifier(bare)).to.equal(
                     context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : undefined,
                 );
             }
@@ -70,12 +70,12 @@ describe("IdentifierUtils", () => {
                 bodySpelling: "@A#(0042)",
             });
 
-            expect(getIdentifierLookupKey(parsed)).to.equal("@AB");
+            expect(getNormalizedIdentifier(parsed)).to.equal("@AB");
             expect(getNormalizedSourceSpelling(parsed)).to.equal('#"@A#(0042)"');
-            expect(getIdentifierLookupKey(parseIdentifier("@foo", reference))).to.equal("foo");
+            expect(getNormalizedIdentifier(parseIdentifier("@foo", reference))).to.equal("foo");
             const quoted: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"@foo"', reference);
             expect(quoted.isInclusive).to.equal(false);
-            expect(getIdentifierLookupKey(quoted)).to.equal("@foo");
+            expect(getNormalizedIdentifier(quoted)).to.equal("@foo");
             const inclusive: ParsedIdentifier.TParsedIdentifier = parseIdentifier("@foo", reference);
             expect(getAllowedIdentifierSpellings(inclusive)).to.deep.equal(["foo", '#"foo"']);
 
@@ -111,7 +111,7 @@ describe("IdentifierUtils", () => {
 
                         const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
 
-                        expect(getIdentifierLookupKey(parsed)).to.equal("optional");
+                        expect(getNormalizedIdentifier(parsed)).to.equal("optional");
                         expect(getAllowedIdentifierSpellings(parsed)).to.deep.equal(['#"optional"']);
 
                         expect(
@@ -123,7 +123,7 @@ describe("IdentifierUtils", () => {
                 }
 
                 expect(parsed).to.have.property("reason");
-                expect(getIdentifierLookupKey(parsed)).to.be.undefined;
+                expect(getNormalizedIdentifier(parsed)).to.be.undefined;
             }
         });
 
@@ -131,11 +131,11 @@ describe("IdentifierUtils", () => {
             for (const spelling of ["#date", "#Date", "#unknown"]) {
                 const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, reference);
                 expect(parsed.kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.HashReference);
-                expect(getIdentifierLookupKey(parsed)).to.be.undefined;
+                expect(getNormalizedIdentifier(parsed)).to.be.undefined;
                 expect(getNormalizedSourceSpelling(parsed)).to.equal(spelling === "#date" ? spelling : undefined);
             }
 
-            expect(getIdentifierLookupKey(parseIdentifier('#"#date"', reference))).to.equal("#date");
+            expect(getNormalizedIdentifier(parseIdentifier('#"#date"', reference))).to.equal("#date");
         });
 
         it("preserves required quotes and does not repair malformed escapes or padded names", () => {
@@ -152,7 +152,7 @@ describe("IdentifierUtils", () => {
 
             const malformed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"A#(invalid)"', reference);
             expect(getNormalizedSourceSpelling(malformed)).to.equal('#"A#(invalid)"');
-            expect(getIdentifierLookupKey(malformed)).to.be.undefined;
+            expect(getNormalizedIdentifier(malformed)).to.be.undefined;
 
             expect(
                 getNormalizedSourceSpelling(
@@ -161,13 +161,13 @@ describe("IdentifierUtils", () => {
             ).to.equal('#" a "');
 
             expect(
-                getIdentifierLookupKey(
+                getNormalizedIdentifier(
                     parseIdentifier(" a ", { context: ParsedIdentifier.IdentifierContext.FieldName }),
                 ),
             ).to.be.undefined;
 
             const trailing: ParsedIdentifier.TParsedIdentifier = parseIdentifier("A.", reference);
-            expect(getIdentifierLookupKey(trailing)).to.equal("A.");
+            expect(getNormalizedIdentifier(trailing)).to.equal("A.");
             expect(getNormalizedSourceSpelling(trailing)).to.equal("A.");
         });
     });
@@ -235,7 +235,7 @@ describe("IdentifierUtils", () => {
         ] as const) {
             it(`normalizes ${JSON.stringify(source)} and formats the key as M syntax`, async () => {
                 expect(
-                    IdentifierUtils.getIdentifierLookupKey(
+                    IdentifierUtils.getNormalizedIdentifier(
                         IdentifierUtils.parseIdentifier(source, {
                             context: ParsedIdentifier.IdentifierContext.FieldName,
                         }),
@@ -245,7 +245,7 @@ describe("IdentifierUtils", () => {
                 expect(IdentifierUtils.formatFieldName(key)).to.equal(sourceSpelling);
 
                 expect(
-                    IdentifierUtils.getIdentifierLookupKey(
+                    IdentifierUtils.getNormalizedIdentifier(
                         IdentifierUtils.parseIdentifier(sourceSpelling, {
                             context: ParsedIdentifier.IdentifierContext.FieldName,
                         }),

@@ -107,8 +107,14 @@ export type TPrimitiveType =
 // where tables have ordered pairs and records have unordered pairs.
 export type TFieldSpecificationList = FieldSpecificationList<TFields>;
 export type TFields = OrderedFields | UnorderedFields;
-export type OrderedFields = OrderedMap<string, TPowerQueryType>;
-export type UnorderedFields = Map<string, TPowerQueryType>;
+// Keys are decoded field names, not M source spellings. Table rows use the same keys as their schema.
+export type OrderedFields = OrderedMap<string, Field>;
+export type UnorderedFields = Map<string, Field>;
+
+export interface Field {
+    readonly type: TPowerQueryType;
+    readonly sourceSpelling?: string;
+}
 
 export enum TypeKind {
     Any = "Any",

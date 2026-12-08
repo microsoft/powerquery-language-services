@@ -402,7 +402,7 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
 
         const parameterScopeItem: ParameterScopeItem = scopeItemFactoryForParameter(parameter, type);
 
-        const scopeKey: string | undefined = IdentifierUtils.getIdentifierLookupKey(
+        const scopeKey: string | undefined = IdentifierUtils.getNormalizedIdentifier(
             IdentifierUtils.parseIdentifier(parameter.name.literal, {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             }),

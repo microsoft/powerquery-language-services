@@ -83,11 +83,7 @@ export function definedListType(
     };
 }
 
-export function definedRecord(
-    isNullable: boolean,
-    fields: Map<string, Type.TPowerQueryType>,
-    isOpen: boolean,
-): Type.DefinedRecord {
+export function definedRecord(isNullable: boolean, fields: Type.UnorderedFields, isOpen: boolean): Type.DefinedRecord {
     return {
         kind: Type.TypeKind.Record,
         extendedKind: Type.ExtendedTypeKind.DefinedRecord,
@@ -122,8 +118,8 @@ export function definedTable(
             },
         );
 
-        for (const [fieldName, fieldType] of fields.entries()) {
-            const rowType: Type.TPowerQueryType = MapUtils.assertGet(row, fieldName);
+        for (const [fieldName, { type: fieldType }] of fields.entries()) {
+            const rowType: Type.TPowerQueryType = MapUtils.assertGet(row, fieldName).type;
 
             Assert.isTrue(
                 isCompatible(rowType, fieldType, NoOpTraceManagerInstance, undefined) === true,
@@ -243,11 +239,7 @@ export function primaryPrimitiveType(
     };
 }
 
-export function recordType(
-    isNullable: boolean,
-    fields: Map<string, Type.TPowerQueryType>,
-    isOpen: boolean,
-): Type.RecordType {
+export function recordType(isNullable: boolean, fields: Type.UnorderedFields, isOpen: boolean): Type.RecordType {
     return {
         kind: Type.TypeKind.Type,
         extendedKind: Type.ExtendedTypeKind.RecordType,
@@ -257,11 +249,7 @@ export function recordType(
     };
 }
 
-export function tableType(
-    isNullable: boolean,
-    fields: Map<string, Type.TPowerQueryType>,
-    isOpen: boolean,
-): Type.TableType {
+export function tableType(isNullable: boolean, fields: Type.UnorderedFields, isOpen: boolean): Type.TableType {
     return {
         kind: Type.TypeKind.Type,
         extendedKind: Type.ExtendedTypeKind.TableType,

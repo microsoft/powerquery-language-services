@@ -150,7 +150,8 @@ export function getNormalizedSourceSpelling(parsed: TParsedIdentifier): string |
     }
 }
 
-export function getIdentifierLookupKey(parsed: TParsedIdentifier): string | undefined {
+// Returns the decoded, case-sensitive name for lookup, not an M source spelling.
+export function getNormalizedIdentifier(parsed: TParsedIdentifier): string | undefined {
     switch (parsed.kind) {
         case ParsedIdentifierKind.Quoted:
             return TextUtils.unescape(parsed.bodySpelling);
@@ -177,7 +178,7 @@ export function getAllowedIdentifierSpellings(
     } else if (parsed.kind === ParsedIdentifierKind.HashReference) {
         return [source];
     } else if (parsed.kind === ParsedIdentifierKind.Quoted) {
-        if (getIdentifierLookupKey(parsed) === undefined) {
+        if (getNormalizedIdentifier(parsed) === undefined) {
             return [];
         }
 
@@ -284,9 +285,17 @@ export function quoteIdentifier(lookupKey: string): string {
     return makeQuoted(TextUtils.escape(lookupKey));
 }
 
-// When rendering a stored field name, produce valid M source without treating the name itself as source spelling.
-export function formatFieldName(name: string): string {
-    return bareKind(name, IdentifierContext.FieldName) === undefined ? quoteIdentifier(name) : name;
+export function formatFieldName(normalizedName: string, sourceSpelling?: string): string {
+    const context: IdentifierContext.FieldName = IdentifierContext.FieldName;
+
+    if (
+        sourceSpelling !== undefined &&
+        getNormalizedIdentifier(parseIdentifier(sourceSpelling, { context })) === normalizedName
+    ) {
+        return sourceSpelling;
+    }
+
+    return bareKind(normalizedName, context) === undefined ? quoteIdentifier(normalizedName) : normalizedName;
 }
 
 const enum IdentifierRegexpState {

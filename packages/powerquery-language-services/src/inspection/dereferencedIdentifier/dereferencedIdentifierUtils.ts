@@ -339,7 +339,7 @@ function onIdentifierNotInScope(
         context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    const key: string | undefined = IdentifierUtils.getIdentifierLookupKey(parsed);
+    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     // The host resolver on master takes an M spelling, not a decoded lookup key.
     const spelling: string | undefined =

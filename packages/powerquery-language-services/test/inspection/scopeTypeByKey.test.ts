@@ -118,6 +118,27 @@ describe(`ScopeTypeByKey`, () => {
         expect(receivedItems.length).to.equal(2);
     });
 
+    it("keeps a quoted lookup from overwriting a decoded name containing quotes", async () => {
+        // let B = 1, #"#""B""" = "s" in B
+        const state: ScopeTypeByKey = ScopeUtils.createScopeTypeByKey(
+            createMockScope([
+                ["B", 1],
+                ['#"B"', 2],
+            ]),
+            createMockResolver(
+                new Map<number, Type.TPowerQueryType>([
+                    [1, Type.NumberInstance],
+                    [2, Type.TextInstance],
+                ]),
+                [],
+            ),
+        );
+
+        const types: ReadonlyMap<string, Type.TPowerQueryType> = await ScopeUtils.resolveAll(state);
+        expect(await ScopeUtils.resolveType(state, '#"B"')).to.equal(Type.NumberInstance);
+        expect(types.get('#"B"')).to.equal(Type.TextInstance);
+    });
+
     it("resolves requested types lazily and caches successful results", async () => {
         const typeMap: Map<number, Type.TPowerQueryType> = new Map([[1, Type.NumberInstance]]);
 

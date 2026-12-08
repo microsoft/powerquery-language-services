@@ -123,11 +123,11 @@ describe("Library identifier lookup", () => {
         });
     }
 
-    it("resolves exact and equivalent spellings for host-provided record fields", async () => {
+    it("resolves equivalent selectors against normalized host record keys", async () => {
         const record: Library.TLibraryDefinition = LibraryDefinitionUtils.constantDefinition(
             "ExternalRecord",
             "",
-            TypeUtils.definedRecord(false, new Map([['#"A#(0042)"', Type.NumberInstance]]), false),
+            TypeUtils.definedRecord(false, new Map([["AB", { type: Type.NumberInstance }]]), false),
             CompletionItemKind.Constant,
         );
 
@@ -147,15 +147,16 @@ describe("Library identifier lookup", () => {
         });
     });
 
-    it("quotes raw host field names in both the completion label and replacement", async () => {
+    it("formats normalized host field names in both the completion label and replacement", async () => {
         const record: Library.TLibraryDefinition = LibraryDefinitionUtils.constantDefinition(
             "ExternalRecord",
             "",
             TypeUtils.definedRecord(
                 false,
-                new Map([
-                    [".0", Type.NumberInstance],
-                    ["z", Type.NumberInstance],
+                new Map<string, Type.Field>([
+                    [".0", { type: Type.NumberInstance }],
+                    ["z", { type: Type.NumberInstance }],
+                    ['#"z"', { type: Type.TextInstance, sourceSpelling: '#"z"' }],
                 ]),
                 false,
             ),
@@ -174,6 +175,27 @@ describe("Library identifier lookup", () => {
         ).to.have.property("newText", '#".0"');
 
         expect(completions?.some((item: Inspection.AutocompleteItem) => item.label === "z")).to.equal(true);
+
+        expect(
+            completions?.find((item: Inspection.AutocompleteItem) => item.powerQueryType.kind === Type.TypeKind.Text)
+                ?.textEdit,
+        ).to.have.property("newText", '#"#(#)""z"""');
+    });
+
+    it("preserves a record field's original spelling through projection and completion", async () => {
+        const spelling: string = '#"A#(0042)"';
+
+        const completions: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+            textWithPipe: `let r = [${spelling} = 1], p = r[[AB]] in p[A|]`,
+            analysisSettings: analysisSettings(createLibrary(new Map())),
+        });
+
+        const completion: Inspection.AutocompleteItem | undefined = completions?.find(
+            (item: Inspection.AutocompleteItem) => item.label === spelling,
+        );
+
+        expect(completion?.textEdit).to.have.property("newText", spelling);
+        expect(completion?.powerQueryType.kind).to.equal(Type.TypeKind.Number);
     });
 
     it("resolves a keyword-named function's return type and signature", async () => {
