@@ -7,12 +7,7 @@ import {
     ParameterInformation,
     SignatureInformation,
 } from "vscode-languageserver-types";
-import {
-    IdentifierUtils,
-    KeywordUtils,
-    ParsedIdentifier,
-    Type,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { IdentifierUtils, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ExternalTypeRequestKind, TExternalTypeRequest, TExternalTypeResolverFn } from "../externalType/externalType";
 import {
@@ -24,6 +19,7 @@ import {
     LibraryType,
     TLibraryDefinition,
 } from "./library";
+import { externalLookupKey } from "../externalType/externalTypeUtils";
 
 export function assertAsConstant(definition: TLibraryDefinition | undefined): LibraryConstant {
     assertIsConstant(definition);
@@ -78,7 +74,10 @@ export function constantDefinition(
 
 export function externalTypeResolver(libraryDefinitions: LibraryDefinitions): TExternalTypeResolverFn {
     return (request: TExternalTypeRequest): Type.TPowerQueryType | undefined => {
-        const definition: TLibraryDefinition | undefined = getDefinition(libraryDefinitions, request.identifierLiteral);
+        const definition: TLibraryDefinition | undefined = getDefinitionByKey(
+            libraryDefinitions,
+            request.identifierLiteral,
+        );
 
         if (definition === undefined) {
             return undefined;
@@ -128,39 +127,18 @@ export function getDefinition(
         context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    const identifiers: Set<string> = new Set(IdentifierUtils.getAllowedIdentifierSpellings(parsed));
-    const lookupKey: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
+    const key: string | undefined = externalLookupKey(parsed);
 
-    if (lookupKey !== undefined && parsed.isQuoted) {
-        identifiers.add(IdentifierUtils.quoteIdentifier(lookupKey));
+    return key === undefined ? undefined : getDefinitionByKey(libraryDefinitions, key);
+}
 
-        // A host can key a definition by its decoded name even when it cannot be written bare.
-        // Keep ordinary quoted names distinct from bare hash intrinsics.
-        if (!(lookupKey.startsWith("#") && KeywordUtils.isKeyword(lookupKey))) {
-            identifiers.add(lookupKey);
-        }
-    }
-
-    // Resolve aliases within each library so static definitions retain precedence.
-    for (const identifier of identifiers) {
-        const definition: TLibraryDefinition | undefined = libraryDefinitions.staticLibraryDefinitions.get(identifier);
-
-        if (definition !== undefined) {
-            return definition;
-        }
-    }
-
-    const dynamicDefinitions: ReadonlyMap<string, TLibraryDefinition> = libraryDefinitions.dynamicLibraryDefinitions();
-
-    for (const identifier of identifiers) {
-        const definition: TLibraryDefinition | undefined = dynamicDefinitions.get(identifier);
-
-        if (definition !== undefined) {
-            return definition;
-        }
-    }
-
-    return undefined;
+export function getDefinitionByKey(
+    libraryDefinitions: LibraryDefinitions,
+    key: string,
+): TLibraryDefinition | undefined {
+    return (
+        libraryDefinitions.staticLibraryDefinitions.get(key) ?? libraryDefinitions.dynamicLibraryDefinitions().get(key)
+    );
 }
 
 export function getKeys(libraryDefinitions: LibraryDefinitions): ReadonlyArray<string> {

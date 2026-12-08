@@ -23,6 +23,7 @@ export interface IDereferencedIdentifier {
 export interface DereferencedIdentifierExternal extends IDereferencedIdentifier {
     readonly kind: DereferencedIdentifierKind.External;
     readonly identifierLiteral: string;
+    readonly lookupKey: string;
     readonly type: TPowerQueryType;
 }
 

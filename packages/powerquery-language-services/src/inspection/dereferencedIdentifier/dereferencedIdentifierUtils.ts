@@ -339,44 +339,27 @@ function onIdentifierNotInScope(
         context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
-
-    // The host resolver on master takes an M spelling, not a decoded lookup key.
-    const spelling: string | undefined =
-        key === undefined || !parsed.isQuoted
-            ? IdentifierUtils.getNormalizedSourceSpelling(parsed)
-            : IdentifierUtils.getNormalizedSourceSpelling(
-                  IdentifierUtils.parseIdentifier(IdentifierUtils.quoteIdentifier(key), {
-                      context: ParsedIdentifier.IdentifierContext.Reference,
-                  }),
-              );
-
-    const exactType: TPowerQueryType | undefined =
-        spelling === undefined ||
-        (parsed.kind !== ParsedIdentifier.ParsedIdentifierKind.HashReference && key === undefined)
-            ? undefined
-            : inspectionSettings.library.externalTypeResolver(
-                  ExternalTypeUtils.valueTypeRequest(parsed.identifierSpelling),
-              );
+    const lookupKey: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
 
     const externalType: TPowerQueryType | undefined =
-        exactType ??
-        (spelling !== undefined && key !== undefined && spelling !== parsed.identifierSpelling
-            ? inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(spelling))
-            : undefined);
+        lookupKey === undefined
+            ? undefined
+            : inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(lookupKey));
 
-    const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined = externalType
-        ? {
-              kind: DereferencedIdentifierKind.External,
-              xorNode,
-              identifierLiteral,
-              type: externalType,
-          }
-        : {
-              kind: DereferencedIdentifierKind.Undefined,
-              xorNode,
-              identifierLiteral,
-          };
+    const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined =
+        externalType && lookupKey !== undefined
+            ? {
+                  kind: DereferencedIdentifierKind.External,
+                  xorNode,
+                  identifierLiteral,
+                  lookupKey,
+                  type: externalType,
+              }
+            : {
+                  kind: DereferencedIdentifierKind.Undefined,
+                  xorNode,
+                  identifierLiteral,
+              };
 
     dereferencePath.push(finalPath);
 

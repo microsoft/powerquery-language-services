@@ -19,10 +19,9 @@ import {
     PreparedJaroWinklerOption,
     prepareJaroWinklerOptions,
 } from "../jaroWinkler";
-import { Inspection, LibraryUtils, PositionUtils } from "..";
+import { ExternalTypeUtils, Inspection, LibraryDefinitionUtils, LibraryUtils, PositionUtils } from "..";
 import { Localization, LocalizationUtils } from "../localization";
 import { DiagnosticErrorCode } from "../diagnosticErrorCode";
-import { ExternalTypeRequestKind } from "../externalType/externalType";
 import { ILocalizationTemplates } from "../localization/templates";
 import { TriedNodeScope } from "../inspection";
 import { ValidationSettings } from "./validationSettings";
@@ -170,14 +169,13 @@ function findUnknownIdentifiers(
         const nodeScope: Inspection.NodeScope = identifierWithNodeScope.triedNodeScope.value;
         const parsed: ParsedIdentifier.TParsedIdentifier = identifierWithNodeScope.parsed;
         const literal: string = parsed.sourceSpelling;
+        const key: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
 
         if (
             Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&
-            !LibraryUtils.hasDefinition(validationSettings.library, literal) &&
-            !validationSettings.library.externalTypeResolver({
-                kind: ExternalTypeRequestKind.Value,
-                identifierLiteral: literal,
-            })
+            (key === undefined ||
+                (!LibraryDefinitionUtils.getDefinitionByKey(validationSettings.library.libraryDefinitions, key) &&
+                    !validationSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(key))))
         ) {
             const scopeItemByKey: Inspection.ScopeMap<Inspection.TScopeItem> = nodeScope.scopeItemByKey;
 

@@ -697,8 +697,10 @@ have the normalized name can omit `sourceSpelling`. Selectors and projections us
 prefer the original spelling when it names the same field, and otherwise format the normalized
 name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape
-open rather than falsely complete. External lookup preserves exact reference spellings before
-trying canonical aliases and decoded host keys such as `let` for `#"let"`. Lazy scope type
+open rather than falsely complete. Host library maps and external resolver requests use decoded,
+case-sensitive keys, not M source spellings. For example, `@#"let"` requests `let`, and a key
+literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
+when a host lookup is needed. Lazy scope type
 resolution reuses completed types by node ID.
 The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
 looks up a type using quoted or inclusive source syntax.
