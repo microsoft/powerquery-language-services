@@ -259,16 +259,8 @@ function* scopeSuggestionOptions(
     scope: Inspection.ScopeMap<Inspection.TScopeItem>,
     inclusive: boolean,
 ): IterableIterator<string> {
-    for (const key of Inspection.ScopeBindingsUtils.scopeMapKeys(scope, inclusive)) {
-        yield inclusive ? `@${key}` : key;
-    }
-
-    if (!inclusive) {
-        for (const [key, item] of Inspection.ScopeBindingsUtils.scopeMapEntries(scope, true)) {
-            if (item.isRecursive) {
-                yield `@${key}`;
-            }
-        }
+    for (const [key, item] of Inspection.ScopeUtils.scopeSuggestionEntries(scope, inclusive)) {
+        yield inclusive || item.isRecursive ? `@${key}` : key;
     }
 }
 

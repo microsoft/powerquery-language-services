@@ -3,12 +3,7 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import {
-    Ast,
-    IdentifierUtils,
-    ParsedIdentifier,
-    Type,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { DocumentSymbol, SymbolKind } from "vscode-languageserver-types";
 
 import { Inspection, PositionUtils } from ".";
@@ -54,25 +49,15 @@ export async function getAutocompleteItemsFromScope(
 
     const inclusive: boolean = context.isInclusiveIdentifier ?? false;
 
-    const entries: [string, Inspection.TScopeItem][] = Array.from(
-        Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey, inclusive),
+    const matchText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+        context.text || undefined,
+        ParsedIdentifier.IdentifierContext.Reference,
     );
 
-    if (!inclusive) {
-        for (const entry of Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey, true)) {
-            if (entry[1].isRecursive) {
-                entries.push(entry);
-            }
-        }
-    }
-
-    const matchText: string | undefined = context.text
-        ? (IdentifierUtils.getNormalizedIdentifier(
-              IdentifierUtils.parseIdentifier(context.text, { context: ParsedIdentifier.IdentifierContext.Reference }),
-          ) ?? context.text)
-        : undefined;
-
-    for (const [normalizedKey, item] of entries) {
+    for (const [normalizedKey, item] of Inspection.ScopeUtils.scopeSuggestionEntries(
+        nodeScope.scopeItemByKey,
+        inclusive,
+    )) {
         const useInclusiveLookup: boolean = inclusive || item.isRecursive;
 
         const scopeItemType: Type.TPowerQueryType | undefined =

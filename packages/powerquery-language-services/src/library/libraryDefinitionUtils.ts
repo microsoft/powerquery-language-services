@@ -132,14 +132,7 @@ export function getDefinition(
     const lookupKey: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     if (lookupKey !== undefined && parsed.isQuoted) {
-        const canonical: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
-            IdentifierUtils.quoteIdentifier(lookupKey),
-            { context: ParsedIdentifier.IdentifierContext.Reference },
-        );
-
-        for (const spelling of IdentifierUtils.getAllowedIdentifierSpellings(canonical)) {
-            identifiers.add(spelling);
-        }
+        identifiers.add(IdentifierUtils.quoteIdentifier(lookupKey));
 
         // A host can key a definition by its decoded name even when it cannot be written bare.
         // Keep ordinary quoted names distinct from bare hash intrinsics.

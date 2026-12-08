@@ -245,6 +245,22 @@ export function findScopeItemByIdentifier(
     return nodeScope === undefined ? undefined : scopeMapGetIdentifier(nodeScope.scopeItemByKey, identifier);
 }
 
+// Ordinary references can also be corrected to an explicitly recursive reference.
+export function* scopeSuggestionEntries(
+    scope: ScopeMap<TScopeItem>,
+    inclusive: boolean,
+): IterableIterator<[string, TScopeItem]> {
+    yield* scopeMapEntries(scope, inclusive);
+
+    if (!inclusive) {
+        for (const entry of scopeMapEntries(scope, true)) {
+            if (entry[1].isRecursive) {
+                yield entry;
+            }
+        }
+    }
+}
+
 export function scopeItemReferenceSpelling({ normalizedKey, item }: ScopeBinding, inclusive: boolean): string {
     const spelling: string = scopeCreatorIdentifier(item)?.literal ?? normalizedKey;
 

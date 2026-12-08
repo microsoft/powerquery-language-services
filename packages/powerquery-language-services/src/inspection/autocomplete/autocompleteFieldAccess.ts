@@ -24,9 +24,9 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 
 import { ActiveNode, ActiveNodeUtils, TActiveNode } from "../activeNode";
 import { AutocompleteFieldAccess, InspectedFieldAccess, TriedAutocompleteFieldAccess } from "./commonTypes";
+import { AutocompleteItem, AutocompleteItemUtils } from "./autocompleteItem";
 import { AutocompleteTraceConstant, calculateJaroWinkler, CompletionItemKind, PositionUtils, TextEdit } from "../..";
 import { TriedType, tryType } from "../type";
-import { AutocompleteItem } from "./autocompleteItem";
 import { InspectionSettings } from "../../inspectionSettings";
 import { TypeCache } from "../typeCache";
 
@@ -148,42 +148,24 @@ function createAutocompleteItems(
     fieldEntries: ReadonlyArray<[string, Type.Field]>,
     inspectedFieldAccess: InspectedFieldAccess,
 ): ReadonlyArray<AutocompleteItem> {
-    const autocompleteItems: AutocompleteItem[] = [];
     const { textUnderPosition, textEditRange }: InspectedFieldAccess = inspectedFieldAccess;
 
-    const matchText: string | undefined =
-        textUnderPosition === undefined
-            ? undefined
-            : (IdentifierUtils.getNormalizedIdentifier(
-                  IdentifierUtils.parseIdentifier(textUnderPosition, {
-                      context: ParsedIdentifier.IdentifierContext.FieldName,
-                  }),
-              ) ?? textUnderPosition);
+    const matchText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+        textUnderPosition,
+        ParsedIdentifier.IdentifierContext.FieldName,
+    );
 
-    for (const [key, field] of fieldEntries) {
-        autocompleteItems.push(createAutocompleteItem(key, field, matchText, textEditRange));
-    }
+    return fieldEntries.map(([key, field]: [string, Type.Field]) => {
+        const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
 
-    return autocompleteItems;
-}
-
-function createAutocompleteItem(
-    key: string,
-    field: Type.Field,
-    matchText: string | undefined,
-    textEditRange: Range | undefined,
-): AutocompleteItem {
-    const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
-
-    const jaroWinklerScore: number = matchText !== undefined ? calculateJaroWinkler(key, matchText) : 1;
-
-    return {
-        jaroWinklerScore,
-        kind: CompletionItemKind.Field,
-        label: spelling,
-        powerQueryType: field.type,
-        textEdit: textEditRange ? TextEdit.replace(textEditRange, spelling) : undefined,
-    };
+        return {
+            jaroWinklerScore: matchText === undefined ? 1 : calculateJaroWinkler(key, matchText),
+            kind: CompletionItemKind.Field,
+            label: spelling,
+            powerQueryType: field.type,
+            textEdit: textEditRange ? TextEdit.replace(textEditRange, spelling) : undefined,
+        };
+    });
 }
 
 function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFieldAccess {
