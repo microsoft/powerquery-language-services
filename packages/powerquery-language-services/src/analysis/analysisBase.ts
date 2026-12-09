@@ -406,6 +406,7 @@ export class AnalysisBase implements Analysis {
                     initialCorrelationId: trace.id,
                     cancellationToken: cancellationTokenOverride ?? this.inspectionSettings.cancellationToken,
                     library: this.inspectionSettings.library,
+                    maxDepthThreshold: this.inspectionSettings.maxDepthThreshold,
                     parseState,
                 });
 

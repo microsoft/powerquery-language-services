@@ -2,6 +2,7 @@
 // Licensed under the MIT license.
 
 import * as Pattern from "../common/patterns";
+import * as TextUtils from "./textUtils";
 
 import { Assert, StringUtils } from "../common";
 import { KeywordKind } from "./keyword/keyword";
@@ -100,13 +101,20 @@ export function getAllowedIdentifiers(text: string, options?: GetAllowedIdentifi
 // - Generalized with quotes: `#""foo bar""`
 // - Invalid: `foo..bar`
 export function getIdentifierKind(text: string, options?: CommonIdentifierUtilsOptions): IdentifierKind {
+    return getIdentifierKindAndContent(text, options)[0];
+}
+
+function getIdentifierKindAndContent(
+    text: string,
+    options?: CommonIdentifierUtilsOptions,
+): readonly [IdentifierKind, string] {
     const allowGeneralizedIdentifier: boolean =
         options?.allowGeneralizedIdentifier ?? DefaultAllowGeneralizedIdentifier;
 
     if (isRegularIdentifier(text, options)) {
-        return IdentifierKind.Regular;
+        return [IdentifierKind.Regular, text];
     } else if (allowGeneralizedIdentifier && isGeneralizedIdentifier(text)) {
-        return IdentifierKind.Generalized;
+        return [IdentifierKind.Generalized, text];
     }
     // If the identifier is quoted it's either:
     // - a regular identifier with quotes,
@@ -115,14 +123,14 @@ export function getIdentifierKind(text: string, options?: CommonIdentifierUtilsO
         const stripped: string = stripQuotes(text);
 
         if (isRegularIdentifier(stripped, options)) {
-            return IdentifierKind.RegularWithQuotes;
+            return [IdentifierKind.RegularWithQuotes, stripped];
         } else if (isGeneralizedIdentifier(stripped) && allowGeneralizedIdentifier) {
-            return IdentifierKind.GeneralizedWithQuotes;
+            return [IdentifierKind.GeneralizedWithQuotes, stripped];
         } else {
-            return IdentifierKind.RegularWithRequiredQuotes;
+            return [IdentifierKind.RegularWithRequiredQuotes, stripped];
         }
     } else {
-        return IdentifierKind.Invalid;
+        return [IdentifierKind.Invalid, text];
     }
 }
 
@@ -322,21 +330,17 @@ function getGeneralizedIdentifierLength(text: string, index: number): number | u
 
 // Returns the quoted and unquoted versions of the identifier (if applicable).
 function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptions): TQuotedAndUnquoted {
-    const identifierKind: IdentifierKind = getIdentifierKind(text, options);
+    const [identifierKind, content]: readonly [IdentifierKind, string] = getIdentifierKindAndContent(text, options);
 
     switch (identifierKind) {
         case IdentifierKind.Generalized:
-            return {
-                identifierKind,
-                withoutQuotes: text,
-                withQuotes: makeQuoted(text),
-            };
-
+        case IdentifierKind.Regular:
+        case IdentifierKind.RegularWithQuotes:
         case IdentifierKind.GeneralizedWithQuotes:
             return {
                 identifierKind,
-                withoutQuotes: stripQuotes(text),
-                withQuotes: text,
+                withoutQuotes: content,
+                withQuotes: makeQuoted(content),
             };
 
         case IdentifierKind.Invalid:
@@ -344,24 +348,10 @@ function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptio
                 identifierKind,
             };
 
-        case IdentifierKind.RegularWithQuotes:
-            return {
-                identifierKind,
-                withoutQuotes: stripQuotes(text),
-                withQuotes: text,
-            };
-
         case IdentifierKind.RegularWithRequiredQuotes:
             return {
                 identifierKind,
-                withQuotes: text,
-            };
-
-        case IdentifierKind.Regular:
-            return {
-                identifierKind,
-                withoutQuotes: text,
-                withQuotes: makeQuoted(text),
+                withQuotes: makeQuoted(content),
             };
 
         default:
@@ -370,7 +360,7 @@ function getQuotedAndUnquoted(text: string, options?: CommonIdentifierUtilsOptio
 }
 
 function makeQuoted(text: string): string {
-    return `#"${text}"`;
+    return `#"${TextUtils.escape(text)}"`;
 }
 
 function prefixInclusiveConstant(text: string): string {
@@ -386,7 +376,7 @@ function isRegularIdentifier(text: string, options?: CommonIdentifierUtilsOption
 }
 
 function stripQuotes(text: string): string {
-    return text.slice(2, -1);
+    return TextUtils.unescape(text.slice(2, -1));
 }
 
 const DefaultAllowTrailingPeriod: boolean = false;

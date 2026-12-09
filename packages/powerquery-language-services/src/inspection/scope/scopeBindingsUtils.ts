@@ -6,7 +6,7 @@ import { IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-par
 import { NodeIdMapIterator } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import { Binding, BindingScopeMap, MergedScopeMap, ScopeBindings, ScopeMapKind } from "./scopeBindings";
-import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
+import { ScopeItemKind, ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
 // Build sibling descriptors once; self views reuse them rather than copying the full table.
 export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair, T extends TKeyValuePairScopeItem>(
@@ -124,8 +124,18 @@ export function mergeScopeMaps<T extends object>(parent: ScopeMap<T>, own: Scope
 }
 
 export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
+    if (key.startsWith('#"')) {
+        key = IdentifierUtils.getNormalizedIdentifier(key) ?? key;
+    } else if (key.startsWith('@#"')) {
+        key = `@${IdentifierUtils.getNormalizedIdentifier(key.substring(1)) ?? key.substring(1)}`;
+    }
+
+    return scopeMapGetNormalized(scope, key);
+}
+
+function scopeMapGetNormalized<T extends object>(scope: ScopeMap<T>, key: string): T | undefined {
     while (isMergedScopeMap(scope)) {
-        const value: T | undefined = scopeMapGet(scope.own, key);
+        const value: T | undefined = scopeMapGetNormalized(scope.own, key);
 
         if (value !== undefined) {
             return value;
@@ -134,11 +144,29 @@ export function scopeMapGet<T extends object>(scope: ScopeMap<T>, key: string): 
         scope = scope.parent;
     }
 
+    let value: T | undefined;
+
     if (isBindingScopeMap(scope)) {
-        return scope.hidden.has(key) ? undefined : (scope.recursive.get(key) ?? scope.base.get(key));
+        value = scope.hidden.has(key) ? undefined : (scope.recursive.get(key) ?? scope.base.get(key));
+    } else {
+        value = scope.get(key);
     }
 
-    return scope.get(key);
+    // Parameters have no exclusive initializer scope. Resolve inclusive aliases at the same layer
+    // without adding redundant completion labels or confusing them with recursive let/record bindings.
+    if (value === undefined && key.startsWith("@")) {
+        const parameter: T | undefined = scopeMapGetNormalized(scope, key.substring(1));
+
+        if (
+            parameter !== undefined &&
+            "kind" in parameter &&
+            (parameter.kind === ScopeItemKind.Parameter || parameter.kind === ScopeItemKind.Each)
+        ) {
+            return parameter;
+        }
+    }
+
+    return value;
 }
 
 export function scopeMapHas<T extends object>(scope: ScopeMap<T>, key: string): boolean {

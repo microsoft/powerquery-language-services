@@ -1258,6 +1258,18 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldProjection}`, () => {
+            for (const [declaration, projection] of [
+                ['#"A#(002D)B"', '#"A#(002D)B"'],
+                ['#"A#(002D)B"', '#"A-B"'],
+                ['#"A-B"', '#"A#(002D)B"'],
+            ]) {
+                it(`projects an escaped field ${declaration} through ${projection}`, async () =>
+                    await assertEqualRootType({
+                        text: `[${declaration} = 1][[${projection}]]`,
+                        expected: definedRecord([['#"A-B"', TypeUtils.numberLiteral(false, 1)]]),
+                    }));
+            }
+
             for (const suffix of ["", "?"]) {
                 it(`projects known and undeclared fields from an open record${suffix}`, async () =>
                     await assertEqualRootType({

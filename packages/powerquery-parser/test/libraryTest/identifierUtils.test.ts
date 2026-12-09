@@ -90,6 +90,15 @@ describe("IdentifierUtils", () => {
     });
 
     describe(`getAllowedIdentifiers`, () => {
+        it("uses the same decoded name for escaped and ordinary quoted identifiers", () => {
+            expect(IdentifierUtils.getNormalizedIdentifier('#"List#(002E)Count"')).to.equal("List.Count");
+
+            expect(IdentifierUtils.getAllowedIdentifiers('#"List#(002E)Count"')).to.deep.equal([
+                '#"List.Count"',
+                "List.Count",
+            ]);
+        });
+
         function getAllowedIdentifiersTest(params: {
             readonly text: string;
             readonly expected: ReadonlyArray<string>;
