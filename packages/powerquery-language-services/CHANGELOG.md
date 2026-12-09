@@ -13,6 +13,7 @@
 
 ## 6.0.0
 
+- Fixed: Infer only the reachable branch of `if` when a complete condition has a definite logical value, including logical bindings and comparisons of safe integer literals.
 - Fixed: Infer unary operations on nulls, durations, and union alternatives, and negate logical literal types correctly. ([#365](https://github.com/microsoft/powerquery-language-services/pull/365))
 - Fixed: Infer list positions and range bounds correctly when they contain hexadecimal literals. ([#364](https://github.com/microsoft/powerquery-language-services/pull/364))
 - Fixed: Quote and escape rename targets that cannot be used as bare M identifiers. ([#298](https://github.com/microsoft/powerquery-language-services/pull/298))

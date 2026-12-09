@@ -89,7 +89,7 @@ describe(`Analysis`, () => {
         it(`prefer local over library`, async () =>
             await TestUtils.assertEqualHoverAnalysis({
                 textWithPipe: `let ${TestConstants.TestLibraryName.SquareIfNumber} = true in ${TestConstants.TestLibraryName.SquareIfNumber}|`,
-                expected: `[let-variable] Test.SquareIfNumber: logical`,
+                expected: `[let-variable] Test.SquareIfNumber: true`,
                 analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
             }));
 

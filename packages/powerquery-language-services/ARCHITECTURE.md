@@ -328,6 +328,10 @@ in the relevant inspectors; it is not a final global conversion pass. For exampl
 returns a primitive list without inspecting every element, while function-expression handling has
 its own strategy-specific behavior.
 
+Conditionals and hover use the same Extended inferred types from the ordinary node-ID cache.
+For a complete condition, successful logical outcomes determine which branches are reachable;
+condition failures remain separate outcomes.
+
 The helpers in [InspectionUtils](src/inspectionUtils.ts) build inspection
 settings from parser settings, defaulting to an empty library, extended inference, and workspace-cache
 permission. `eachScopeById` lets a host supply the implicit row/parameter type for individual `each`
@@ -484,6 +488,11 @@ There are several distinct cache lifetimes, not one global type cache:
 | `LibraryProvider` | Signature label | Generated signature information for that provider instance. |
 
 ### Invalidation constraints
+
+Forcing an active binding again is an error; references deferred inside container members or
+function bodies are inferred conservatively. A cache entry that depends on a cycle guard can
+be reused only while its dependencies are active and their eager or deferred status matches
+the context that produced the entry. When any dependency finishes, the entry is evicted.
 
 `AnalysisSettings.isWorkspaceCacheAllowed` controls reuse in `AnalysisUtils`. With reuse enabled,
 the same URI, version, and settings returns the existing object. A different version or settings

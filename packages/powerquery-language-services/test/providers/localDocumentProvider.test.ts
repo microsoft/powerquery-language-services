@@ -450,6 +450,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     expected: `[let-variable] x: 1`,
                 }));
 
+            it(`displays the inferred logical literal in hover`, async () =>
+                await assertHover({
+                    textWithPipe: `let b = true in if b| then 1 else "x"`,
+                    expected: `[let-variable] b: true`,
+                }));
+
             it(`parameter`, async () =>
                 await assertHover({
                     textWithPipe: `(x as number) => x|`,

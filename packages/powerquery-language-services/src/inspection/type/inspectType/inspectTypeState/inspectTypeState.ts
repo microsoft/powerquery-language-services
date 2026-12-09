@@ -8,6 +8,9 @@ import { ScopeById } from "../../../scope";
 import { TypeById } from "../../../typeCache";
 
 export interface InspectTypeState extends InspectionSettings {
+    readonly cycleDependencies?: Set<number>;
+    readonly cachedCycleDependencies: Map<number, ReadonlyMap<number, boolean>>;
+    readonly deferredBindings?: ReadonlySet<number>;
     readonly typeResolutionDepth: number;
     readonly typeById: TypeById;
     readonly nodeIdMapCollection: NodeIdMap.Collection;
