@@ -1034,12 +1034,197 @@ describe(`Inspection - Type`, () => {
                     expected: Type.NoneInstance,
                 }));
 
-            it(`try 1 otherwise false`, async () => {
+            it(`does not include the fallback after a successful literal`, async () =>
                 await assertEqualRootType({
-                    text: `try 1 otherwise false`,
-                    expected: anyUnion([TypeUtils.numberLiteral(false, `1`), Type.LogicalInstance]),
-                });
-            });
+                    text: `try 1 otherwise "x"`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`returns only the otherwise value after a known failure`, async () =>
+                await assertEqualRootType({
+                    text: `try error "x" otherwise 1`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`does not treat null as a failure`, async () =>
+                await assertEqualRootType({
+                    text: `try null otherwise 1`,
+                    expected: Type.NullInstance,
+                }));
+
+            it(`follows only the selected branch of a literal conditional`, async () =>
+                await assertEqualRootType({
+                    text: `try (if (false) then error "x" else 1) otherwise 2`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`preserves the successful branch and replaces only the failing branch`, async () =>
+                await assertFunctionReturnType({
+                    text: `(flag as logical) => try if flag then 1 else error "x" otherwise "fallback"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "fallback")]),
+                }));
+
+            it(`preserves null carried by the protected union itself`, async () =>
+                await assertEqualRootType({
+                    text: `try Protected otherwise "fallback"`,
+                    expected: anyUnion([
+                        Type.NumberInstance,
+                        Type.NullInstance,
+                        TypeUtils.textLiteral(false, "fallback"),
+                    ]),
+                    settings: {
+                        ...ExtendedInspectionSettings,
+                        library: {
+                            ...ExtendedInspectionSettings.library,
+                            externalTypeResolver: () => ({
+                                kind: Type.TypeKind.Any,
+                                extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                                isNullable: true,
+                                unionedTypePairs: [Type.NumberInstance, Type.NoneInstance],
+                            }),
+                        },
+                    },
+                }));
+
+            it(`keeps the fallback for a possibly failing call with a known return type`, async () =>
+                await assertFunctionReturnType({
+                    text: `(x) => let f = (n as number) => 1 in try f(x) otherwise "fallback"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "fallback")]),
+                }));
+
+            it(`does not force an unused let binding`, async () =>
+                await assertEqualRootType({
+                    text: `try (let deferred = error "x" in 1) otherwise 2`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`does not catch an error deferred in a record field`, async () =>
+                await assertEqualRootType({
+                    text: `try [deferred = error "x"] otherwise 1`,
+                    expected: definedRecord([["deferred", Type.NoneInstance]]),
+                }));
+
+            it(`does catch the error when the protected expression accesses the field`, async () =>
+                await assertEqualRootType({
+                    text: `try [deferred = error "x"][deferred] otherwise 1`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`does not catch an error deferred in a list item`, async () =>
+                await assertEqualRootType({
+                    text: `try {error "x"} otherwise 1`,
+                    expected: TypeUtils.definedList(false, [Type.NoneInstance]),
+                }));
+
+            it(`preserves an error raised by the handler itself`, async () =>
+                await assertEqualRootType({
+                    text: `try error "x" otherwise error "handler failed"`,
+                    expected: Type.NoneInstance,
+                }));
+
+            it(`preserves an error from a handler with an unconstrained successful path`, async () =>
+                await assertFunctionReturnType({
+                    text: `(r as record) => try r[x] otherwise error "handler"`,
+                    expected: {
+                        kind: Type.TypeKind.Any,
+                        extendedKind: Type.ExtendedTypeKind.AnyUnion,
+                        isNullable: false,
+                        unionedTypePairs: [Type.AnyInstance, Type.NoneInstance],
+                    },
+                }));
+
+            it(`preserves a null fallback with an unconstrained successful path`, async () =>
+                await assertFunctionReturnType({
+                    text: `(r as record) => try r[x] otherwise null`,
+                    expected: Type.NullableAnyInstance,
+                }));
+
+            it(`does not catch an error deferred in an annotated function`, async () =>
+                await assertEqualRootType({
+                    text: `try (() as number => error "later") otherwise "caught"`,
+                    expected: TypeUtils.definedFunction(false, [], Type.NoneInstance),
+                }));
+
+            it(`keeps the annotated closure value in primitive inference`, async () =>
+                await assertEqualRootType({
+                    text: `try (() as number => error "later") otherwise "caught"`,
+                    expected: Type.FunctionInstance,
+                    settings: PrimitiveInspectionSettings,
+                }));
+
+            it(`retains a closure reached through a binding as a possible successful outcome`, async () =>
+                await assertEqualRootType({
+                    text: `let f = () as number => error "later" in try f otherwise "caught"`,
+                    expected: anyUnion([
+                        TypeUtils.definedFunction(false, [], Type.NoneInstance),
+                        TypeUtils.textLiteral(false, "caught"),
+                    ]),
+                }));
+
+            for (const parameters of [`x, x`, `x, #"x"`, `x, #"#(0078)"`]) {
+                it(`retains the editor fallback for unverified function parameters: (${parameters})`, async () =>
+                    await assertEqualRootType({
+                        text: `try ((${parameters}) => 1) otherwise 3`,
+                        expected: anyUnion([
+                            TypeUtils.definedFunction(
+                                false,
+                                parameters.split(", ").map((nameLiteral: string) => ({
+                                    nameLiteral,
+                                    isNullable: true,
+                                    isOptional: false,
+                                    type: undefined,
+                                })),
+                                TypeUtils.numberLiteral(false, 1),
+                            ),
+                            TypeUtils.numberLiteral(false, 3),
+                        ]),
+                    }));
+            }
+
+            it(`prunes the fallback for distinct quoted and unquoted function parameters`, async () =>
+                await assertEqualRootType({
+                    text: `try ((x, #"y") => 1) otherwise 3`,
+                    expected: TypeUtils.definedFunction(
+                        false,
+                        [
+                            { nameLiteral: "x", isNullable: true, isOptional: false, type: undefined },
+                            { nameLiteral: '#"y"', isNullable: true, isOptional: false, type: undefined },
+                        ],
+                        TypeUtils.numberLiteral(false, 1),
+                    ),
+                }));
+
+            it(`retains the editor fallback for an unverified text escape`, async () =>
+                await assertEqualRootType({
+                    text: `try "#(garbage)" otherwise 3`,
+                    expected: anyUnion([TypeUtils.textLiteral(false, "#(garbage)"), TypeUtils.numberLiteral(false, 3)]),
+                }));
+
+            it(`prunes the fallback for a text literal with no character escape`, async () =>
+                await assertEqualRootType({
+                    text: `try "a ""quote"" #" otherwise 3`,
+                    expected: TypeUtils.textLiteral(false, `"a ""quote"" #"`),
+                }));
+
+            for (const protectedExpression of [`[A = 1, #"#(0041)" = 2][A]`, `(let A = 1, #"#(0041)" = 2 in 1)`]) {
+                it(`retains the fallback when an escaped name might collide: ${protectedExpression}`, async () =>
+                    await assertEqualRootType({
+                        text: `try ${protectedExpression} otherwise 3`,
+                        expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.numberLiteral(false, 3)]),
+                    }));
+            }
+
+            it(`does not assume a record with escaped field names has unique fields`, async () =>
+                await assertEqualRootType({
+                    text: `try [A = 1, #"#(0041)" = 2] otherwise 3`,
+                    expected: anyUnion([
+                        definedRecord([
+                            ["A", TypeUtils.numberLiteral(false, 1)],
+                            ['#"#(0041)"', TypeUtils.numberLiteral(false, 2)],
+                        ]),
+                        TypeUtils.numberLiteral(false, 3),
+                    ]),
+                }));
 
             it(`try 1 otherwise`, async () =>
                 await assertEqualRootType({
@@ -1047,10 +1232,28 @@ describe(`Inspection - Type`, () => {
                     expected: anyUnion([Type.UnknownInstance, TypeUtils.numberLiteral(false, `1`)]),
                 }));
 
-            it(`try true catch () => 1)`, async () =>
+            it(`keeps an unfinished fallback unknown after a known failure`, async () =>
                 await assertEqualRootType({
-                    text: `try true catch () => 1`,
-                    expected: anyUnion([TypeUtils.numberLiteral(false, `1`), Type.LogicalInstance]),
+                    text: `try error "x" otherwise`,
+                    expected: Type.UnknownInstance,
+                }));
+
+            it(`ignores an unreachable catch body`, async () =>
+                await assertEqualRootType({
+                    text: `try 1 catch () => error "unreachable"`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`returns the catch body result after a known failure`, async () =>
+                await assertEqualRootType({
+                    text: `try (error "x") catch (exc) => 1`,
+                    expected: TypeUtils.numberLiteral(false, 1),
+                }));
+
+            it(`retains the provisional body type for an invalid two-parameter catch`, async () =>
+                await assertEqualRootType({
+                    text: `try 1 catch (x, y) => "recovery"`,
+                    expected: anyUnion([TypeUtils.numberLiteral(false, 1), TypeUtils.textLiteral(false, "recovery")]),
                 }));
 
             it(`try true catch`, async () =>
@@ -3012,8 +3215,8 @@ describe(`Inspection - Type`, () => {
                     Inspection.tryType(settings, triedParse.nodeIdMapCollection, invokeExpressionId, typeCache),
                 ]);
 
-                expect(PQP.ResultUtils.assertOk(first)).to.equal(Type.TextInstance);
-                expect(PQP.ResultUtils.assertOk(second)).to.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(first)).to.deep.equal(Type.TextInstance);
+                expect(PQP.ResultUtils.assertOk(second)).to.deep.equal(Type.TextInstance);
                 expect(invocationRequestCount).to.equal(1);
             });
         });
