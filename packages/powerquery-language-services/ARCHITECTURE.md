@@ -291,8 +291,8 @@ undefined endpoint. It tracks visited node IDs to stop mutual-recursion cycles a
 distinction between `name` and `@name` when resolving shadowed bindings.
 
 Rename uses these creator relationships rather than replacing every equal string. It finds the
-selected declaration, walks identifiers beneath the enclosing scope, and retains references resolving
-to that same creator. It returns document-local `TextEdit[]`; it does not apply edits, produce a
+selected declaration, then uses the same identifier walk as `InspectionInstance` to retain references
+that resolve to that creator. It returns document-local `TextEdit[]`; it does not apply edits, produce a
 workspace edit, or perform a host-level rename transaction. When no related set is found, the
 implementation can fall back to an edit for the selected identifier alone. Rename preserves valid
 explicit quotes and adds quotes when the replacement needs them, including `optional` in a
@@ -505,6 +505,7 @@ first promise for that key, including cached failure/undefined outcomes. They do
 repeat inspection under the newest request's token. Node-ID caches must stay paired with the parse
 state that created those IDs; they are not cross-document or cross-version caches.
 
+Signature help uses the function definition from the request's lookup on a cache miss.
 Dynamic library lookup is not full cache invalidation. Types and signature information already
 computed in an existing analysis/provider can still reflect older metadata.
 
@@ -545,8 +546,17 @@ folding, not a general comment-region scanner.
 
 [Partial semantic tokens](src/providers/localDocumentProvider/partialSemanticToken.ts)
 are gathered in a deliberate priority order, with identifier-expression classification last.
+Invocation tokens retain the `defaultLibrary` modifier for static library identifiers that are not
+shadowed in local scope. Overlapping ranges are removed first-wins, so a call emits a single function
+token rather than overlapping function and variable tokens.
+The invocation pass records token indices by identifier node ID; the identifier pass classifies
+library membership and updates those function tokens in place, without a separate identifier walk.
+References are decoded before lookup; static-library keys are already normalized. Classification uses a
+request-local scope cache and honors the host's configured scope-resolution depth limit.
+Shared identifier normalization decodes quoted character escapes, and scope lookup honors inclusive
+parameter references (including the implicit `each` parameter) without storing separate aliases.
 Each output contains an absolute `Range`, a `SemanticTokenTypes` value, and modifiers. The host must
-adapt these partial tokens to its protocol, including any sorting, overlap resolution, legend lookup,
+adapt these partial tokens to its protocol, including any sorting, legend lookup,
 and delta encoding required by its semantic-token implementation.
 
 Positions and ranges are zero-based line/character coordinates. Conversion utilities map parser token

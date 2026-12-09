@@ -204,7 +204,7 @@ export function iterFieldProjection(
     return result;
 }
 
-// Return all FieldSelector names under the given FieldProjection.
+// Return source spellings for the FieldSelectors under the FieldProjection.
 export function iterFieldProjectionFieldLiterals(
     nodeIdMapCollection: NodeIdMap.Collection,
     fieldProjection: TXorNode,

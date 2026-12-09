@@ -3,6 +3,7 @@
 
 import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
+import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import {
     AnalysisSettings,
@@ -15,6 +16,8 @@ import {
     LibraryDefinitionUtils,
 } from "../src";
 import { TestConstants, TestUtils } from ".";
+import { LibraryProvider } from "../src/providers/libraryProvider";
+import { ResultUtils } from "@microsoft/powerquery-parser";
 
 // [Owner("amv146")]
 describe("Library identifier lookup", () => {
@@ -310,6 +313,42 @@ describe("Library identifier lookup", () => {
 
         expect(completion?.textEdit).to.have.property("newText", spelling);
         expect(completion?.powerQueryType.kind).to.equal(Type.TypeKind.Number);
+    });
+
+    it("builds signature help from the dynamic definition already resolved for the request", async () => {
+        const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
+            TestConstants.SimpleLibraryDefinitions.staticLibraryDefinitions.get(
+                TestConstants.TestLibraryName.DuplicateText,
+            ),
+        );
+
+        let reads: number = 0;
+
+        const provider: LibraryProvider = new LibraryProvider(
+            createLibrary(new Map(), () => {
+                reads += 1;
+
+                return reads === 1 ? new Map([["let", definition]]) : new Map();
+            }),
+            "en-US",
+        );
+
+        expect(
+            ResultUtils.assertOk(
+                await provider.getSignatureHelp({
+                    argumentOrdinal: 0,
+                    functionName: '#"let"',
+                    isNameInLocalScope: false,
+                    functionType: Type.FunctionInstance,
+                    triedCurrentInvokeExpression: ResultUtils.ok(undefined),
+                    traceManager: NoOpTraceManagerInstance,
+                    cancellationToken: undefined,
+                    initialCorrelationId: undefined,
+                }),
+            )?.signatures,
+        ).to.deep.equal([LibraryDefinitionUtils.signatureInformation(definition)]);
+
+        expect(reads).to.equal(1);
     });
 
     it("resolves a keyword-named function's return type and signature", async () => {

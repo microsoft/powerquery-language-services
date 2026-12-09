@@ -58,6 +58,15 @@ describe("IdentifierUtils", () => {
             }
         });
 
+        it("decodes escaped and ordinary quoted spellings to the same name", () => {
+            const escaped: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"List#(002E)Count"', reference);
+            const ordinary: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"List.Count"', reference);
+
+            expect(getNormalizedIdentifier(escaped)).to.equal("List.Count");
+            expect(getNormalizedIdentifier(ordinary)).to.equal("List.Count");
+            expect(getNormalizedSourceSpelling(escaped)).to.equal('#"List#(002E)Count"');
+        });
+
         it("separates the inclusive reference marker from the escaped body and generated forms", () => {
             const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('@#"@A#(0042)"', reference);
 

@@ -315,6 +315,79 @@ export function identifierReferencesById(
     return references;
 }
 
+export async function collectAllIdentifiersBeneath(
+    collection: NodeIdMap.Collection,
+    declaration: Ast.Identifier | Ast.GeneralizedIdentifier,
+    resolveScope: (id: number) => Promise<NodeScope | undefined>,
+): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
+    const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(collection, declaration.id);
+
+    if (entry === undefined) {
+        return [];
+    }
+
+    const candidates: Array<Ast.Identifier | Ast.GeneralizedIdentifier> = [];
+    let tier: ReadonlyArray<number> = collection.childIdsById.get(entry.id) ?? [];
+
+    while (tier.length > 0) {
+        const next: number[] = [];
+
+        for (const id of tier) {
+            const node: Ast.TNode | undefined = collection.astNodeById.get(id);
+
+            if (node?.kind === Ast.NodeKind.Identifier || node?.kind === Ast.NodeKind.GeneralizedIdentifier) {
+                candidates.push(node);
+            }
+
+            for (const child of collection.childIdsById.get(id) ?? []) {
+                next.push(child);
+            }
+        }
+
+        tier = next;
+    }
+
+    const references: ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> = identifierReferencesById(
+        collection,
+        declaration,
+        candidates,
+    );
+
+    const relevant: Array<Ast.Identifier | Ast.GeneralizedIdentifier> = candidates.filter(
+        (candidate: Ast.Identifier | Ast.GeneralizedIdentifier) =>
+            candidate.id === declaration.id || references.has(candidate.id),
+    );
+
+    const matches: Array<Ast.Identifier | Ast.GeneralizedIdentifier | undefined> = await Promise.all(
+        relevant.map(async (candidate: Ast.Identifier | Ast.GeneralizedIdentifier) => {
+            const reference: ParsedIdentifier.TParsedIdentifier | undefined = references.get(candidate.id);
+
+            if (reference !== undefined) {
+                const scope: NodeScope | undefined = await resolveScope(candidate.id);
+
+                const creator: Ast.Identifier | Ast.GeneralizedIdentifier | undefined = scopeCreatorIdentifier(
+                    findScopeItemByIdentifier(scope, reference),
+                );
+
+                return creator?.id === declaration.id ? candidate : undefined;
+            }
+
+            if (candidate.kind === Ast.NodeKind.GeneralizedIdentifier) {
+                await resolveScope(candidate.id);
+
+                return candidate;
+            }
+
+            return candidate.identifierContextKind === Ast.IdentifierContextKind.Key ||
+                candidate.identifierContextKind === Ast.IdentifierContextKind.Parameter
+                ? candidate
+                : undefined;
+        }),
+    );
+
+    return matches.filter((match: Ast.Identifier | Ast.GeneralizedIdentifier | undefined) => match !== undefined);
+}
+
 export function scopeCreatorIdentifier(
     scopeItem: TScopeItem | undefined,
 ): Ast.Identifier | Ast.GeneralizedIdentifier | undefined {

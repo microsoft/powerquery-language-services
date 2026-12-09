@@ -418,49 +418,29 @@ function findLeafIdentifier(
         return undefined;
     }
 
-    let result: TActiveLeafIdentifier;
+    const parsed: ParsedIdentifier.TParsedIdentifier =
+        identifier.kind === Ast.NodeKind.IdentifierExpression
+            ? IdentifierUtils.parseIdentifier(identifier.identifier.literal, {
+                  context: ParsedIdentifier.IdentifierContext.Reference,
+              })
+            : IdentifierUtils.parseIdentifier(identifier.literal, { context: activeIdentifierContext(identifier) });
 
-    switch (identifier.kind) {
-        case Ast.NodeKind.Identifier:
-        case Ast.NodeKind.GeneralizedIdentifier:
-            result = {
-                node: identifier,
-                isRecursive: false,
-                normalizedLiteral: Assert.asDefined(
-                    IdentifierUtils.getNormalizedSourceSpelling(
-                        IdentifierUtils.parseIdentifier(identifier.literal, {
-                            context: activeIdentifierContext(identifier),
-                        }),
-                    ),
-                ),
-                normalizedRecursiveLiteral: undefined,
-            };
+    const normalizedLiteral: string = Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed));
 
-            break;
-
-        case Ast.NodeKind.IdentifierExpression: {
-            const normalizedLiteral: string = Assert.asDefined(
-                IdentifierUtils.getNormalizedSourceSpelling(
-                    IdentifierUtils.parseIdentifier(identifier.identifier.literal, {
-                        context: ParsedIdentifier.IdentifierContext.Reference,
-                    }),
-                ),
-            );
-
-            result = {
-                node: identifier,
-                normalizedLiteral,
-                normalizedRecursiveLiteral: identifier.inclusiveConstant ? `@${normalizedLiteral}` : undefined,
-            };
-
-            break;
-        }
-
-        default:
-            throw Assert.isNever(identifier);
+    if (identifier.kind === Ast.NodeKind.IdentifierExpression) {
+        return {
+            node: identifier,
+            normalizedLiteral,
+            normalizedRecursiveLiteral: identifier.inclusiveConstant ? `@${normalizedLiteral}` : undefined,
+        };
     }
 
-    return result;
+    return {
+        node: identifier,
+        isRecursive: false,
+        normalizedLiteral,
+        normalizedRecursiveLiteral: undefined,
+    };
 }
 
 function activeIdentifierContext(

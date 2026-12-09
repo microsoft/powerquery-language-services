@@ -1,7 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Assert, ICancellationToken } from "@microsoft/powerquery-parser";
+import { Assert, CommonSettings, ICancellationToken } from "@microsoft/powerquery-parser";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -11,26 +17,27 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
-import { Library, PositionUtils } from "../..";
+import { Inspection, InspectionSettings, Library, PositionUtils } from "../..";
+import { externalLookupKey } from "../../externalType/externalTypeUtils";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
-export function createPartialSemanticTokens(
+export async function createPartialSemanticTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
     libraryDefinitions: Library.LibraryDefinitions,
-    traceManager: TraceManager,
-    correlationId: number,
-    cancellationToken: ICancellationToken | undefined,
-): PartialSemanticToken[] {
+    settings: CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">,
+): Promise<PartialSemanticToken[]> {
+    const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
+
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         createPartialSemanticTokens.name,
-        correlationId,
+        initialCorrelationId,
     );
 
     const tokens: PartialSemanticToken[] = [];
+    const invocationTokenIndexByIdentifier: Map<number, number> = new Map();
 
     // Producer order defines semantic precedence. More specific classifications are emitted before generic
     // identifiers, with invocation functions taking precedence over variable uses. Overlaps are resolved
@@ -59,7 +66,16 @@ export function createPartialSemanticTokens(
 
     getIdentifierPairedExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getIfExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
-    getInvokeExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
+
+    getInvokeExpressionTokens(
+        nodeIdMapCollection,
+        invocationTokenIndexByIdentifier,
+        tokens,
+        traceManager,
+        trace.id,
+        cancellationToken,
+    );
+
     getLetExpressionTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getLiteralTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
     getNullablePrimitiveTypeTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
@@ -71,13 +87,12 @@ export function createPartialSemanticTokens(
     getTypePrimaryTypeTokens(nodeIdMapCollection, tokens, traceManager, trace.id, cancellationToken);
 
     // Should be the lowest priority
-    getIdentifierExpressionTokens(
+    await getIdentifierExpressionTokens(
         nodeIdMapCollection,
         libraryDefinitions,
+        invocationTokenIndexByIdentifier,
         tokens,
-        traceManager,
-        trace.id,
-        cancellationToken,
+        { ...settings, initialCorrelationId: trace.id },
     );
 
     const nonOverlappingTokens: PartialSemanticToken[] = removeOverlappingTokens(tokens, cancellationToken);
@@ -339,19 +354,23 @@ function getGeneralizedIdentifierPairedAnyLiteralTokens(
     );
 }
 
-function getIdentifierExpressionTokens(
+async function getIdentifierExpressionTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
     libraryDefinitions: Library.LibraryDefinitions,
+    invocationTokenIndexByIdentifier: ReadonlyMap<number, number>,
     tokens: PartialSemanticToken[],
-    traceManager: TraceManager,
-    correlationId: number,
-    cancellationToken: ICancellationToken | undefined,
-): void {
+    settings: CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">,
+): Promise<void> {
+    const { traceManager, initialCorrelationId, cancellationToken }: CommonSettings = settings;
+
     const trace: Trace = traceManager.entry(
         ProviderTraceConstant.LocalDocumentSymbolProvider,
         getIdentifierExpressionTokens.name,
-        correlationId,
+        initialCorrelationId,
     );
+
+    // Classification needs bindings only, not the analysis cache's host-supplied each types.
+    const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
 
     for (const identifierId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -379,20 +398,50 @@ function getIdentifierExpressionTokens(
                 tokenType = SemanticTokenTypes.parameter;
                 break;
 
-            case Ast.IdentifierContextKind.Value:
+            case Ast.IdentifierContextKind.Value: {
                 tokenType = SemanticTokenTypes.variable;
 
-                if (libraryDefinitions.staticLibraryDefinitions.has(identifier.literal)) {
-                    tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
+                const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
+
+                const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(literal, {
+                    context: ParsedIdentifier.IdentifierContext.Reference,
+                });
+
+                const key: string | undefined = externalLookupKey(parsed);
+
+                if (key !== undefined && libraryDefinitions.staticLibraryDefinitions.has(key)) {
+                    const scope: Inspection.NodeScope =
+                        // Scope inspection mutates this request's cache; resolve candidates serially.
+                        // eslint-disable-next-line no-await-in-loop
+                        await Inspection.assertGetOrCreateNodeScope(
+                            settings,
+                            nodeIdMapCollection,
+                            undefined,
+                            identifierId,
+                            scopeById,
+                        );
+
+                    if (Inspection.ScopeUtils.findScopeItemByIdentifier(scope, parsed) === undefined) {
+                        tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
+                    }
                 }
 
                 break;
+            }
 
             case Ast.IdentifierContextKind.Keyword:
                 continue;
 
             default:
                 throw Assert.isNever(identifier.identifierContextKind);
+        }
+
+        const invocationIndex: number | undefined = invocationTokenIndexByIdentifier.get(identifierId);
+
+        if (invocationIndex !== undefined) {
+            tokens[invocationIndex] = { ...tokens[invocationIndex], tokenModifiers };
+
+            continue;
         }
 
         tokens.push({
@@ -450,6 +499,7 @@ function getIfExpressionTokens(
 
 function getInvokeExpressionTokens(
     nodeIdMapCollection: NodeIdMap.Collection,
+    invocationTokenIndexByIdentifier: Map<number, number>,
     tokens: PartialSemanticToken[],
     traceManager: TraceManager,
     correlationId: number,
@@ -469,9 +519,15 @@ function getInvokeExpressionTokens(
             nodeId,
         );
 
-        if (identifierXor === undefined || !XorNodeUtils.isAst(identifierXor)) {
+        if (
+            identifierXor === undefined ||
+            !XorNodeUtils.isAst(identifierXor) ||
+            invocationTokenIndexByIdentifier.has(identifierXor.node.id)
+        ) {
             continue;
         }
+
+        invocationTokenIndexByIdentifier.set(identifierXor.node.id, tokens.length);
 
         tokens.push({
             range: PositionUtils.rangeFromTokenRange(identifierXor.node.tokenRange),

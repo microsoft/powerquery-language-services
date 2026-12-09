@@ -5,10 +5,6 @@ import * as PQP from "@microsoft/powerquery-parser/lib/powerquery-parser";
 import { Assert, CommonError, ICancellationToken, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Ast, IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
-    AstNodeById,
-    ChildIdsById,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/parser/nodeIdMap/nodeIdMap";
-import {
     DocumentSymbol,
     FoldingRange,
     Hover,
@@ -389,6 +385,7 @@ export class AnalysisBase implements Analysis {
                     initialCorrelationId: trace.id,
                     cancellationToken: cancellationTokenOverride ?? this.inspectionSettings.cancellationToken,
                     library: this.inspectionSettings.library,
+                    maxDepthThreshold: this.inspectionSettings.maxDepthThreshold,
                     parseState,
                 });
 
@@ -888,123 +885,25 @@ export class AnalysisBase implements Analysis {
         return this.typeCache;
     }
 
-    protected async collectAllIdentifiersBeneath(
+    protected collectAllIdentifiersBeneath(
         nodeIdMapCollection: NodeIdMap.Collection,
         valueCreator: Ast.Identifier | Ast.GeneralizedIdentifier,
     ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
-        const astNodeById: AstNodeById = nodeIdMapCollection.astNodeById;
-        const childIdsById: ChildIdsById = nodeIdMapCollection.childIdsById;
-
-        const entry: Ast.TNode | undefined = ScopeUtils.findDirectUpperScopeExpression(
-            nodeIdMapCollection,
-            valueCreator.id,
-        );
-
-        if (entry) {
-            const allIdentifierIdSet: Set<number> =
-                nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.Identifier) ?? new Set();
-
-            const allGeneralizedIdentifierIdSet: Set<number> =
-                nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.GeneralizedIdentifier) ?? new Set();
-
-            const current: Ast.TNode = entry;
-            const idsByTiers: number[][] = [];
-            let currentTier: ReadonlyArray<number> = childIdsById.get(current.id) ?? [];
-
-            while (currentTier.length) {
-                const toBePushed: number[] = currentTier.filter(
-                    (one: number) => allIdentifierIdSet.has(one) || allGeneralizedIdentifierIdSet.has(one),
-                );
-
-                toBePushed.length && idsByTiers.push(toBePushed);
-                const nextTier: number[] = [];
-
-                for (let index: number = 0; index < currentTier.length; index += 1) {
-                    const childrenOfTheNode: ReadonlyArray<number> = childIdsById.get(currentTier[index]) ?? [];
-
-                    for (const childId of childrenOfTheNode) {
-                        nextTier.push(childId);
-                    }
-                }
-
-                currentTier = nextTier;
-            }
-
-            // filter literal names
-            const completeIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> = idsByTiers
-                .flat(1)
-                .map((one: number) => astNodeById.get(one))
-                .filter(Boolean) as Array<Ast.Identifier | Ast.GeneralizedIdentifier>;
-
-            const references: ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> =
-                ScopeUtils.identifierReferencesById(nodeIdMapCollection, valueCreator, completeIdentifierNodes);
-
-            let filteredIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> =
-                completeIdentifierNodes.filter(
-                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                        one.id === valueCreator.id || references.has(one.id),
-                );
-
-            // populate the scope items for each
-            const triedScopes: Inspection.TriedNodeScope[] = await Promise.all(
-                filteredIdentifierNodes
-                    .filter(
-                        (oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                            oneIdentifier.kind === Ast.NodeKind.GeneralizedIdentifier ||
-                            oneIdentifier.identifierContextKind === Ast.IdentifierContextKind.Value,
-                    )
-                    .map((oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                        Inspection.tryNodeScope(
-                            this.inspectionSettings,
-                            nodeIdMapCollection,
-                            this.inspectionSettings.eachScopeById,
-                            oneIdentifier.id,
-                            this.typeCache.scopeById,
-                        ),
-                    ),
+        return ScopeUtils.collectAllIdentifiersBeneath(nodeIdMapCollection, valueCreator, async (id: number) => {
+            const triedScope: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+                this.inspectionSettings,
+                nodeIdMapCollection,
+                this.inspectionSettings.eachScopeById,
+                id,
+                this.typeCache.scopeById,
             );
 
-            for (const triedScope of triedScopes) {
-                if (ResultUtils.isError(triedScope)) {
-                    throw triedScope.error;
-                }
+            if (ResultUtils.isError(triedScope)) {
+                throw triedScope.error;
             }
 
-            filteredIdentifierNodes = filteredIdentifierNodes.filter(
-                (oneIdentifierNode: Ast.Identifier | Ast.GeneralizedIdentifier) => {
-                    if (oneIdentifierNode.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    } else if (oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Value) {
-                        const theScope: Inspection.NodeScope | undefined = this.typeCache.scopeById.scopes.get(
-                            oneIdentifierNode.id,
-                        );
-
-                        const reference: ParsedIdentifier.TParsedIdentifier | undefined = references.get(
-                            oneIdentifierNode.id,
-                        );
-
-                        const theScopeItem: ScopeUtils.TScopeItem | undefined =
-                            reference && ScopeUtils.findScopeItemByIdentifier(theScope, reference);
-
-                        const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                            ScopeUtils.scopeCreatorIdentifier(theScopeItem);
-
-                        return theCreatorIdentifier && theCreatorIdentifier.id === valueCreator.id;
-                    } else if (
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Key ||
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                    ) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    }
-
-                    return false;
-                },
-            );
-
-            return filteredIdentifierNodes;
-        }
-
-        return [];
+            return triedScope.value;
+        });
     }
 
     // Performs a lex + parse of the document, then caches the results into local variables.

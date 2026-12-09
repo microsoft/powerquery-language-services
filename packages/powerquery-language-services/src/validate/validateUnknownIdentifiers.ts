@@ -256,6 +256,7 @@ function formatScopeSuggestion(
     inclusive: boolean,
 ): string {
     const normalizedKey: string = inclusive ? match.slice(1) : match;
+
     const ordinaryItem: Inspection.TScopeItem | undefined = inclusive
         ? undefined
         : Inspection.ScopeBindingsUtils.scopeMapGetKey(scope, normalizedKey);

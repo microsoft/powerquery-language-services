@@ -154,7 +154,7 @@ export class LibraryProvider implements ILibraryProvider {
             const result: SignatureHelp = {
                 activeParameter: context.argumentOrdinal ?? 0,
                 activeSignature: 0,
-                signatures: [this.getOrCreateSignatureInformation(identifierLiteral)],
+                signatures: [this.getOrCreateSignatureInformation(identifierLiteral, definition)],
             };
 
             trace.exit();
@@ -179,15 +179,16 @@ export class LibraryProvider implements ILibraryProvider {
         }
     }
 
-    private getOrCreateSignatureInformation(key: string): SignatureInformation {
-        if (!this.signatureInformationByLabel.has(key)) {
-            const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
-                LibraryDefinitionUtils.getDefinition(this.library.libraryDefinitions, key),
-            );
+    private getOrCreateSignatureInformation(key: string, definition: Library.LibraryFunction): SignatureInformation {
+        const cached: SignatureInformation | undefined = this.signatureInformationByLabel.get(key);
 
-            this.signatureInformationByLabel.set(key, LibraryUtils.signatureInformation(definition));
+        if (cached !== undefined) {
+            return cached;
         }
 
-        return Assert.asDefined(this.signatureInformationByLabel.get(key));
+        const signature: SignatureInformation = LibraryUtils.signatureInformation(definition);
+        this.signatureInformationByLabel.set(key, signature);
+
+        return signature;
     }
 }

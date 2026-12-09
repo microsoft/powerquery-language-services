@@ -71,7 +71,7 @@ export interface ISemanticTokenProvider {
     ): Promise<Result<PartialSemanticToken[] | undefined, CommonError.CommonError>>;
 }
 
-export interface SemanticTokenProviderContext extends ProviderContext {
+export interface SemanticTokenProviderContext extends ProviderContext, Pick<InspectionSettings, "maxDepthThreshold"> {
     readonly parseState: ParseState;
     readonly library: ILibrary;
 }

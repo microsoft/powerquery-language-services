@@ -182,7 +182,7 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
     public async getPartialSemanticTokens(
         context: SemanticTokenProviderContext,
     ): Promise<Result<PartialSemanticToken[] | undefined, CommonError.CommonError>> {
-        return ResultUtils.ensureResult(() => {
+        return ResultUtils.ensureResultAsync(async () => {
             const trace: Trace = context.traceManager.entry(
                 ProviderTraceConstant.LocalDocumentSymbolProvider,
                 this.getPartialSemanticTokens.name,
@@ -193,12 +193,10 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
 
             const nodeIdMapCollection: NodeIdMap.Collection = context.parseState.contextState.nodeIdMapCollection;
 
-            const tokens: PartialSemanticToken[] = createPartialSemanticTokens(
+            const tokens: PartialSemanticToken[] = await createPartialSemanticTokens(
                 nodeIdMapCollection,
                 this.library.libraryDefinitions,
-                context.traceManager,
-                trace.id,
-                context.cancellationToken,
+                { ...context, locale: this.locale, initialCorrelationId: trace.id },
             );
 
             trace.exit();
