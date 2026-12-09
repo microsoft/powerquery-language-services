@@ -45,6 +45,14 @@ export async function inspectTypeFieldProjection(
             Ast.NodeKind.Constant,
         ) !== undefined;
 
+    if (new Set(projectedFieldLiterals).size !== projectedFieldLiterals.length) {
+        const duplicateResult: Type.None | Type.Null = isOptional ? Type.NullInstance : Type.NoneInstance;
+
+        trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(duplicateResult) });
+
+        return duplicateResult;
+    }
+
     let result: Type.TPowerQueryType;
 
     switch (fieldType.kind) {

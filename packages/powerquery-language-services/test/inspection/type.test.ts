@@ -1303,6 +1303,18 @@ describe(`Inspection - Type`, () => {
                     expected: Type.NullInstance,
                 }));
 
+            it(`rejects duplicate table projection fields`, async () =>
+                await assertEqualRootType({
+                    text: `#table({"A"}, {{1}})[[A], [A]]`,
+                    expected: Type.NoneInstance,
+                }));
+
+            it(`returns null for optional duplicate table projection fields`, async () =>
+                await assertEqualRootType({
+                    text: `#table({"A"}, {{1}})[[A], [A]]?`,
+                    expected: Type.NullInstance,
+                }));
+
             it(`projects from a primitive record`, async () =>
                 await assertFunctionReturnType({
                     text: `(x as record) => x[[a]]`,
