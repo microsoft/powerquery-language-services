@@ -291,8 +291,9 @@ undefined endpoint. It tracks visited node IDs to stop mutual-recursion cycles a
 distinction between `name` and `@name` when resolving shadowed bindings.
 
 Rename uses these creator relationships rather than replacing every equal string. It finds the
-selected declaration, then uses the same identifier walk as `InspectionInstance` to retain references
-that resolve to that creator. It returns document-local `TextEdit[]`; it does not apply edits, produce a
+selected declaration, then uses the same identifier walk as `InspectionInstance` to check scope only
+for references with the same decoded name and retain those that resolve to that creator.
+It returns document-local `TextEdit[]`; it does not apply edits, produce a
 workspace edit, or perform a host-level rename transaction. When no related set is found, the
 implementation can fall back to an edit for the selected identifier alone. Rename preserves valid
 explicit quotes and adds quotes when the replacement needs them, including `optional` in a
