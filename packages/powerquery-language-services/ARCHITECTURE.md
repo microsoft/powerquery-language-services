@@ -705,7 +705,10 @@ including maps provided by hosts. For example, a field written as `#"A#(0042)"` 
 and `#"x"` is a key only when the name literally contains the hash and quotes.
 Each map value is now a `Field` (`{ type, sourceSpelling? }`), not a bare type. Hosts that only
 have the normalized name can omit `sourceSpelling`. Selectors and projections use
-`getNormalizedIdentifier`; field completion ranks decoded names, while insertion and display
+`getNormalizedIdentifier`. For an unlisted field on an open or unspecified schema, selectors infer
+`any` for a record and a list without known elements for a table. On a closed schema, a missing
+selector yields `null` if optional and `none` otherwise.
+Field completion ranks decoded names, while insertion and display
 prefer the original spelling when it names the same field, and otherwise format the normalized
 name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape

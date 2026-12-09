@@ -87,12 +87,6 @@ export async function tryAutocompleteFieldAccess(
     return result;
 }
 
-const AllowedExtendedTypeKindsForFieldEntries: ReadonlyArray<Type.ExtendedTypeKind> = [
-    Type.ExtendedTypeKind.AnyUnion,
-    Type.ExtendedTypeKind.DefinedRecord,
-    Type.ExtendedTypeKind.DefinedTable,
-];
-
 async function autocompleteFieldAccess(
     settings: InspectionSettings,
     parseState: PQP.Parser.ParseState,
@@ -130,7 +124,7 @@ async function autocompleteFieldAccess(
     const fieldType: Type.TPowerQueryType = triedFieldType.value;
 
     // We can only autocomplete a field access if we know what fields are present.
-    const fieldEntries: ReadonlyArray<[string, Type.Field]> = fieldEntriesFromFieldType(fieldType);
+    const fieldEntries: ReadonlyArray<[string, Type.Field]> = [...fieldEntriesFromFieldType(fieldType)];
 
     if (fieldEntries.length === 0) {
         return undefined;
@@ -177,31 +171,18 @@ function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFie
     };
 }
 
-function fieldEntriesFromFieldType(type: Type.TPowerQueryType): ReadonlyArray<[string, Type.Field]> {
-    const fields: [string, Type.Field][] = [];
-    appendFieldEntriesFromFieldType(type, fields);
-
-    return fields;
-}
-
-function appendFieldEntriesFromFieldType(type: Type.TPowerQueryType, fields: [string, Type.Field][]): void {
+function* fieldEntriesFromFieldType(type: Type.TPowerQueryType): IterableIterator<[string, Type.Field]> {
     switch (type.extendedKind) {
-        case Type.ExtendedTypeKind.AnyUnion: {
-            for (const field of type.unionedTypePairs) {
-                if (field.extendedKind && AllowedExtendedTypeKindsForFieldEntries.includes(field.extendedKind)) {
-                    appendFieldEntriesFromFieldType(field, fields);
-                }
+        case Type.ExtendedTypeKind.AnyUnion:
+            for (const member of type.unionedTypePairs) {
+                yield* fieldEntriesFromFieldType(member);
             }
 
             break;
-        }
 
         case Type.ExtendedTypeKind.DefinedRecord:
         case Type.ExtendedTypeKind.DefinedTable:
-            for (const field of type.fields.entries()) {
-                fields.push(field);
-            }
-
+            yield* type.fields.entries();
             break;
 
         default:

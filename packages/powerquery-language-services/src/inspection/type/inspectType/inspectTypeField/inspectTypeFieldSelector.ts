@@ -100,29 +100,24 @@ function inspectRecordOrTable(
     key: string,
     isOptional: boolean,
 ): Type.TPowerQueryType {
-    if (fieldType.extendedKind === undefined || (fieldType.isOpen && !fieldType.fields.has(key))) {
-        if (fieldType.kind === Type.TypeKind.Table) {
-            return TypeUtils.primitiveType(isOptional, Type.TypeKind.List);
-        }
-
-        return Type.AnyInstance;
-    }
-
-    const field: Type.TPowerQueryType | undefined = fieldType.fields.get(key)?.type;
+    const field: Type.TPowerQueryType | undefined =
+        fieldType.extendedKind === undefined ? undefined : fieldType.fields.get(key)?.type;
 
     if (field === undefined) {
-        if (isOptional) {
-            return Type.NullInstance;
+        if (fieldType.extendedKind === undefined || fieldType.isOpen) {
+            return fieldType.kind === Type.TypeKind.Table
+                ? TypeUtils.primitiveType(isOptional, Type.TypeKind.List)
+                : Type.AnyInstance;
         }
 
-        return Type.NoneInstance;
+        return isOptional ? Type.NullInstance : Type.NoneInstance;
     }
 
     if (fieldType.kind === Type.TypeKind.Record) {
         return field;
     }
 
-    if (fieldType.rows === undefined) {
+    if (fieldType.extendedKind === undefined || fieldType.rows === undefined) {
         return Type.ListInstance;
     }
 

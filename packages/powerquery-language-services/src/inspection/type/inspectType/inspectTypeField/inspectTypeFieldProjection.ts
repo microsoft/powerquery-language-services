@@ -72,20 +72,8 @@ export async function inspectTypeFieldProjection(
                 extendedKind: Type.ExtendedTypeKind.AnyUnion,
                 isNullable: fieldType.isNullable,
                 unionedTypePairs: [
-                    {
-                        kind: Type.TypeKind.Record,
-                        extendedKind: Type.ExtendedTypeKind.DefinedRecord,
-                        isNullable: fieldType.isNullable,
-                        fields: projectedFields,
-                        isOpen: false,
-                    },
-                    {
-                        kind: Type.TypeKind.Table,
-                        extendedKind: Type.ExtendedTypeKind.DefinedTable,
-                        isNullable: fieldType.isNullable,
-                        fields: new PQP.OrderedMap([...projectedFields]),
-                        isOpen: false,
-                    },
+                    TypeUtils.definedRecord(fieldType.isNullable, projectedFields, false),
+                    TypeUtils.definedTable(fieldType.isNullable, new PQP.OrderedMap(projectedFields)),
                 ],
             };
 
@@ -144,10 +132,14 @@ function inspectRecordOrTableProjection(
         return TypeUtils.definedRecord(fieldType.extendedKind !== undefined && fieldType.isNullable, fields, false);
     }
 
-    const rows: ReadonlyArray<Type.UnorderedFields> | undefined =
-        hasUndeclaredField || fieldType.extendedKind === undefined
-            ? undefined
-            : fieldType.rows?.map((row: Type.UnorderedFields) => PQP.MapUtils.pick(row, [...fields.keys()]));
+    const sourceRows: ReadonlyArray<Type.UnorderedFields> | undefined =
+        hasUndeclaredField || fieldType.extendedKind === undefined ? undefined : fieldType.rows;
 
-    return TypeUtils.definedTable(fieldType.isNullable, new PQP.OrderedMap(fields), rows);
+    const projectedKeys: ReadonlyArray<string> = sourceRows === undefined ? [] : [...fields.keys()];
+
+    return TypeUtils.definedTable(
+        fieldType.isNullable,
+        new PQP.OrderedMap(fields),
+        sourceRows?.map((row: Type.UnorderedFields) => PQP.MapUtils.pick(row, projectedKeys)),
+    );
 }
