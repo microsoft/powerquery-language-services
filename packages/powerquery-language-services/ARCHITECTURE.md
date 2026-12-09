@@ -277,7 +277,8 @@ Key rules implemented here:
 
 - Children without new bindings can share the parent's `NodeScope` object. New bindings create a
   merged map, with the newer entries taking precedence.
-- Function bodies receive parameter bindings. `each` bodies receive `_`, whose contextual type can
+- Function bodies receive parameter bindings. In `each` bodies, `_` and `@_` both refer to the
+  implicit parameter rather than an outer `_`. Its contextual type can
   be supplied through `InspectionSettings.eachScopeById`.
 - Let bindings, record fields, and section members share one decoded-name map across sibling
   values. Within a binding's own value, ordinary lookup skips self and inclusive lookup can resolve it.
@@ -698,9 +699,11 @@ prefer the original spelling when it names the same field, and otherwise format 
 name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape
 open rather than falsely complete. Host library maps and external resolver requests use decoded,
-case-sensitive keys, not M source spellings. For example, `@#"let"` requests `let`, and a key
+case-sensitive keys, not M source spellings. `hasDefinition` takes that exact key; `getDefinition`
+takes M reference spelling. For example, `@#"let"` requests `let`, and a key
 literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
-when a host lookup is needed. Lazy scope type
-resolution reuses completed types by node ID.
+when a host lookup is needed. Completions and typo suggestions render keys as M references:
+`Sales Report` becomes `#"Sales Report"`, while `#date` stays bare.
+Lazy scope type resolution reuses completed types by node ID.
 The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
 looks up a type using quoted or inclusive source syntax.

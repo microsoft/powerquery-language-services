@@ -19,7 +19,7 @@ import {
     PreparedJaroWinklerOption,
     prepareJaroWinklerOptions,
 } from "../jaroWinkler";
-import { ExternalTypeUtils, Inspection, LibraryDefinitionUtils, LibraryUtils, PositionUtils } from "..";
+import { ExternalTypeUtils, Inspection, LibraryUtils, PositionUtils } from "..";
 import { Localization, LocalizationUtils } from "../localization";
 import { DiagnosticErrorCode } from "../diagnosticErrorCode";
 import { ILocalizationTemplates } from "../localization/templates";
@@ -174,7 +174,7 @@ function findUnknownIdentifiers(
         if (
             Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&
             (key === undefined ||
-                (!LibraryDefinitionUtils.getDefinitionByKey(validationSettings.library.libraryDefinitions, key) &&
+                (!LibraryUtils.hasDefinition(validationSettings.library, key) &&
                     !validationSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(key))))
         ) {
             const scopeItemByKey: Inspection.ScopeMap<Inspection.TScopeItem> = nodeScope.scopeItemByKey;
@@ -205,7 +205,7 @@ function findUnknownIdentifiers(
                     libraryResultByLiteral.set(normalizedLiteral, libraryResult);
                 }
 
-                const [libraryScore, librarySpelling]: [number, string] = libraryResult;
+                const [libraryScore, libraryKey]: [number, string] = libraryResult;
 
                 const normalizedName: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
                 const prefix: string = parsed.isInclusive ? "@" : "";
@@ -233,8 +233,8 @@ function findUnknownIdentifiers(
                     );
 
                     suggestion = Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, inclusive);
-                } else {
-                    suggestion = libraryScore > JaroWinklerSuggestionThreshold ? librarySpelling : undefined;
+                } else if (libraryScore > JaroWinklerSuggestionThreshold) {
+                    suggestion = IdentifierUtils.formatReference(libraryKey);
                 }
 
                 suggestionsByLiteral.set(literal, suggestion);

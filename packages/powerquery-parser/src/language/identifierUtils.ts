@@ -266,6 +266,16 @@ export function quoteIdentifier(lookupKey: string): string {
     return makeQuoted(TextUtils.escape(lookupKey));
 }
 
+export function formatReference(normalizedKey: string, spelling: string = normalizedKey): string {
+    if (spelling === normalizedKey && AllowedHashKeywords.has(spelling)) {
+        return spelling;
+    }
+
+    const parsed: TParsedIdentifier = parseIdentifier(spelling, { context: IdentifierContext.Reference });
+
+    return getNormalizedIdentifier(parsed) === normalizedKey ? spelling : quoteIdentifier(normalizedKey);
+}
+
 export function formatFieldName(normalizedName: string, sourceSpelling?: string): string {
     const context: IdentifierContext.FieldName = IdentifierContext.FieldName;
 

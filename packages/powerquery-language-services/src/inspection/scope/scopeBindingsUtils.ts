@@ -8,6 +8,10 @@ import { NodeIdMapIterator } from "@microsoft/powerquery-parser/lib/powerquery-p
 import { Binding, BindingScopeMap, MergedScopeMap, ScopeBindings, ScopeMapKind } from "./scopeBindings";
 import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
+export function bindingScope<T extends object>(base: ReadonlyMap<string, T>): BindingScopeMap<T> {
+    return { kind: ScopeMapKind.Binding, base, ordinary: base, self: undefined };
+}
+
 export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair, T extends TKeyValuePairScopeItem>(
     pairs: ReadonlyArray<KVP>,
     factory: (pair: KVP) => T,
@@ -33,7 +37,7 @@ export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair,
     }
 
     return {
-        all: { kind: ScopeMapKind.Binding, base, ordinary: base, self: undefined },
+        all: bindingScope(base),
         bindingByKeyId,
         hasDuplicateKeys,
         cancellationToken,

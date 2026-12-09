@@ -38,18 +38,18 @@ export function fromKeywordKind(label: Keyword.KeywordKind, other?: string): Aut
 }
 
 export function fromLibraryDefinition(
-    label: string,
+    normalizedKey: string,
     libraryDefinition: Library.TLibraryDefinition,
     other?: string,
 ): Inspection.AutocompleteItem {
-    const jaroWinklerScore: number = other !== undefined ? calculateJaroWinkler(label, other) : 1;
+    const jaroWinklerScore: number = other !== undefined ? calculateJaroWinkler(normalizedKey, other) : 1;
 
     const isFunction: boolean = libraryDefinition.kind === Library.LibraryDefinitionKind.Function;
 
     return {
         jaroWinklerScore,
         kind: libraryDefinition.completionItemKind,
-        label,
+        label: IdentifierUtils.formatReference(normalizedKey),
         documentation: { kind: MarkupKind.PlainText, value: libraryDefinition.description },
         commitCharacters: isFunction ? ["("] : undefined,
         powerQueryType: libraryDefinition.asPowerQueryType,

@@ -22,8 +22,8 @@ import { PrimitiveTypeConstant } from "@microsoft/powerquery-parser/lib/powerque
 
 import * as ScopeBindingsUtils from "./scopeBindingsUtils";
 import { DefaultInspectionMaxDepthThreshold, InspectionSettings } from "../../inspectionSettings";
-import { Inspection, InspectionTraceConstant, TraceUtils } from "../..";
 import {
+    EachScopeItem,
     LetVariableScopeItem,
     NodeScope,
     ParameterScopeItem,
@@ -36,13 +36,14 @@ import {
     TriedNodeScope,
     TScopeItem,
 } from "./scope";
+import { Inspection, InspectionTraceConstant, TraceUtils } from "../..";
 import {
     PseduoFunctionExpressionType,
     pseudoFunctionExpressionType,
     PseudoFunctionParameterType,
 } from "../pseudoFunctionExpressionType";
-import { ScopeBindings, ScopeMapKind } from "./scopeBindings";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
+import { ScopeBindings } from "./scopeBindings";
 import { TypeById } from "../typeCache";
 
 type ScopeSettings = PQP.CommonSettings & Pick<InspectionSettings, "maxDepthThreshold">;
@@ -346,29 +347,19 @@ function inspectEachExpression(state: ScopeInspectionState, eachExpr: TXorNode, 
         trace.id,
     );
 
-    // Propegate the scope to the paired expression (if one exists)
     const expression: TXorNode | undefined = NodeIdMapUtils.nthChildXor(state.nodeIdMapCollection, eachExpr.node.id, 1);
 
     if (expression !== undefined) {
-        assignScopeForNodeId(
-            state,
-            expression.node.id,
-            nodeScope,
-            // Append the implicit "_" parameter for the 'each' expression.
-            new Map<string, TScopeItem>([
-                [
-                    "_",
-                    {
-                        kind: ScopeItemKind.Each,
-                        nodeId: eachExpr.node.id,
-                        isRecursive: false,
-                        eachExpression: eachExpr,
-                        implicitParameterType: state.eachScopeById?.get(eachExpr.node.id) ?? Type.UnknownInstance,
-                    },
-                ],
-            ]),
-            trace.id,
-        );
+        const parameter: EachScopeItem = {
+            kind: ScopeItemKind.Each,
+            nodeId: eachExpr.node.id,
+            isRecursive: false,
+            eachExpression: eachExpr,
+            implicitParameterType: state.eachScopeById?.get(eachExpr.node.id) ?? Type.UnknownInstance,
+        };
+
+        const bindings: ScopeMap<EachScopeItem> = ScopeBindingsUtils.bindingScope(new Map([["_", parameter]]));
+        assignScopeForNodeId(state, expression.node.id, nodeScope, bindings, trace.id);
     }
 
     trace.exit();
@@ -425,7 +416,7 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
             state,
             functionExpressionBody.node.id,
             nodeScope,
-            { kind: ScopeMapKind.Binding, base: newEntries, ordinary: newEntries, self: undefined },
+            ScopeBindingsUtils.bindingScope(newEntries),
             trace.id,
         );
     }

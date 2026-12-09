@@ -262,18 +262,9 @@ export function* scopeSuggestionEntries(
 }
 
 export function scopeItemReferenceSpelling({ normalizedKey, item }: ScopeBinding, inclusive: boolean): string {
-    const spelling: string = scopeCreatorIdentifier(item)?.literal ?? normalizedKey;
+    const spelling: string = IdentifierUtils.formatReference(normalizedKey, scopeCreatorIdentifier(item)?.literal);
 
-    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
-        context: ParsedIdentifier.IdentifierContext.Reference,
-    });
-
-    const referenceSpelling: string =
-        IdentifierUtils.getNormalizedIdentifier(parsed) === normalizedKey
-            ? spelling
-            : IdentifierUtils.quoteIdentifier(normalizedKey);
-
-    return inclusive ? `@${referenceSpelling}` : referenceSpelling;
+    return inclusive ? `@${spelling}` : spelling;
 }
 
 export function parseScopeReference(

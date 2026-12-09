@@ -7,6 +7,7 @@ import { expect } from "chai";
 import {
     AnalysisSettings,
     CompletionItemKind,
+    Diagnostic,
     ExternalType,
     Inspection,
     InspectionSettings,
@@ -36,11 +37,17 @@ describe("Library identifier lookup", () => {
             const definitions: ReadonlyMap<string, Library.TLibraryDefinition> = new Map([
                 ["Query1", numberDefinition],
                 ['#"Query1"', textDefinition],
+                ["let", numberDefinition],
+                ['#"Literal"', textDefinition],
             ]);
 
             const library: Library.ILibrary = createLibrary(source === "static" ? definitions : new Map(), () =>
                 source === "dynamic" ? definitions : new Map(),
             );
+
+            expect(LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, "let")).to.equal(true);
+            expect(LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, '#"let"')).to.equal(false);
+            expect(LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, '#"Literal"')).to.equal(true);
 
             expect(LibraryDefinitionUtils.getDefinition(library.libraryDefinitions, "Query1")).to.equal(
                 numberDefinition,
@@ -304,6 +311,44 @@ describe("Library identifier lookup", () => {
             },
             analysisSettings: settings,
         });
+    });
+
+    it("suggests a valid M reference for a misspelled library name", async () => {
+        const library: Library.ILibrary = createLibrary(new Map([["Sales Report", numberDefinition]]));
+
+        const diagnostics: Diagnostic[] = await TestUtils.assertValidateDiagnostics({
+            text: '#"Sales Repor"',
+            analysisSettings: analysisSettings(library),
+            validationSettings: { ...TestConstants.SimpleLibraryValidateAllSettings, library },
+        });
+
+        expect(diagnostics).to.have.lengthOf(1);
+
+        expect(diagnostics[0].message).to.equal(
+            `Cannot find the name '#"Sales Repor"', did you mean '#"Sales Report"'?`,
+        );
+    });
+
+    it("renders normalized library keys as M references in completions", async () => {
+        const library: Library.ILibrary = createLibrary(
+            new Map([["Sales Report", numberDefinition]]),
+            () =>
+                new Map([
+                    ["#date", numberDefinition],
+                    ["@Sales", numberDefinition],
+                ]),
+        );
+
+        const items: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+            textWithPipe: "Sales|",
+            analysisSettings: analysisSettings(library),
+        });
+
+        const labels: string[] | undefined = items
+            ?.filter((item: Inspection.AutocompleteItem) => item.documentation !== undefined)
+            .map((item: Inspection.AutocompleteItem) => item.label);
+
+        expect(labels).to.include.members(['#"Sales Report"', '#"@Sales"', "#date"]);
     });
 
     it("does not duplicate completions after resolving an alias", async () => {

@@ -24,6 +24,15 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        it("leaves the inclusive each parameter alone when renaming an outer underscore", async () =>
+            await runTest({
+                textWithPipe: "(_| as number) => each @_",
+                newName: "outer",
+                expected: [
+                    { range: { start: { line: 0, character: 1 }, end: { line: 0, character: 2 } }, newText: "outer" },
+                ],
+            }));
+
         it("keeps a trailing period separate from a following range operator", async () => {
             const textWithPipe: string = "let foo| = 1 in {foo..3}";
 

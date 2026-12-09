@@ -15,8 +15,8 @@ export function getDefinitionKeys(library: ILibrary): ReadonlyArray<string> {
     return LibraryDefinitionUtils.getKeys(library.libraryDefinitions);
 }
 
-export function hasDefinition(library: ILibrary, key: string): boolean {
-    return LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, key);
+export function hasDefinition(library: ILibrary, normalizedKey: string): boolean {
+    return LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, normalizedKey);
 }
 
 export function signatureInformation(libraryFunctionSignature: LibraryFunction): SignatureInformation {

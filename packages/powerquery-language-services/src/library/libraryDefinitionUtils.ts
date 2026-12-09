@@ -148,8 +148,8 @@ export function getKeys(libraryDefinitions: LibraryDefinitions): ReadonlyArray<s
     ];
 }
 
-export function hasDefinition(libraryDefinitions: LibraryDefinitions, key: string): boolean {
-    return getDefinition(libraryDefinitions, key) !== undefined;
+export function hasDefinition(libraryDefinitions: LibraryDefinitions, normalizedKey: string): boolean {
+    return getDefinitionByKey(libraryDefinitions, normalizedKey) !== undefined;
 }
 
 export function isConstant(definition: TLibraryDefinition | undefined): definition is LibraryConstant {
