@@ -270,6 +270,32 @@ describe("Library identifier lookup", () => {
         });
     }
 
+    for (const spelling of ['#""', '#"?"']) {
+        for (const textWithPipe of [
+            `let ${spelling} = 1, ab = 2 in ${spelling}|`,
+            `[${spelling} = 1, ab = 2][${spelling}|]`,
+        ]) {
+            it(`ranks the exact short name first for ${textWithPipe}`, async () => {
+                const completions: Inspection.AutocompleteItem[] | undefined =
+                    await TestUtils.assertAutocompleteAnalysis({
+                        textWithPipe,
+                        analysisSettings: analysisSettings(createLibrary(new Map())),
+                    });
+
+                const exact: Inspection.AutocompleteItem | undefined = completions?.find(
+                    (item: Inspection.AutocompleteItem) => item.label === spelling,
+                );
+
+                const unrelated: Inspection.AutocompleteItem | undefined = completions?.find(
+                    (item: Inspection.AutocompleteItem) => item.label === "ab",
+                );
+
+                expect(exact?.jaroWinklerScore).to.equal(1);
+                expect(unrelated?.jaroWinklerScore).to.be.lessThan(1);
+            });
+        }
+    }
+
     it("preserves a record field's original spelling through projection and completion", async () => {
         const spelling: string = '#"A#(0042)"';
 

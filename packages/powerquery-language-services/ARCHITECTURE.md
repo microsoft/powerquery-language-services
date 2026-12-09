@@ -684,8 +684,8 @@ Scope lookup accepts source spelling or a normalized key, with inclusive lookup 
 the name. Scope completion and local typo suggestions rank normalized names and use declaration
 spelling in reference context for insertion or display. For inclusive typos, validation prefixes
 the names with `@` for scoring only, preserving the suggestion threshold behavior. Ordinary
-references also consider recursive bindings as `@name` corrections. The validator
-handles library fallback and passes only its baseline score to the scorer. Rename uses
+references also score recursive bindings by decoded name, adding `@` only to the displayed
+correction. The validator handles library fallback and passes only its baseline score to the scorer. Rename uses
 decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
 diagnostics retain the reference spelling for display.
 

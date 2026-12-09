@@ -220,19 +220,7 @@ function findUnknownIdentifiers(
                 );
 
                 if (match !== undefined) {
-                    // Prefer an ordinary binding on a tie with an inclusive spelling (e.g. #"@x").
-                    const inclusive: boolean =
-                        parsed.isInclusive ||
-                        (match.startsWith("@") &&
-                            Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, match) === undefined);
-
-                    const normalizedKey: string = inclusive ? match.slice(1) : match;
-
-                    const item: Inspection.TScopeItem = Assert.asDefined(
-                        Inspection.ScopeBindingsUtils.scopeMapGetKey(scopeItemByKey, normalizedKey, inclusive),
-                    );
-
-                    suggestion = Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, inclusive);
+                    suggestion = formatScopeSuggestion(scopeItemByKey, match, parsed.isInclusive);
                 } else if (libraryScore > JaroWinklerSuggestionThreshold) {
                     suggestion = IdentifierUtils.formatReference(libraryKey);
                 }
@@ -257,9 +245,25 @@ function* scopeSuggestionOptions(
     scope: Inspection.ScopeMap<Inspection.TScopeItem>,
     inclusive: boolean,
 ): IterableIterator<string> {
-    for (const [key, item] of Inspection.ScopeUtils.scopeSuggestionEntries(scope, inclusive)) {
-        yield inclusive || item.isRecursive ? `@${key}` : key;
+    for (const [key] of Inspection.ScopeUtils.scopeSuggestionEntries(scope, inclusive)) {
+        yield inclusive ? `@${key}` : key;
     }
+}
+
+function formatScopeSuggestion(
+    scope: Inspection.ScopeMap<Inspection.TScopeItem>,
+    match: string,
+    inclusive: boolean,
+): string {
+    const normalizedKey: string = inclusive ? match.slice(1) : match;
+    const ordinaryItem: Inspection.TScopeItem | undefined = inclusive
+        ? undefined
+        : Inspection.ScopeBindingsUtils.scopeMapGetKey(scope, normalizedKey);
+
+    const item: Inspection.TScopeItem =
+        ordinaryItem ?? Assert.asDefined(Inspection.ScopeBindingsUtils.scopeMapGetKey(scope, normalizedKey, true));
+
+    return Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, ordinaryItem === undefined);
 }
 
 function unknownIdentifiersToDiagnostics(

@@ -169,7 +169,7 @@ function calculateJaroWinklerForNormalized(
     const longer: string = normalizedLeft.length < normalizedRight.length ? normalizedRight : normalizedLeft;
     let jaroScore: number = calculateJaroForNormalized(shorter, longer, shorterMatches, longerMatches);
 
-    if (jaroScore <= WinklerScoreThreshold) {
+    if (jaroScore === 1 || jaroScore <= WinklerScoreThreshold) {
         return jaroScore;
     }
 
@@ -231,6 +231,10 @@ function calculateJaroForNormalized(
     reusableShorterMatches?: Uint8Array,
     reusableLongerMatches?: Uint8Array,
 ): number {
+    if (shorter === longer) {
+        return 1;
+    }
+
     const shorterLength: number = shorter.length;
     const longerLength: number = longer.length;
     // When trying to find similar characters limit the search to a window based on longer's length.
@@ -308,6 +312,10 @@ function getOrCreateNormalized(value: string, normalizedByValue: Map<string, str
 }
 
 function maximumJaroWinklerScore(normalizedLeft: string, normalizedRight: string): number {
+    if (normalizedLeft === normalizedRight) {
+        return 1;
+    }
+
     const shorter: string = normalizedLeft.length < normalizedRight.length ? normalizedLeft : normalizedRight;
     const longer: string = normalizedLeft.length < normalizedRight.length ? normalizedRight : normalizedLeft;
 

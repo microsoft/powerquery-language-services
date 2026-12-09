@@ -181,6 +181,18 @@ describe("Validation - UnknownIdentifier", () => {
                 new Map([["fibonacci", "@fibonacci"]]),
             ));
 
+        it("suggests an inclusive reference for a quoted self-reference with both a typo and a missing @", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let #"longName" = () => #"longNamz" in 1',
+                new Map([['#"longNamz"', '@#"longName"']]),
+            ));
+
+        it("prefers the ordinary binding when a recursive binding has the same decoded name", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let longName = 1 in let #"longName" = () => longNamz in 1',
+                new Map([["longNamz", "longName"]]),
+            ));
+
         it(`library`, async () =>
             await assertUnknownIdentifierSuggestions(`test.n`, new Map([["test.n", "Test.Number"]])));
 
