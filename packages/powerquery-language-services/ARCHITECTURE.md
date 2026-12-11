@@ -266,7 +266,7 @@ combined completion results.
 
 [Scope inspection](src/inspection/scope/scopeInspection.ts) builds scopes
 top-down along a node's ancestry, reusing entries from `scopeById` when available.
-A [NodeScope](src/inspection/scope/scope.ts) maps identifier spellings to
+A [NodeScope](src/inspection/scope/scope.ts) maps decoded identifier names to
 scope items, not directly to types.
 
 Scope items represent let variables, record fields, section members, function parameters, the
@@ -277,11 +277,11 @@ Key rules implemented here:
 
 - Children without new bindings can share the parent's `NodeScope` object. New bindings create a
   merged map, with the newer entries taking precedence.
-- Function bodies receive parameter bindings. `each` bodies receive `_`, whose contextual type can
+- Function bodies receive parameter bindings. In `each` bodies, `_` and `@_` both refer to the
+  implicit parameter rather than an outer `_`. Its contextual type can
   be supplied through `InspectionSettings.eachScopeById`.
-- Let bindings, record fields, and section members populate scopes with allowed identifier forms,
-  including quoted spellings. Within a binding's own value, its recursive spelling is distinguished
-  from an ordinary reference to the same name.
+- Let bindings, record fields, and section members share one decoded-name map across sibling
+  values. Within a binding's own value, ordinary lookup skips self and inclusive lookup can resolve it.
 - Field selectors and projections inherit only `Each` items from their parent scope, not all lexical
   bindings. Their field names are not ordinary variable references.
 
@@ -291,11 +291,13 @@ undefined endpoint. It tracks visited node IDs to stop mutual-recursion cycles a
 distinction between `name` and `@name` when resolving shadowed bindings.
 
 Rename uses these creator relationships rather than replacing every equal string. It finds the
-selected declaration, walks identifiers beneath the enclosing scope, and retains references resolving
-to that same creator. It returns document-local `TextEdit[]`; it does not apply edits, produce a
+selected declaration, then uses the same identifier walk as `InspectionInstance` to check scope only
+for references with the same decoded name and retain those that resolve to that creator.
+It returns document-local `TextEdit[]`; it does not apply edits, produce a
 workspace edit, or perform a host-level rename transaction. When no related set is found, the
-implementation can fall back to an edit for the selected identifier alone. The replacement text is
-the supplied `newName`, so the API is not a complete rename-validation service.
+implementation can fall back to an edit for the selected identifier alone. Rename preserves valid
+explicit quotes and adds quotes when the replacement needs them, including `optional` in a
+parameter declaration. It does not check whether the new name would collide with another binding.
 
 ## Type inference and lazy scope types
 
@@ -504,6 +506,7 @@ first promise for that key, including cached failure/undefined outcomes. They do
 repeat inspection under the newest request's token. Node-ID caches must stay paired with the parse
 state that created those IDs; they are not cross-document or cross-version caches.
 
+Signature help uses the function definition from the request's lookup on a cache miss.
 Dynamic library lookup is not full cache invalidation. Types and signature information already
 computed in an existing analysis/provider can still reflect older metadata.
 
@@ -549,10 +552,10 @@ shadowed in local scope. Overlapping ranges are removed first-wins, so a call em
 token rather than overlapping function and variable tokens.
 The invocation pass records token indices by identifier node ID; the identifier pass classifies
 library membership and updates those function tokens in place, without a separate identifier walk.
-Static-library keys and references share canonical identifier normalization. Classification uses a
+References are decoded before lookup; static-library keys are already normalized. Classification uses a
 request-local scope cache and honors the host's configured scope-resolution depth limit.
 Shared identifier normalization decodes quoted character escapes, and scope lookup honors inclusive
-parameter references (including the implicit `each` parameter) without adding completion aliases.
+parameter references (including the implicit `each` parameter) without storing separate aliases.
 Each output contains an absolute `Range`, a `SemanticTokenTypes` value, and modifiers. The host must
 adapt these partial tokens to its protocol, including any sorting, legend lookup,
 and delta encoding required by its semantic-token implementation.
@@ -661,3 +664,63 @@ Preserve shared-cache and recursive-resolution invariants when changing concurre
 `ScopeTypeByKey.resolveAll()` groups aliases for correctness, and an async return type alone does not
 mean a traversal yields often enough for responsive cancellation. Tests of result values should be
 complemented by explicit latency/cancellation measurements when those properties are the goal.
+
+### Identifier spellings and lookup
+
+Parse a whole spelling with `IdentifierUtils.parseIdentifier(spelling, { context })`. Use `FieldName`
+for a record field and `LetBinding` for a let key: `#"Order Total"` has the same lookup key in both
+contexts, but `getNormalizedSourceSpelling` removes the quotes only for the field. The parsed value
+retains the original spelling, including escapes. `getNormalizedIdentifier` decodes those escapes
+for comparison using `TextUtils.unescape`, which returns `undefined` on malformed quoted content
+rather than a partially decoded value. The lookup key need not be M source.
+
+Use `parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Reference })` for references.
+Only `Reference` context accepts a leading `@` as syntax; it is not part of the name or proof of
+recursion. `@foo` and `#"@foo"` therefore bind
+differently. Bare hash syntax has no ordinary lookup key; `#date` is an intrinsic, `#unknown` is
+not, and `#"#date"` is an ordinary name. `getAllowedIdentifierSpellings` generates aliases without
+the inclusive prefix; scope lookup handles that prefix separately.
+
+This replaces the string-based classification and normalization helpers. For example, migrate
+`getNormalizedIdentifier(text, { allowGeneralizedIdentifier: true })` to
+`getNormalizedSourceSpelling(parseIdentifier(text, { context: ParsedIdentifier.IdentifierContext.FieldName }))` when producing
+source, or to `getNormalizedIdentifier` on the same parsed value when comparing names. Key/value
+iterators expose `parsedKey` rather than choosing a normalization on behalf of their callers.
+
+Use `Parameter` and `FieldSpecification` when rendering declaration names: keep quotes if bare
+`optional` would be read as a modifier. Parameter scope lookup uses the decoded name, so the
+unquoted reference can still resolve in the function body.
+
+Scope lookup accepts source spelling or a normalized key, with inclusive lookup kept separate from
+the name. Definition and hover provider contexts require `referenceSpelling`, which retains
+the inclusive prefix for lookup.
+Scope completion and local typo suggestions rank normalized names and use declaration
+spelling in reference context for insertion or display. For inclusive typos, validation prefixes
+the names with `@` for scoring only, preserving the suggestion threshold behavior. Ordinary
+references also score recursive bindings by decoded name, adding `@` only to the displayed
+correction. The validator handles library fallback and passes only its baseline score to the scorer. Rename uses
+decoded keys to find candidates and checks declaration node IDs before editing. Unknown-identifier
+diagnostics retain the reference spelling for display.
+
+Record schemas, table schemas, and table rows use normalized, case-sensitive names as keys,
+including maps provided by hosts. For example, a field written as `#"A#(0042)"` is keyed by `AB`,
+and `#"x"` is a key only when the name literally contains the hash and quotes.
+Each map value is now a `Field` (`{ type, sourceSpelling? }`), not a bare type. Hosts that only
+have the normalized name can omit `sourceSpelling`. Selectors and projections use
+`getNormalizedIdentifier`. For an unlisted field on an open or unspecified schema, selectors infer
+`any` for a record and a list without known elements for a table. On a closed schema, a missing
+selector yields `null` if optional and `none` otherwise.
+Field completion ranks decoded names, while insertion and display
+prefer the original spelling when it names the same field, and otherwise format the normalized
+name. Type comparisons ignore spelling.
+An unidentifiable field makes the inferred shape
+open rather than falsely complete. Host library maps and external resolver requests use decoded,
+case-sensitive keys, not M source spellings. `hasDefinition` takes that exact key; `getDefinition`
+takes M reference spelling. For example, `@#"let"` requests `let`, and a key
+literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
+when a host lookup is needed. Library completions and typo suggestions score decoded names
+and render keys as M references:
+`Sales Report` becomes `#"Sales Report"`, while `#date` stays bare.
+Lazy scope type resolution reuses completed types by node ID.
+The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
+looks up a type using quoted or inclusive source syntax.

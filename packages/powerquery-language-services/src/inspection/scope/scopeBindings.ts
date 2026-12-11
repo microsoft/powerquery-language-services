@@ -5,15 +5,14 @@ import { ICancellationToken } from "@microsoft/powerquery-parser";
 
 import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
-// Shared descriptors and spellings for one binding; its recursive form is created on demand.
 export interface Binding<T> {
-    readonly keys: ReadonlyArray<string>;
+    readonly key: string;
     readonly nonRecursive: T;
     recursive: T | undefined;
 }
 
 export interface ScopeBindings<T extends TKeyValuePairScopeItem> {
-    readonly all: ReadonlyMap<string, T>;
+    readonly all: BindingScopeMap<T>;
     readonly bindingByKeyId: ReadonlyMap<number, Binding<T>>;
     readonly hasDuplicateKeys: boolean;
     readonly cancellationToken: ICancellationToken | undefined;
@@ -27,9 +26,8 @@ export enum ScopeMapKind {
 export interface BindingScopeMap<T extends object> {
     readonly kind: ScopeMapKind.Binding;
     readonly base: ReadonlyMap<string, T>;
-    readonly hidden: ReadonlySet<string>;
-    readonly recursive: ReadonlyMap<string, T>;
-    readonly size: number;
+    readonly ordinary: ReadonlyMap<string, T>;
+    readonly self: { readonly key: string; readonly recursive: T } | undefined;
 }
 
 export interface MergedScopeMap<T extends object> {

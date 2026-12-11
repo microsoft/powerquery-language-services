@@ -149,7 +149,7 @@ async function externalInvokeRequest(
     }
 
     const result: ExternalType.ExternalInvocationTypeRequest = ExternalTypeUtils.invocationTypeRequest(
-        endOfPath.identifierLiteral,
+        endOfPath.lookupKey,
         types,
     );
 

@@ -4,29 +4,189 @@
 import "mocha";
 import { expect } from "chai";
 
-import { DefaultSettings, Lexer, ResultUtils } from "../../src";
-import { IdentifierUtils, Token } from "../../src/language";
-import { IdentifierKind } from "../../src/language/identifierUtils";
+import { DefaultSettings, Lexer, ResultUtils, TaskUtils } from "../../src";
+import { IdentifierUtils, ParsedIdentifier, Token } from "../../src/language";
 
 describe("IdentifierUtils", () => {
-    function createCommonIdentifierUtilsOptions(
-        overrides?: Partial<IdentifierUtils.CommonIdentifierUtilsOptions>,
-    ): IdentifierUtils.CommonIdentifierUtilsOptions {
-        return {
-            allowTrailingPeriod: false,
-            allowGeneralizedIdentifier: false,
-            ...overrides,
-        };
-    }
+    describe("parseIdentifier", () => {
+        const {
+            parseIdentifier,
+            getNormalizedIdentifier,
+            getNormalizedSourceSpelling,
+            getAllowedIdentifierSpellings,
+        }: typeof IdentifierUtils = IdentifierUtils;
 
-    function createGetAllowedIdentifiersOptions(
-        overrides?: Partial<IdentifierUtils.GetAllowedIdentifiersOptions>,
-    ): IdentifierUtils.GetAllowedIdentifiersOptions {
-        return {
-            allowRecursive: false,
-            ...overrides,
+        const reference: { readonly context: ParsedIdentifier.IdentifierContext.Reference } = {
+            context: ParsedIdentifier.IdentifierContext.Reference,
         };
-    }
+
+        it("uses the position to determine when quotes are optional, not to change the decoded name", () => {
+            const source: string = '#"Order Total"';
+
+            for (const context of [
+                ParsedIdentifier.IdentifierContext.FieldName,
+                ParsedIdentifier.IdentifierContext.LetBinding,
+                ParsedIdentifier.IdentifierContext.Reference,
+            ] as const) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(source, { context });
+
+                expect(parsed).to.deep.include({
+                    context,
+                    kind: ParsedIdentifier.ParsedIdentifierKind.Quoted,
+                    sourceSpelling: source,
+                    bodySpelling: "Order Total",
+                });
+
+                expect(parsed).not.to.have.property("lookupKey");
+                expect(getNormalizedIdentifier(parsed)).to.equal("Order Total");
+
+                expect(getNormalizedSourceSpelling(parsed)).to.equal(
+                    context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : source,
+                );
+
+                const bare: ParsedIdentifier.TParsedIdentifier = parseIdentifier("Order Total", { context });
+
+                expect(bare.kind).to.equal(
+                    context === ParsedIdentifier.IdentifierContext.FieldName
+                        ? ParsedIdentifier.ParsedIdentifierKind.Generalized
+                        : ParsedIdentifier.ParsedIdentifierKind.Invalid,
+                );
+
+                expect(getNormalizedIdentifier(bare)).to.equal(
+                    context === ParsedIdentifier.IdentifierContext.FieldName ? "Order Total" : undefined,
+                );
+            }
+        });
+
+        it("decodes escaped and ordinary quoted spellings to the same name", () => {
+            const escaped: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"List#(002E)Count"', reference);
+            const ordinary: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"List.Count"', reference);
+
+            expect(getNormalizedIdentifier(escaped)).to.equal("List.Count");
+            expect(getNormalizedIdentifier(ordinary)).to.equal("List.Count");
+            expect(getNormalizedSourceSpelling(escaped)).to.equal('#"List#(002E)Count"');
+        });
+
+        it("separates the inclusive reference marker from the escaped body and generated forms", () => {
+            const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('@#"@A#(0042)"', reference);
+
+            expect(parsed).to.deep.include({
+                kind: ParsedIdentifier.ParsedIdentifierKind.Quoted,
+                sourceSpelling: '@#"@A#(0042)"',
+                identifierSpelling: '#"@A#(0042)"',
+                isInclusive: true,
+                isQuoted: true,
+                bodySpelling: "@A#(0042)",
+            });
+
+            expect(getNormalizedIdentifier(parsed)).to.equal("@AB");
+            expect(getNormalizedSourceSpelling(parsed)).to.equal('#"@A#(0042)"');
+            expect(getNormalizedIdentifier(parseIdentifier("@foo", reference))).to.equal("foo");
+            const quoted: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"@foo"', reference);
+            expect(quoted.isInclusive).to.equal(false);
+            expect(getNormalizedIdentifier(quoted)).to.equal("@foo");
+            const inclusive: ParsedIdentifier.TParsedIdentifier = parseIdentifier("@foo", reference);
+            expect(getAllowedIdentifierSpellings(inclusive)).to.deep.equal(["foo", '#"foo"']);
+        });
+
+        it("rejects misplaced or repeated prefixes without changing the source", () => {
+            for (const [spelling, context] of [
+                ["@foo", ParsedIdentifier.IdentifierContext.LetBinding],
+                ["@", reference.context],
+                ["@@foo", reference.context],
+                ["@#date", reference.context],
+                ['#"foo"tail', reference.context],
+            ] as const) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, { context });
+
+                expect(parsed).to.deep.include({
+                    context,
+                    kind: ParsedIdentifier.ParsedIdentifierKind.Invalid,
+                    sourceSpelling: spelling,
+                });
+
+                expect(parsed).to.have.property("reason");
+                expect(getNormalizedIdentifier(parsed)).to.be.undefined;
+            }
+        });
+
+        for (const spelling of ['#"optional"', "optional"]) {
+            it(`renders ${spelling} safely in a parameter declaration without changing its lookup key`, async () => {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, {
+                    context: ParsedIdentifier.IdentifierContext.Parameter,
+                });
+
+                const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
+
+                expect(getNormalizedIdentifier(parsed)).to.equal("optional");
+                expect(getAllowedIdentifierSpellings(parsed)).to.deep.equal(['#"optional"']);
+
+                expect(
+                    TaskUtils.isParseStageOk(
+                        await TaskUtils.tryLexParse(DefaultSettings, `(${normalized}) => optional`),
+                    ),
+                ).to.equal(/* value */ true);
+            });
+        }
+
+        it("separates hash syntax, recognized intrinsics, and ordinary quoted names", () => {
+            for (const spelling of ["#date", "#Date", "#unknown"]) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, reference);
+                expect(parsed.kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.HashReference);
+                expect(getNormalizedIdentifier(parsed)).to.be.undefined;
+                expect(getNormalizedSourceSpelling(parsed)).to.equal(spelling === "#date" ? spelling : undefined);
+            }
+
+            expect(getNormalizedIdentifier(parseIdentifier('#"#date"', reference))).to.equal("#date");
+        });
+
+        it("parses a generalized field name ending in a Unicode format character", async () => {
+            const name: string = "A B\uFEFF";
+
+            expect(
+                getNormalizedIdentifier(
+                    parseIdentifier(name, { context: ParsedIdentifier.IdentifierContext.FieldName }),
+                ),
+            ).to.equal(name);
+
+            expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(DefaultSettings, `[${name} = 1]`))).to.equal(
+                true,
+            );
+        });
+
+        it("preserves required quotes and does not repair malformed escapes or padded names", () => {
+            for (const word of ["let", "null"]) {
+                expect(parseIdentifier(word, reference).kind).to.equal(ParsedIdentifier.ParsedIdentifierKind.Invalid);
+                expect(getNormalizedSourceSpelling(parseIdentifier(`#"${word}"`, reference))).to.equal(`#"${word}"`);
+
+                expect(
+                    getNormalizedSourceSpelling(
+                        parseIdentifier(`#"${word}"`, { context: ParsedIdentifier.IdentifierContext.FieldName }),
+                    ),
+                ).to.equal(word);
+            }
+
+            const malformed: ParsedIdentifier.TParsedIdentifier = parseIdentifier('#"A#(invalid)"', reference);
+            expect(getNormalizedSourceSpelling(malformed)).to.equal('#"A#(invalid)"');
+            expect(getNormalizedIdentifier(malformed)).to.be.undefined;
+
+            expect(
+                getNormalizedSourceSpelling(
+                    parseIdentifier('#" a "', { context: ParsedIdentifier.IdentifierContext.FieldName }),
+                ),
+            ).to.equal('#" a "');
+
+            expect(
+                getNormalizedIdentifier(
+                    parseIdentifier(" a ", { context: ParsedIdentifier.IdentifierContext.FieldName }),
+                ),
+            ).to.be.undefined;
+
+            const trailing: ParsedIdentifier.TParsedIdentifier = parseIdentifier("A.", reference);
+            expect(getNormalizedIdentifier(trailing)).to.equal("A.");
+            expect(getNormalizedSourceSpelling(trailing)).to.equal("A.");
+        });
+    });
 
     describe("isQuotedIdentifier", () => {
         for (const [text, expected] of [
@@ -75,375 +235,43 @@ describe("IdentifierUtils", () => {
         }
     });
 
-    describe("malformed quoted identifiers", () => {
-        for (const text of ['#"foo"junk', '#"foo"junk"', '#"foo" ', '#"""', '#"foo""', '#"foo""""']) {
-            it(`rejects ${JSON.stringify(text)} in identifier utilities`, () => {
-                for (const allowGeneralizedIdentifier of [false, true]) {
-                    const options: IdentifierUtils.CommonIdentifierUtilsOptions = { allowGeneralizedIdentifier };
+    describe("field name round trips", () => {
+        for (const [source, key, sourceSpelling] of [
+            ['#"First Name"', "First Name", "First Name"],
+            ['#"1"', "1", "1"],
+            ['#"Name 1"', "Name 1", "Name 1"],
+            ['#"A.B.C"', "A.B.C", "A.B.C"],
+            ['#"Name#(lf)"', "Name\n", '#"Name#(lf)"'],
+            ['#"A#(0042)"', "AB", "AB"],
+            ['#"A-B"', "A-B", '#"A-B"'],
+            ['#"#""A-B"""', '#"A-B"', '#"#(#)""A-B"""'],
+            ['#".a"', ".a", '#".a"'],
+            ['#"0x"', "0x", '#"0x"'],
+            ['#""', "", '#""'],
+        ] as const) {
+            it(`normalizes ${JSON.stringify(source)} and formats the key as M syntax`, async () => {
+                expect(
+                    IdentifierUtils.getNormalizedIdentifier(
+                        IdentifierUtils.parseIdentifier(source, {
+                            context: ParsedIdentifier.IdentifierContext.FieldName,
+                        }),
+                    ),
+                ).to.equal(key);
 
-                    expect(IdentifierUtils.getIdentifierKind(text, options)).to.equal(IdentifierKind.Invalid);
-                    expect(IdentifierUtils.getNormalizedIdentifier(text, options)).to.be.undefined;
-                    expect(IdentifierUtils.getAllowedIdentifiers(text, options)).to.deep.equal([]);
-                }
+                expect(IdentifierUtils.formatFieldName(key)).to.equal(sourceSpelling);
+
+                expect(
+                    IdentifierUtils.getNormalizedIdentifier(
+                        IdentifierUtils.parseIdentifier(sourceSpelling, {
+                            context: ParsedIdentifier.IdentifierContext.FieldName,
+                        }),
+                    ),
+                ).to.equal(key);
+
+                expect(
+                    TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(DefaultSettings, `r[${sourceSpelling}]`)),
+                ).to.equal(/* value */ true);
             });
         }
-    });
-
-    describe(`getAllowedIdentifiers`, () => {
-        it("uses the same decoded name for escaped and ordinary quoted identifiers", () => {
-            expect(IdentifierUtils.getNormalizedIdentifier('#"List#(002E)Count"')).to.equal("List.Count");
-
-            expect(IdentifierUtils.getAllowedIdentifiers('#"List#(002E)Count"')).to.deep.equal([
-                '#"List.Count"',
-                "List.Count",
-            ]);
-        });
-
-        function getAllowedIdentifiersTest(params: {
-            readonly text: string;
-            readonly expected: ReadonlyArray<string>;
-            readonly options?: Partial<IdentifierUtils.GetAllowedIdentifiersOptions>;
-        }): void {
-            const text: string = params.text;
-
-            const options: IdentifierUtils.GetAllowedIdentifiersOptions = createGetAllowedIdentifiersOptions(
-                params.options,
-            );
-
-            const actual: ReadonlyArray<string> = IdentifierUtils.getAllowedIdentifiers(text, options);
-            expect(actual).to.have.members(params.expected);
-        }
-
-        it("foo", () => {
-            getAllowedIdentifiersTest({
-                text: "foo",
-                expected: ["foo", `#"foo"`],
-            });
-        });
-
-        it("[empty string]", () => {
-            getAllowedIdentifiersTest({
-                text: "",
-                expected: [],
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - true", () => {
-            getAllowedIdentifiersTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: true },
-                expected: ["foo.", `#"foo."`],
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - false", () => {
-            getAllowedIdentifiersTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: false },
-                expected: [],
-            });
-        });
-
-        it("foo.bar", () => {
-            getAllowedIdentifiersTest({
-                text: "foo.bar",
-                expected: ["foo.bar", `#"foo.bar"`],
-            });
-        });
-
-        it("foo.1", () => {
-            getAllowedIdentifiersTest({
-                text: "foo.1",
-                expected: ["foo.1", `#"foo.1"`],
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - false", () => {
-            getAllowedIdentifiersTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: false },
-                expected: [],
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - true", () => {
-            getAllowedIdentifiersTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: true },
-                expected: ["with space", `#"with space"`],
-            });
-        });
-
-        it(`#"regularIdentifierWithUnneededQuotes" // allowGeneralizedIdentifier - false`, () => {
-            getAllowedIdentifiersTest({
-                text: '#"regularIdentifierWithUnneededQuotes"',
-                options: { allowGeneralizedIdentifier: false },
-                expected: ["regularIdentifierWithUnneededQuotes", `#"regularIdentifierWithUnneededQuotes"`],
-            });
-        });
-
-        it(`#"quoted regular identifier" // allowGeneralizedIdentifier - false`, () => {
-            getAllowedIdentifiersTest({
-                text: '#"quoted regular identifier"',
-                options: { allowGeneralizedIdentifier: false },
-                expected: [`#"quoted regular identifier"`],
-            });
-        });
-
-        it(`#"quoted generalized identifier" // allowGeneralizedIdentifier - true`, () => {
-            getAllowedIdentifiersTest({
-                text: '#"quoted generalized identifier"',
-                options: { allowGeneralizedIdentifier: true },
-                expected: ["quoted generalized identifier", `#"quoted generalized identifier"`],
-            });
-        });
-
-        it("foo // allowRecursive - true", () => {
-            getAllowedIdentifiersTest({
-                text: "foo",
-                options: { allowRecursive: true },
-                expected: ["foo", `#"foo"`, "@foo", `@#"foo"`],
-            });
-        });
-    });
-
-    describe(`getIdentifierKind`, () => {
-        function runGetIdentifierKindTest(params: {
-            readonly text: string;
-            readonly expected: IdentifierKind;
-            readonly options?: Partial<IdentifierUtils.CommonIdentifierUtilsOptions>;
-        }): void {
-            const text: string = params.text;
-
-            const options: IdentifierUtils.CommonIdentifierUtilsOptions = createCommonIdentifierUtilsOptions(
-                params.options,
-            );
-
-            const actual: IdentifierKind = IdentifierUtils.getIdentifierKind(text, options);
-            expect(actual).to.equal(params.expected);
-        }
-
-        for (const text of ["let", "null"]) {
-            it(`preserves lexical-shape classification for ${text}`, () => {
-                expect(IdentifierUtils.getIdentifierKind(text)).to.equal(IdentifierKind.Regular);
-                expect(IdentifierUtils.getIdentifierKind(`#"${text}"`)).to.equal(IdentifierKind.RegularWithQuotes);
-            });
-        }
-
-        it("foo", () => {
-            runGetIdentifierKindTest({
-                text: "foo",
-                expected: IdentifierKind.Regular,
-            });
-        });
-
-        it("", () => {
-            runGetIdentifierKindTest({
-                text: "",
-                expected: IdentifierKind.Invalid,
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - true", () => {
-            runGetIdentifierKindTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: true },
-                expected: IdentifierKind.Regular,
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - false", () => {
-            runGetIdentifierKindTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: false },
-                expected: IdentifierKind.Invalid,
-            });
-        });
-
-        it("foo.bar", () => {
-            runGetIdentifierKindTest({
-                text: "foo.bar",
-                expected: IdentifierKind.Regular,
-            });
-        });
-
-        it("foo..bar", () => {
-            runGetIdentifierKindTest({
-                text: "foo..bar",
-                expected: IdentifierKind.Invalid,
-            });
-        });
-
-        it("foo.bar.baz.green.eggs.and.ham", () => {
-            runGetIdentifierKindTest({
-                text: "foo.bar.baz.green.eggs.and.ham",
-                expected: IdentifierKind.Regular,
-            });
-        });
-
-        it("foo.bar.baz.green.eggs.and.ham. // allowTrailingPeriod - false", () => {
-            runGetIdentifierKindTest({
-                text: "foo.bar.baz.green.eggs.and.ham.",
-                options: { allowTrailingPeriod: false },
-                expected: IdentifierKind.Invalid,
-            });
-        });
-
-        it("foo.1", () => {
-            runGetIdentifierKindTest({
-                text: "foo.1",
-                expected: IdentifierKind.Regular,
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - false", () => {
-            runGetIdentifierKindTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: false },
-                expected: IdentifierKind.Invalid,
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - true", () => {
-            runGetIdentifierKindTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: true },
-                expected: IdentifierKind.Generalized,
-            });
-        });
-
-        it("with space", () => {
-            runGetIdentifierKindTest({
-                text: '#"quoteNotNeeded"',
-                expected: IdentifierKind.RegularWithQuotes,
-            });
-        });
-
-        it(`#"quote needed"`, () => {
-            runGetIdentifierKindTest({
-                text: '#"quote needed"',
-                expected: IdentifierKind.RegularWithRequiredQuotes,
-            });
-        });
-
-        it(`#"quoted generalized identifier"' // allowGeneralizedIdentifier - true`, () => {
-            runGetIdentifierKindTest({
-                text: '#"quoted generalized identifier"',
-                options: { allowGeneralizedIdentifier: true },
-                expected: IdentifierKind.GeneralizedWithQuotes,
-            });
-        });
-    });
-
-    describe(`getNormalizedIdentifier`, () => {
-        function runGetNormalizedIdentifierTest(params: {
-            readonly text: string;
-            readonly expectedSuccess: string | undefined;
-            readonly options?: Partial<IdentifierUtils.CommonIdentifierUtilsOptions>;
-        }): void {
-            const text: string = params.text;
-
-            const identifierUtilsOptions: IdentifierUtils.CommonIdentifierUtilsOptions =
-                createCommonIdentifierUtilsOptions(params.options);
-
-            const actual: string | undefined = IdentifierUtils.getNormalizedIdentifier(text, identifierUtilsOptions);
-
-            if (params.expectedSuccess !== undefined) {
-                expect(actual).to.equal(params.expectedSuccess);
-            } else {
-                expect(actual).to.be.undefined;
-            }
-        }
-
-        it("foo", () => {
-            runGetNormalizedIdentifierTest({
-                text: "foo",
-                expectedSuccess: "foo",
-            });
-        });
-
-        it("[empty string]", () => {
-            runGetNormalizedIdentifierTest({
-                text: "",
-                expectedSuccess: undefined,
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - true", () => {
-            runGetNormalizedIdentifierTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: true },
-                expectedSuccess: "foo.",
-            });
-        });
-
-        it("foo. // allowTrailingPeriod - false", () => {
-            runGetNormalizedIdentifierTest({
-                text: "foo.",
-                options: { allowTrailingPeriod: false },
-                expectedSuccess: undefined,
-            });
-        });
-
-        it("foo.bar", () => {
-            runGetNormalizedIdentifierTest({
-                text: "foo.bar",
-                expectedSuccess: "foo.bar",
-            });
-        });
-
-        it("foo.1", () => {
-            runGetNormalizedIdentifierTest({
-                text: "foo.1",
-                expectedSuccess: "foo.1",
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - false", () => {
-            runGetNormalizedIdentifierTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: false },
-                expectedSuccess: undefined,
-            });
-        });
-
-        it("with space // allowGeneralizedIdentifier - true", () => {
-            runGetNormalizedIdentifierTest({
-                text: "with space",
-                options: { allowGeneralizedIdentifier: true },
-                expectedSuccess: "with space",
-            });
-        });
-
-        it(`#"regularIdentifierWithUnneededQuotes" // allowGeneralizedIdentifier - false`, () => {
-            runGetNormalizedIdentifierTest({
-                text: '#"regularIdentifierWithUnneededQuotes"',
-                options: { allowGeneralizedIdentifier: false },
-                expectedSuccess: "regularIdentifierWithUnneededQuotes",
-            });
-        });
-
-        it(`#"quoted regular identifier" // allowGeneralizedIdentifier - false`, () => {
-            runGetNormalizedIdentifierTest({
-                text: '#"quoted regular identifier"',
-                options: { allowGeneralizedIdentifier: false },
-                expectedSuccess: `#"quoted regular identifier"`,
-            });
-        });
-
-        it(`#"quoted generalized identifier" // allowGeneralizedIdentifier - true`, () => {
-            runGetNormalizedIdentifierTest({
-                text: '#"quoted generalized identifier"',
-                options: { allowGeneralizedIdentifier: true },
-                expectedSuccess: "quoted generalized identifier",
-            });
-        });
-
-        it("#table", () => {
-            runGetNormalizedIdentifierTest({
-                text: "#table",
-                expectedSuccess: "#table",
-            });
-        });
     });
 });

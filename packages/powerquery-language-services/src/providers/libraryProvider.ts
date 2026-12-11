@@ -3,8 +3,8 @@
 
 import { Assert, CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Hover, MarkupKind, SignatureHelp, SignatureInformation } from "vscode-languageserver-types";
+import { ParsedIdentifier, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import {
     AutocompleteItemProviderContext,
@@ -48,7 +48,11 @@ export class LibraryProvider implements ILibraryProvider {
             }
 
             const autocompleteItems: Inspection.AutocompleteItem[] = [];
-            const contextText: string | undefined = context.text;
+
+            const contextText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+                context.text,
+                ParsedIdentifier.IdentifierContext.Reference,
+            );
 
             for (const [label, definition] of this.library.libraryDefinitions.staticLibraryDefinitions.entries()) {
                 autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
@@ -85,7 +89,7 @@ export class LibraryProvider implements ILibraryProvider {
 
             const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
                 this.library,
-                identifierLiteral,
+                context.referenceSpelling,
             );
 
             if (definition === undefined) {
@@ -154,7 +158,7 @@ export class LibraryProvider implements ILibraryProvider {
             const result: SignatureHelp = {
                 activeParameter: context.argumentOrdinal ?? 0,
                 activeSignature: 0,
-                signatures: [this.getOrCreateSignatureInformation(identifierLiteral)],
+                signatures: [this.getOrCreateSignatureInformation(identifierLiteral, definition)],
             };
 
             trace.exit();
@@ -179,15 +183,16 @@ export class LibraryProvider implements ILibraryProvider {
         }
     }
 
-    private getOrCreateSignatureInformation(key: string): SignatureInformation {
-        if (!this.signatureInformationByLabel.has(key)) {
-            const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
-                LibraryDefinitionUtils.getDefinition(this.library.libraryDefinitions, key),
-            );
+    private getOrCreateSignatureInformation(key: string, definition: Library.LibraryFunction): SignatureInformation {
+        const cached: SignatureInformation | undefined = this.signatureInformationByLabel.get(key);
 
-            this.signatureInformationByLabel.set(key, LibraryUtils.signatureInformation(definition));
+        if (cached !== undefined) {
+            return cached;
         }
 
-        return Assert.asDefined(this.signatureInformationByLabel.get(key));
+        const signature: SignatureInformation = LibraryUtils.signatureInformation(definition);
+        this.signatureInformationByLabel.set(key, signature);
+
+        return signature;
     }
 }

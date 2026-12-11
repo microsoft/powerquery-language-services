@@ -797,13 +797,13 @@ describe(`TypeUtils.typeCheck`, () => {
 
             const nestedSchema: Type.DefinedRecord = TypeUtils.definedRecord(
                 false,
-                new Map([["a", Type.NumberInstance]]),
+                new Map([["a", { type: Type.NumberInstance }]]),
                 false,
             );
 
             const actual: TypeUtils.CheckedDefinedRecord = TypeUtils.typeCheckRecord(
-                TypeUtils.definedRecord(false, new Map([["nested", nestedValue]]), false),
-                TypeUtils.recordType(false, new Map([["nested", nestedSchema]]), false),
+                TypeUtils.definedRecord(false, new Map([["nested", { type: nestedValue }]]), false),
+                TypeUtils.recordType(false, new Map([["nested", { type: nestedSchema }]]), false),
                 NoOpTraceManagerInstance,
                 undefined,
             );
@@ -819,20 +819,20 @@ describe(`TypeUtils.typeCheck`, () => {
         it(`${Language.Type.ExtendedTypeKind.DefinedRecord}`, () => {
             const valueType: Language.Type.DefinedRecord = TypeUtils.definedRecord(
                 false,
-                new Map<string, Language.Type.TPowerQueryType>([
-                    ["number", Language.Type.NullableNumberInstance],
-                    ["nullableNumber", Language.Type.NullableNumberInstance],
-                    ["table", Language.Type.TableInstance],
+                new Map<string, Language.Type.Field>([
+                    ["number", { type: Language.Type.NullableNumberInstance }],
+                    ["nullableNumber", { type: Language.Type.NullableNumberInstance }],
+                    ["table", { type: Language.Type.TableInstance }],
                 ]),
                 false,
             );
 
             const schemaType: Language.Type.RecordType = TypeUtils.recordType(
                 false,
-                new Map<string, Language.Type.TPowerQueryType>([
-                    ["number", Language.Type.NumberInstance],
-                    ["nullableNumber", Language.Type.NullableNumberInstance],
-                    ["text", Language.Type.TextInstance],
+                new Map<string, Language.Type.Field>([
+                    ["number", { type: Language.Type.NumberInstance }],
+                    ["nullableNumber", { type: Language.Type.NullableNumberInstance }],
+                    ["text", { type: Language.Type.TextInstance }],
                 ]),
                 false,
             );
@@ -859,20 +859,20 @@ describe(`TypeUtils.typeCheck`, () => {
         it(`${Language.Type.ExtendedTypeKind.DefinedTable}`, () => {
             const valueType: Language.Type.DefinedTable = TypeUtils.definedTable(
                 false,
-                new OrderedMap<string, Language.Type.TPowerQueryType>([
-                    ["number", Language.Type.NullableNumberInstance],
-                    ["nullableNumber", Language.Type.NullableNumberInstance],
-                    ["table", Language.Type.TableInstance],
+                new OrderedMap<string, Language.Type.Field>([
+                    ["number", { type: Language.Type.NullableNumberInstance }],
+                    ["nullableNumber", { type: Language.Type.NullableNumberInstance }],
+                    ["table", { type: Language.Type.TableInstance }],
                 ]),
                 [],
             );
 
             const schemaType: Language.Type.TableType = TypeUtils.tableType(
                 false,
-                new Map<string, Language.Type.TPowerQueryType>([
-                    ["number", Language.Type.NumberInstance],
-                    ["nullableNumber", Language.Type.NullableNumberInstance],
-                    ["text", Language.Type.TextInstance],
+                new Map<string, Language.Type.Field>([
+                    ["number", { type: Language.Type.NumberInstance }],
+                    ["nullableNumber", { type: Language.Type.NullableNumberInstance }],
+                    ["text", { type: Language.Type.TextInstance }],
                 ]),
                 false,
             );

@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapIterator,
@@ -18,7 +18,7 @@ import { inspectTypeFieldSpecification } from "./inspectTypeFieldSpecification";
 import { InspectTypeState } from "./inspectTypeState";
 
 export interface ExaminedFieldSpecificationList {
-    readonly fields: Map<string, Type.TPowerQueryType>;
+    readonly fields: Type.UnorderedFields;
     readonly isOpen: boolean;
 }
 
@@ -40,19 +40,27 @@ export async function examineFieldSpecificationList(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.nodeIdMapCollection;
 
-    const fields: ReadonlyArray<[string, Type.TPowerQueryType]> = await ArrayUtils.mapAsync(
+    const fields: ReadonlyArray<[string | undefined, Type.Field]> = await ArrayUtils.mapAsync(
         NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
         async (fieldSpecification: FieldSpecificationKeyValuePair) => [
-            fieldSpecification.normalizedKeyLiteral,
-            await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
+            IdentifierUtils.getNormalizedIdentifier(fieldSpecification.parsedKey),
+            {
+                type: await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
+                sourceSpelling: fieldSpecification.parsedKey.sourceSpelling,
+            },
         ],
     );
 
     const isOpen: boolean =
+        fields.some(([key]: [string | undefined, Type.Field]) => key === undefined) ||
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
     const result: ExaminedFieldSpecificationList = {
-        fields: new Map(fields),
+        fields: new Map(
+            fields.filter(
+                (entry: [string | undefined, Type.Field]): entry is [string, Type.Field] => entry[0] !== undefined,
+            ),
+        ),
         isOpen,
     };
 

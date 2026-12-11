@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { IdentifierUtils, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ExternalType } from ".";
 
@@ -26,6 +26,12 @@ export function valueTypeRequest(identifierLiteral: string): ExternalType.Extern
         kind: ExternalType.ExternalTypeRequestKind.Value,
         identifierLiteral,
     };
+}
+
+export function externalLookupKey(parsed: ParsedIdentifier.TParsedIdentifier): string | undefined {
+    return parsed.kind === ParsedIdentifier.ParsedIdentifierKind.HashReference
+        ? IdentifierUtils.getNormalizedSourceSpelling(parsed)
+        : IdentifierUtils.getNormalizedIdentifier(parsed);
 }
 
 export function invocationTypeRequest(

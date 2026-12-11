@@ -1,15 +1,29 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { CompletionItemKind, InsertTextFormat, MarkupKind, TextEdit } from "vscode-languageserver-types";
-import { Keyword, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { CompletionItemKind, InsertTextFormat, MarkupKind, Range, TextEdit } from "vscode-languageserver-types";
+import {
+    IdentifierUtils,
+    Keyword,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Assert } from "@microsoft/powerquery-parser";
 import { XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
-import { AutocompleteItemProviderContext, Inspection } from "../../..";
 import type { AutocompleteItem } from "./autocompleteItem";
 import { calculateJaroWinkler } from "../../../jaroWinkler";
+import { Inspection } from "../../..";
 import { Library } from "../../../library";
+
+export function identifierMatchText(
+    text: string | undefined,
+    context: ParsedIdentifier.IdentifierContext,
+): string | undefined {
+    return text === undefined
+        ? undefined
+        : (IdentifierUtils.getNormalizedIdentifier(IdentifierUtils.parseIdentifier(text, { context })) ?? text);
+}
 
 export function fromKeywordKind(label: Keyword.KeywordKind, other?: string): AutocompleteItem {
     const jaroWinklerScore: number = other !== undefined ? calculateJaroWinkler(label, other) : 1;
@@ -24,18 +38,18 @@ export function fromKeywordKind(label: Keyword.KeywordKind, other?: string): Aut
 }
 
 export function fromLibraryDefinition(
-    label: string,
+    normalizedKey: string,
     libraryDefinition: Library.TLibraryDefinition,
     other?: string,
 ): Inspection.AutocompleteItem {
-    const jaroWinklerScore: number = other !== undefined ? calculateJaroWinkler(label, other) : 1;
+    const jaroWinklerScore: number = other !== undefined ? calculateJaroWinkler(normalizedKey, other) : 1;
 
     const isFunction: boolean = libraryDefinition.kind === Library.LibraryDefinitionKind.Function;
 
     return {
         jaroWinklerScore,
         kind: libraryDefinition.completionItemKind,
-        label,
+        label: IdentifierUtils.formatReference(normalizedKey),
         documentation: { kind: MarkupKind.PlainText, value: libraryDefinition.description },
         commitCharacters: isFunction ? ["("] : undefined,
         powerQueryType: libraryDefinition.asPowerQueryType,
@@ -46,7 +60,8 @@ export function fromScopeItem(
     label: string,
     scopeItem: Inspection.TScopeItem,
     powerQueryType: Type.TPowerQueryType,
-    context: AutocompleteItemProviderContext,
+    editRange: Range | undefined,
+    matchScore: number,
 ): AutocompleteItem | undefined {
     switch (scopeItem.kind) {
         case Inspection.ScopeItemKind.LetVariable:
@@ -78,12 +93,12 @@ export function fromScopeItem(
     }
 
     return {
-        jaroWinklerScore: context?.text ? calculateJaroWinkler(label, context.text) : 1,
+        jaroWinklerScore: matchScore,
         kind: CompletionItemKind.Variable,
         label,
         commitCharacters: [".", "["],
         powerQueryType,
-        textEdit: context.range ? TextEdit.replace(context.range, label) : undefined,
+        textEdit: editRange ? TextEdit.replace(editRange, label) : undefined,
     };
 }
 

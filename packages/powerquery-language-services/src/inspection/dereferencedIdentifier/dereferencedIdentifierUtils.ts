@@ -3,7 +3,12 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, IdentifierExpressionUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     AstXorNode,
     NodeIdMap,
@@ -227,7 +232,11 @@ async function dereferenceScopeItem(
                         }
                         // Else if it's a recursive scopeItem and we ARE looking for a recursive scopeItem,
                         // then we're done.
-                        else if (currentIdentifierLiteral.startsWith("@")) {
+                        else if (
+                            IdentifierUtils.parseIdentifier(currentIdentifierLiteral, {
+                                context: ParsedIdentifier.IdentifierContext.Reference,
+                            }).isInclusive
+                        ) {
                             return onRecursiveIdentifierLiteral(
                                 dereferencedPath,
                                 currentXorNode,
@@ -326,24 +335,31 @@ function onIdentifierNotInScope(
     inspectionSettings: InspectionSettings,
     identifierLiteral: string,
 ): PQP.Result<TDereferencedIdentifier[], PQP.CommonError.CommonError> {
-    const externalType: TPowerQueryType | undefined = inspectionSettings.library.externalTypeResolver(
-        ExternalTypeUtils.valueTypeRequest(
-            IdentifierExpressionUtils.assertNormalizedIdentifierExpression(identifierLiteral),
-        ),
-    );
+    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(identifierLiteral, {
+        context: ParsedIdentifier.IdentifierContext.Reference,
+    });
 
-    const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined = externalType
-        ? {
-              kind: DereferencedIdentifierKind.External,
-              xorNode,
-              identifierLiteral,
-              type: externalType,
-          }
-        : {
-              kind: DereferencedIdentifierKind.Undefined,
-              xorNode,
-              identifierLiteral,
-          };
+    const lookupKey: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
+
+    const externalType: TPowerQueryType | undefined =
+        lookupKey === undefined
+            ? undefined
+            : inspectionSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(lookupKey));
+
+    const finalPath: DereferencedIdentifierExternal | DereferencedIdentifierUndefined =
+        externalType && lookupKey !== undefined
+            ? {
+                  kind: DereferencedIdentifierKind.External,
+                  xorNode,
+                  identifierLiteral,
+                  lookupKey,
+                  type: externalType,
+              }
+            : {
+                  kind: DereferencedIdentifierKind.Undefined,
+                  xorNode,
+                  identifierLiteral,
+              };
 
     dereferencePath.push(finalPath);
 

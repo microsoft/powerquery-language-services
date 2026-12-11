@@ -24,6 +24,106 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        it("leaves the inclusive each parameter alone when renaming an outer underscore", async () =>
+            await runTest({
+                textWithPipe: "(_| as number) => each @_",
+                newName: "outer",
+                expected: [
+                    { range: { start: { line: 0, character: 1 }, end: { line: 0, character: 2 } }, newText: "outer" },
+                ],
+            }));
+
+        it("keeps a trailing period separate from a following range operator", async () => {
+            const textWithPipe: string = "let foo| = 1 in {foo..3}";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "last.",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+            const renamed: string = TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? []);
+            expect(renamed).to.equal('let #"last." = 1 in {#"last."..3}');
+
+            expect(
+                TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(TestConstants.SimpleInspectionSettings, renamed)),
+            ).to.equal(true);
+        });
+
+        it("renames the parameter, not the outer binding, from an inclusive reference", async () => {
+            const textWithPipe: string = "let x = 1 in ((x) => @x|)(2)";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "y",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+            expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                "let x = 1 in ((y) => @y)(2)",
+            );
+        });
+
+        for (const textWithPipe of [
+            'let A|B = () => @#"A#(0042)" in {#"AB", let AB = 2 in AB}',
+            'let AB = () => @#"A#(0042)" in {#"AB"|, let AB = 2 in AB}',
+        ]) {
+            it(`renames equivalent spellings without touching shadowed bindings: ${textWithPipe}`, async () => {
+                const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                    textWithPipe,
+                    newName: "renamed",
+                    analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+                });
+
+                const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+                expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                    "let renamed = () => @renamed in {renamed, let AB = 2 in AB}",
+                );
+            });
+        }
+
+        it("quotes a parameter renamed to optional only in the declaration", async () => {
+            const textWithPipe: string = "(x|) => x";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "optional",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+            const renamed: string = TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? []);
+
+            expect(renamed).to.equal('(#"optional") => optional');
+
+            const [analysis, position]: [Analysis, Position] = TestUtils.assertAnalysisAndPositionFromText({
+                textWithPipe: `${renamed}|`,
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            expect(ResultUtils.assertOk(await analysis.getDefinition(position))).to.have.lengthOf(1);
+        });
+
+        it("quotes a type field renamed to optional", async () => {
+            const textWithPipe: string = "type [o|ld = number]";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "optional",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+            expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                'type [#"optional" = number]',
+            );
+        });
+
         for (const [description, textWithPipe, scopeResolution] of [
             ["the selected reference", "let x = 1 in x|", 1],
             ["a deeper reference to the selected declaration", "let x| = 1 in x + (((x)))", 5],

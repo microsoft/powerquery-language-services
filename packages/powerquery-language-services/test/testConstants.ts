@@ -45,9 +45,9 @@ export const CreateFooAndBarRecordDefinedFunction: Type.DefinedFunction = TypeUt
     [],
     TypeUtils.definedRecord(
         false,
-        new Map<string, Type.TPowerQueryType>([
-            ["foo", TypeUtils.textLiteral(false, `"fooString"`)],
-            ["bar", TypeUtils.textLiteral(false, `"barString"`)],
+        new Map<string, Type.Field>([
+            ["foo", { type: TypeUtils.textLiteral(false, `"fooString"`) }],
+            ["bar", { type: TypeUtils.textLiteral(false, `"barString"`) }],
         ]),
         false,
     ),

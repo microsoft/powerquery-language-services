@@ -128,6 +128,9 @@ describe("Validation - UnknownIdentifier", () => {
     });
 
     describe(`no suggestion`, () => {
+        it("resolves escaped, inclusive, and literal-at names independently", async () =>
+            await assertNoUnknownIdentifiers('let foo = () => @#"f#(006F)o", #"@foo" = 2 in {foo, #"@foo"}'));
+
         it(`found in local scope`, async () => await assertNoUnknownIdentifiers(`let foo = 1 in foo`));
 
         it(`found recursive in local scope`, async () =>
@@ -153,6 +156,42 @@ describe("Validation - UnknownIdentifier", () => {
     describe(`suggestion`, () => {
         it(`local scope`, async () =>
             await assertUnknownIdentifierSuggestions(`let foo = 1 in fo`, new Map([["fo", "foo"]])));
+
+        it("ranks local names by normalized key and suggests the original spelling", async () =>
+            await assertUnknownIdentifierSuggestions('let #"ABC" = 1 in AB', new Map([["AB", '#"ABC"']])));
+
+        it("preserves inclusive reference syntax in a local suggestion", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let #"A#(0042)C" = () => @AB in ABC',
+                new Map([["@AB", '@#"A#(0042)C"']]),
+            ));
+
+        it("suggests short inclusive names without discarding a literal at sign", async () => {
+            await assertUnknownIdentifierSuggestions("let fo = () => @f in fo", new Map([["@f", "@fo"]]));
+
+            await assertUnknownIdentifierSuggestions(
+                'let #"@fo" = () => @#"@f" in #"@fo"',
+                new Map([['@#"@f"', '@#"@fo"']]),
+            );
+        });
+
+        it("suggests the inclusive reference when a self-reference omits @", async () =>
+            await assertUnknownIdentifierSuggestions(
+                "let fibonacci = () => fibonacci in fibonacci",
+                new Map([["fibonacci", "@fibonacci"]]),
+            ));
+
+        it("suggests an inclusive reference for a quoted self-reference with both a typo and a missing @", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let #"longName" = () => #"longNamz" in 1',
+                new Map([['#"longNamz"', '@#"longName"']]),
+            ));
+
+        it("prefers the ordinary binding when a recursive binding has the same decoded name", async () =>
+            await assertUnknownIdentifierSuggestions(
+                'let longName = 1 in let #"longName" = () => longNamz in 1',
+                new Map([["longNamz", "longName"]]),
+            ));
 
         it(`library`, async () =>
             await assertUnknownIdentifierSuggestions(`test.n`, new Map([["test.n", "Test.Number"]])));

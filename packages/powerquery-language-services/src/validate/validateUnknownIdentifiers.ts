@@ -1,10 +1,15 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
+import { ArrayUtils, Assert, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import { NodeIdMap, NodeIdMapUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import {
@@ -14,10 +19,9 @@ import {
     PreparedJaroWinklerOption,
     prepareJaroWinklerOptions,
 } from "../jaroWinkler";
-import { Inspection, LibraryUtils, PositionUtils } from "..";
+import { ExternalTypeUtils, Inspection, LibraryUtils, PositionUtils } from "..";
 import { Localization, LocalizationUtils } from "../localization";
 import { DiagnosticErrorCode } from "../diagnosticErrorCode";
-import { ExternalTypeRequestKind } from "../externalType/externalType";
 import { ILocalizationTemplates } from "../localization/templates";
 import { TriedNodeScope } from "../inspection";
 import { ValidationSettings } from "./validationSettings";
@@ -56,10 +60,10 @@ export async function validateUnknownIdentifiers(
                 Ast.NodeKind.IdentifierExpression,
             );
 
-        const literal: string =
-            identifierExpression && identifierExpression.inclusiveConstant !== undefined
-                ? `@${identifier.literal}`
-                : identifier.literal;
+        const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
+            AstUtils.getIdentifierLiteral(identifierExpression ?? identifier),
+            { context: ParsedIdentifier.IdentifierContext.Reference },
+        );
 
         const triedNodeScope: TriedNodeScope = await Inspection.tryNodeScope(
             updatedSettings,
@@ -75,7 +79,7 @@ export async function validateUnknownIdentifiers(
 
         return {
             identifier: identifierExpression ?? identifier,
-            literal,
+            parsed,
             triedNodeScope,
         };
     });
@@ -97,13 +101,13 @@ const JaroWinklerSuggestionThreshold: number = 0.9;
 
 interface IdentifierWithNodeScope {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly literal: string;
+    readonly parsed: ParsedIdentifier.TParsedIdentifier;
     readonly triedNodeScope: TriedNodeScope;
 }
 
 interface UnknownIdentifier {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly literal: string;
+    readonly parsed: ParsedIdentifier.TParsedIdentifier;
     readonly suggestion: string | undefined;
 }
 
@@ -147,7 +151,7 @@ function findUnknownIdentifiers(
 
     // Local names vary by scope, but the library is shared by every identifier in this validation.
     // Keeping them separate lets repeated misspellings reuse the expensive library-wide search.
-    const libraryResultByLiteral: Map<string, [number, string]> = new Map();
+    const libraryResultByMatchKey: Map<string, [number, string]> = new Map();
     const normalizedLocalIdentifierByValue: Map<string, string> = new Map();
     const scoreCache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
 
@@ -163,15 +167,15 @@ function findUnknownIdentifiers(
 
         const identifier: Ast.Identifier | Ast.IdentifierExpression = identifierWithNodeScope.identifier;
         const nodeScope: Inspection.NodeScope = identifierWithNodeScope.triedNodeScope.value;
-        const literal: string = identifierWithNodeScope.literal;
+        const parsed: ParsedIdentifier.TParsedIdentifier = identifierWithNodeScope.parsed;
+        const literal: string = parsed.sourceSpelling;
+        const key: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
 
         if (
-            !Inspection.ScopeBindingsUtils.scopeMapHas(nodeScope.scopeItemByKey, literal) &&
-            !LibraryUtils.hasDefinition(validationSettings.library, literal) &&
-            !validationSettings.library.externalTypeResolver({
-                kind: ExternalTypeRequestKind.Value,
-                identifierLiteral: literal,
-            })
+            Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&
+            (key === undefined ||
+                (!LibraryUtils.hasDefinition(validationSettings.library, key) &&
+                    !validationSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(key))))
         ) {
             const scopeItemByKey: Inspection.ScopeMap<Inspection.TScopeItem> = nodeScope.scopeItemByKey;
 
@@ -186,8 +190,9 @@ function findUnknownIdentifiers(
             let suggestion: string | undefined = suggestionsByLiteral.get(literal);
 
             if (!suggestionsByLiteral.has(literal)) {
-                const normalizedLiteral: string = literal.toLowerCase();
-                let libraryResult: [number, string] | undefined = libraryResultByLiteral.get(normalizedLiteral);
+                const libraryMatchText: string = key ?? literal;
+                const libraryMatchKey: string = libraryMatchText.toLowerCase();
+                let libraryResult: [number, string] | undefined = libraryResultByMatchKey.get(libraryMatchKey);
 
                 if (libraryResult === undefined) {
                     libraryOptions ??= prepareJaroWinklerOptions(libraryKeys);
@@ -196,26 +201,34 @@ function findUnknownIdentifiers(
                     libraryResult =
                         libraryOptions.length === 0
                             ? [0, ""]
-                            : calculateJaroWinklersWithPreparedOptions(literal, libraryOptions);
+                            : calculateJaroWinklersWithPreparedOptions(libraryMatchText, libraryOptions);
 
-                    libraryResultByLiteral.set(normalizedLiteral, libraryResult);
+                    libraryResultByMatchKey.set(libraryMatchKey, libraryResult);
                 }
 
-                suggestion = findJaroWinklerSuggestionWithBaseline(
-                    literal,
-                    Inspection.ScopeBindingsUtils.scopeMapKeys(scopeItemByKey),
+                const [libraryScore, libraryKey]: [number, string] = libraryResult;
+
+                const match: string | undefined = findJaroWinklerSuggestionWithBaseline(
+                    key !== undefined && parsed.isInclusive ? `@${key}` : libraryMatchText,
+                    scopeSuggestionOptions(scopeItemByKey, parsed.isInclusive),
                     normalizedLocalIdentifierByValue,
-                    libraryResult,
+                    libraryScore,
                     JaroWinklerSuggestionThreshold,
                     scoreCache,
                 );
+
+                if (match !== undefined) {
+                    suggestion = formatScopeSuggestion(scopeItemByKey, match, parsed.isInclusive);
+                } else if (libraryScore > JaroWinklerSuggestionThreshold) {
+                    suggestion = IdentifierUtils.formatReference(libraryKey);
+                }
 
                 suggestionsByLiteral.set(literal, suggestion);
             }
 
             unknownIdentifiers.push({
                 identifier,
-                literal,
+                parsed,
                 suggestion,
             });
         }
@@ -224,6 +237,32 @@ function findUnknownIdentifiers(
     trace.exit();
 
     return unknownIdentifiers;
+}
+
+function* scopeSuggestionOptions(
+    scope: Inspection.ScopeMap<Inspection.TScopeItem>,
+    inclusive: boolean,
+): IterableIterator<string> {
+    for (const [key] of Inspection.ScopeUtils.scopeSuggestionEntries(scope, inclusive)) {
+        yield inclusive ? `@${key}` : key;
+    }
+}
+
+function formatScopeSuggestion(
+    scope: Inspection.ScopeMap<Inspection.TScopeItem>,
+    match: string,
+    inclusive: boolean,
+): string {
+    const normalizedKey: string = inclusive ? match.slice(1) : match;
+
+    const ordinaryItem: Inspection.TScopeItem | undefined = inclusive
+        ? undefined
+        : Inspection.ScopeBindingsUtils.scopeMapGetKey(scope, normalizedKey);
+
+    const item: Inspection.TScopeItem =
+        ordinaryItem ?? Assert.asDefined(Inspection.ScopeBindingsUtils.scopeMapGetKey(scope, normalizedKey, true));
+
+    return Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, ordinaryItem === undefined);
 }
 
 function unknownIdentifiersToDiagnostics(
@@ -236,7 +275,7 @@ function unknownIdentifiersToDiagnostics(
         code: DiagnosticErrorCode.UnknownIdentifier,
         message: Localization.error_validation_unknownIdentifier(
             templates,
-            unknownIdentifier.literal,
+            unknownIdentifier.parsed.sourceSpelling,
             unknownIdentifier.suggestion,
         ),
         range: PositionUtils.rangeFromTokenRange(unknownIdentifier.identifier.tokenRange),

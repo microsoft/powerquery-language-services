@@ -104,19 +104,20 @@ export function calculateJaroWinklersWithPreparedOptions(
     return [bestScore, bestOption];
 }
 
+// Returns the first highest-scoring option at or above the baseline and strictly above the threshold.
 export function findJaroWinklerSuggestionWithBaseline(
     source: string,
     options: Iterable<string>,
     normalizedByValue: Map<string, string>,
-    baseline: [number, string],
+    baselineScore: number,
     threshold: number,
     scoreCache?: JaroWinklerScoreCache,
 ): string | undefined {
     const normalizedSource: string = getOrCreateNormalized(source, normalizedByValue);
     let shorterMatches: Uint8Array = new Uint8Array(normalizedSource.length);
     let longerMatches: Uint8Array = new Uint8Array(normalizedSource.length);
-    let [bestScore, bestOption]: [number, string] = baseline;
-    let bestIsLocal: boolean = false;
+    let bestScore: number = baselineScore;
+    let bestOption: string | undefined;
 
     for (const option of options) {
         const normalizedOption: string = getOrCreateNormalized(option, normalizedByValue);
@@ -125,7 +126,7 @@ export function findJaroWinklerSuggestionWithBaseline(
         if (currentScore === undefined) {
             const maximumScore: number = maximumJaroWinklerScore(normalizedSource, normalizedOption);
 
-            if (bestScore > threshold ? maximumScore < bestScore : maximumScore <= threshold) {
+            if (maximumScore < bestScore || maximumScore <= threshold) {
                 continue;
             }
 
@@ -146,14 +147,16 @@ export function findJaroWinklerSuggestionWithBaseline(
             scoreCache?.set(normalizedSource, normalizedOption, currentScore);
         }
 
-        if (currentScore > bestScore || (!bestIsLocal && currentScore === bestScore)) {
+        if (
+            currentScore > threshold &&
+            (currentScore > bestScore || (bestOption === undefined && currentScore === bestScore))
+        ) {
             bestScore = currentScore;
             bestOption = option;
-            bestIsLocal = true;
         }
     }
 
-    return bestScore > threshold ? bestOption : undefined;
+    return bestOption;
 }
 
 function calculateJaroWinklerForNormalized(
@@ -166,7 +169,7 @@ function calculateJaroWinklerForNormalized(
     const longer: string = normalizedLeft.length < normalizedRight.length ? normalizedRight : normalizedLeft;
     let jaroScore: number = calculateJaroForNormalized(shorter, longer, shorterMatches, longerMatches);
 
-    if (jaroScore <= WinklerScoreThreshold) {
+    if (jaroScore === 1 || jaroScore <= WinklerScoreThreshold) {
         return jaroScore;
     }
 
@@ -228,6 +231,10 @@ function calculateJaroForNormalized(
     reusableShorterMatches?: Uint8Array,
     reusableLongerMatches?: Uint8Array,
 ): number {
+    if (shorter === longer) {
+        return 1;
+    }
+
     const shorterLength: number = shorter.length;
     const longerLength: number = longer.length;
     // When trying to find similar characters limit the search to a window based on longer's length.
@@ -305,6 +312,10 @@ function getOrCreateNormalized(value: string, normalizedByValue: Map<string, str
 }
 
 function maximumJaroWinklerScore(normalizedLeft: string, normalizedRight: string): number {
+    if (normalizedLeft === normalizedRight) {
+        return 1;
+    }
+
     const shorter: string = normalizedLeft.length < normalizedRight.length ? normalizedLeft : normalizedRight;
     const longer: string = normalizedLeft.length < normalizedRight.length ? normalizedRight : normalizedLeft;
 

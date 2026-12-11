@@ -3,13 +3,14 @@
 
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { DocumentSymbol, SymbolKind } from "vscode-languageserver-types";
 
 import { Inspection, PositionUtils } from ".";
 import { InspectionSettings, TypeStrategy } from "./inspectionSettings";
 import { AutocompleteItemProviderContext } from "./providers/commonTypes";
 import { AutocompleteItemUtils } from "./inspection/autocomplete";
+import { calculateJaroWinkler } from "./jaroWinkler";
 import { Library } from "./library";
 
 /** Creates a InspectionSettings instance by:
@@ -40,23 +41,36 @@ export async function getAutocompleteItemsFromScope(
 
     const nodeScope: Inspection.NodeScope = triedNodeScope.value;
 
-    const scopeTypeByKey: Inspection.ScopeTypeByKey = ResultUtils.isOk(triedScopeType)
+    const scopeTypeByKey: Inspection.ScopeTypeByKey | undefined = ResultUtils.isOk(triedScopeType)
         ? triedScopeType.value
-        : Inspection.ScopeUtils.emptyScopeTypeByKey();
+        : undefined;
 
     const result: Inspection.AutocompleteItem[] = [];
 
-    for (const [label, scopeItem] of Inspection.ScopeBindingsUtils.scopeMapEntries(nodeScope.scopeItemByKey)) {
-        // Resolve sequentially because aliases share the type inspector's cycle-detection state.
-        const scopeItemType: Type.TPowerQueryType =
+    const inclusive: boolean = context.isInclusiveIdentifier ?? false;
+
+    const matchText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+        context.text || undefined,
+        ParsedIdentifier.IdentifierContext.Reference,
+    );
+
+    for (const [normalizedKey, item] of Inspection.ScopeUtils.scopeSuggestionEntries(
+        nodeScope.scopeItemByKey,
+        inclusive,
+    )) {
+        const useInclusiveLookup: boolean = inclusive || item.isRecursive;
+
+        const scopeItemType: Type.TPowerQueryType | undefined =
+            scopeTypeByKey &&
             // eslint-disable-next-line no-await-in-loop
-            (await Inspection.ScopeUtils.resolveType(scopeTypeByKey, label)) ?? Type.UnknownInstance;
+            (await Inspection.ScopeUtils.resolveTypeByKey(scopeTypeByKey, normalizedKey, useInclusiveLookup));
 
         const autocompleteItem: Inspection.AutocompleteItem | undefined = AutocompleteItemUtils.fromScopeItem(
-            label,
-            scopeItem,
-            scopeItemType,
-            context,
+            Inspection.ScopeUtils.scopeItemReferenceSpelling({ normalizedKey, item }, useInclusiveLookup),
+            item,
+            scopeItemType ?? Type.UnknownInstance,
+            context.range,
+            matchText === undefined ? 1 : calculateJaroWinkler(normalizedKey, matchText),
         );
 
         if (autocompleteItem) {

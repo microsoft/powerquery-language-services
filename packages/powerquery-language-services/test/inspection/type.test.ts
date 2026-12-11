@@ -141,7 +141,7 @@ describe(`Inspection - Type`, () => {
         fields: ReadonlyArray<[string, Type.TPowerQueryType]>,
         rows?: ReadonlyArray<Type.UnorderedFields>,
     ): Type.DefinedTable {
-        return TypeUtils.definedTable(false, new PQP.OrderedMap(fields), rows);
+        return TypeUtils.definedTable(false, new PQP.OrderedMap(definedRow(fields)), rows);
     }
 
     function openDefinedTable(
@@ -152,14 +152,14 @@ describe(`Inspection - Type`, () => {
             kind: Type.TypeKind.Table,
             extendedKind: Type.ExtendedTypeKind.DefinedTable,
             isNullable: false,
-            fields: new PQP.OrderedMap(fields),
+            fields: new PQP.OrderedMap(definedRow(fields)),
             isOpen: true,
             rows,
         };
     }
 
     function definedRow(fields: ReadonlyArray<[string, Type.TPowerQueryType]>): Type.UnorderedFields {
-        return new Map(fields);
+        return new Map(fields.map(([name, type]: [string, Type.TPowerQueryType]) => [name, { type }]));
     }
 
     function definedRecord(fields: ReadonlyArray<[string, Type.TPowerQueryType]>): Type.DefinedRecord {
@@ -546,9 +546,8 @@ describe(`Inspection - Type`, () => {
                     textWithPipe: `(foo as number, bar as nullable number) => foo + bar|`,
                     expected: new Map([
                         [`foo`, Type.NumberInstance],
-                        [`#"foo"`, Type.NumberInstance],
+
                         [`bar`, Type.NullableNumberInstance],
-                        [`#"bar"`, Type.NullableNumberInstance],
                     ]),
                 }));
         });
@@ -659,7 +658,7 @@ describe(`Inspection - Type`, () => {
                                 1,
                                 TypeUtils.definedTable(
                                     false,
-                                    new PQP.OrderedMap([[`foo`, TypeUtils.numberLiteral(false, 1)]]),
+                                    new PQP.OrderedMap([[`foo`, { type: TypeUtils.numberLiteral(false, 1) }]]),
                                     [definedRow([[`foo`, TypeUtils.numberLiteral(false, 1)]])],
                                 ),
                             ],
@@ -745,7 +744,7 @@ describe(`Inspection - Type`, () => {
                     expected: definedTable([[`Name`, Type.TextInstance]]),
                 }));
 
-            it(`unescapes literal column names`, async () =>
+            it(`stores literal column names as decoded names`, async () =>
                 await assertEqualRootType({
                     text: `#table({"Display ""Name"""}, {})`,
                     expected: definedTable([[`Display "Name"`, Type.AnyInstance]], []),
@@ -1266,7 +1265,7 @@ describe(`Inspection - Type`, () => {
                 it(`projects an escaped field ${declaration} through ${projection}`, async () =>
                     await assertEqualRootType({
                         text: `[${declaration} = 1][[${projection}]]`,
-                        expected: definedRecord([['#"A-B"', TypeUtils.numberLiteral(false, 1)]]),
+                        expected: definedRecord([["A-B", TypeUtils.numberLiteral(false, 1)]]),
                     }));
             }
 
@@ -1286,7 +1285,7 @@ describe(`Inspection - Type`, () => {
                     text: `[a = 1][[a]]`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([[`a`, TypeUtils.numberLiteral(false, `1`)]]),
+                        new Map([[`a`, { type: TypeUtils.numberLiteral(false, `1`) }]]),
                         false,
                     ),
                 }));
@@ -1306,13 +1305,13 @@ describe(`Inspection - Type`, () => {
             it(`projects from a primitive record`, async () =>
                 await assertFunctionReturnType({
                     text: `(x as record) => x[[a]]`,
-                    expected: TypeUtils.definedRecord(false, new Map([[`a`, Type.AnyInstance]]), false),
+                    expected: TypeUtils.definedRecord(false, new Map([[`a`, { type: Type.AnyInstance }]]), false),
                 }));
 
             it(`optionally projects from a primitive record`, async () =>
                 await assertFunctionReturnType({
                     text: `(x as record) => x[[a]]?`,
-                    expected: TypeUtils.definedRecord(false, new Map([[`a`, Type.AnyInstance]]), false),
+                    expected: TypeUtils.definedRecord(false, new Map([[`a`, { type: Type.AnyInstance }]]), false),
                 }));
 
             it(`(each [[foo]])([foo = "bar"])`, async () =>
@@ -1324,13 +1323,13 @@ describe(`Inspection - Type`, () => {
             it(`(each [[foo]])([foo = "bar", spam = "eggs"])`, async () => {
                 const expression: string = `(each [[foo]])([foo = "bar", spam = "eggs"])`;
 
-                const expectedFields: Map<string, Type.TPowerQueryType> = new Map([
-                    [`foo`, TypeUtils.textLiteral(false, `"bar"`)],
+                const expectedFields: Type.UnorderedFields = new Map([
+                    [`foo`, { type: TypeUtils.textLiteral(false, `"bar"`) }],
                 ]);
 
                 const eachScope: Type.TPowerQueryType = TypeUtils.definedRecord(
                     false,
-                    new Map([...expectedFields.entries(), [`spam`, TypeUtils.textLiteral(false, `"eggs"`)]]),
+                    new Map([...expectedFields.entries(), [`spam`, { type: TypeUtils.textLiteral(false, `"eggs"`) }]]),
                     false,
                 );
 
@@ -1379,6 +1378,37 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            for (const [selector, value] of [
+                ["a", 1],
+                ['#"a"', 1],
+                ['#"#""a"""', 2],
+            ] as const) {
+                it(`selects the column named by ${selector} rather than the selector spelling`, async () => {
+                    await assertEqualRootType({
+                        text: `#table({"a", "#""a"""}, {{1, 2}})[${selector}]`,
+                        expected: TypeUtils.definedList(false, [TypeUtils.numberLiteral(false, value)]),
+                    });
+                });
+            }
+
+            it("reads projected table rows using the stored column key", async () => {
+                await assertEqualRootType({
+                    text: '#table({"A-B"}, {{1}})[[#"A-B"]][#"A-B"]',
+                    expected: TypeUtils.definedList(false, [TypeUtils.numberLiteral(false, 1)]),
+                });
+            });
+
+            it("retains known fields without claiming a complete shape for a malformed name", async () => {
+                await assertEqualRootType({
+                    text: '[#"A#(bad)" = 1, OK = 2]',
+                    expected: TypeUtils.definedRecord(
+                        false,
+                        definedRow([["OK", TypeUtils.numberLiteral(false, 2)]]),
+                        true,
+                    ),
+                });
+            });
+
             it(`selects a table column as an exact list in row order`, async () =>
                 await assertEqualRootType({
                     text: `#table(type table [A = number, B = text], {{1, "x"}, {2, "y"}})[A]`,
@@ -1516,7 +1546,7 @@ describe(`Inspection - Type`, () => {
 
                 const eachScope: Type.TPowerQueryType = TypeUtils.definedRecord(
                     false,
-                    new Map([[`foo`, expected]]),
+                    new Map([[`foo`, { type: expected }]]),
                     false,
                 );
 
@@ -2404,28 +2434,19 @@ describe(`Inspection - Type`, () => {
             it(`(foo as number) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(foo as number) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NumberInstance],
-                        [`#"foo"`, Type.NumberInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NumberInstance]]),
                 }));
 
             it(`(optional foo as number) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(optional foo as number) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NullableNumberInstance],
-                        [`#"foo"`, Type.NullableNumberInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NullableNumberInstance]]),
                 }));
 
             it(`(foo) => foo|`, async () =>
                 await assertEqualScopeType({
                     textWithPipe: `(foo) => foo|`,
-                    expected: new Map([
-                        [`foo`, Type.NullableAnyInstance],
-                        [`#"foo"`, Type.NullableAnyInstance],
-                    ]),
+                    expected: new Map([[`foo`, Type.NullableAnyInstance]]),
                 }));
         });
 
@@ -2436,10 +2457,10 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.definedRecord(
                         false,
                         new Map([
-                            [`foo`, TypeUtils.numberLiteral(false, `1`)],
-                            [`bar`, TypeUtils.numberLiteral(false, `2`)],
-                            [`with space`, TypeUtils.numberLiteral(false, `3`)],
-                            [`unneeded quoted`, TypeUtils.numberLiteral(false, `4`)],
+                            [`foo`, { type: TypeUtils.numberLiteral(false, `1`) }],
+                            [`bar`, { type: TypeUtils.numberLiteral(false, `2`) }],
+                            [`with space`, { type: TypeUtils.numberLiteral(false, `3`) }],
+                            [`unneeded quoted`, { type: TypeUtils.numberLiteral(false, `4`) }],
                         ]),
                         false,
                     ),
@@ -2450,7 +2471,7 @@ describe(`Inspection - Type`, () => {
                     text: `[] & [bar = 2]`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([["bar", TypeUtils.numberLiteral(false, "2")]]),
+                        new Map([["bar", { type: TypeUtils.numberLiteral(false, "2") }]]),
                         false,
                     ),
                     settings: ExtendedInspectionSettings,
@@ -2461,7 +2482,7 @@ describe(`Inspection - Type`, () => {
                     text: `[foo = 1] & []`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([[`foo`, TypeUtils.numberLiteral(false, `1`)]]),
+                        new Map([[`foo`, { type: TypeUtils.numberLiteral(false, `1`) }]]),
                         false,
                     ),
                 });
@@ -2472,7 +2493,7 @@ describe(`Inspection - Type`, () => {
                     text: `[foo = 1] & [foo = ""]`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([[`foo`, TypeUtils.textLiteral(false, `""`)]]),
+                        new Map([[`foo`, { type: TypeUtils.textLiteral(false, `""`) }]]),
                         false,
                     ),
                 }));
@@ -2482,7 +2503,7 @@ describe(`Inspection - Type`, () => {
                     text: `(r as record) => r & [foo = 1]`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([[`foo`, TypeUtils.numberLiteral(false, `1`)]]),
+                        new Map([[`foo`, { type: TypeUtils.numberLiteral(false, `1`) }]]),
                         true,
                     ),
                 }));
@@ -2504,13 +2525,13 @@ describe(`Inspection - Type`, () => {
             it(`type [foo]`, async () =>
                 await assertEqualRootType({
                     text: `type [foo]`,
-                    expected: TypeUtils.recordType(false, new Map([[`foo`, Type.AnyInstance]]), false),
+                    expected: TypeUtils.recordType(false, new Map([[`foo`, { type: Type.AnyInstance }]]), false),
                 }));
 
             it(`type [foo, ...]`, async () =>
                 await assertEqualRootType({
                     text: `type [foo, ...]`,
-                    expected: TypeUtils.recordType(false, new Map([[`foo`, Type.AnyInstance]]), true),
+                    expected: TypeUtils.recordType(false, new Map([[`foo`, { type: Type.AnyInstance }]]), true),
                 }));
 
             it(`type [foo = number, bar = nullable text]`, async () => {
@@ -2518,9 +2539,9 @@ describe(`Inspection - Type`, () => {
                     text: `type [foo = number, bar = nullable text]`,
                     expected: TypeUtils.recordType(
                         false,
-                        new Map<string, Type.TPrimitiveType>([
-                            [`foo`, Type.NumberInstance],
-                            [`bar`, Type.NullableTextInstance],
+                        new Map<string, Type.Field>([
+                            [`foo`, { type: Type.NumberInstance }],
+                            [`bar`, { type: Type.NullableTextInstance }],
                         ]),
                         false,
                     ),
@@ -2626,7 +2647,7 @@ describe(`Inspection - Type`, () => {
                     await assertEqualRootType({
                         text: `let f = (x as any) => x[[foo]] in f([foo = 1])`,
                         expected: anyUnion([
-                            TypeUtils.definedRecord(false, new Map([[`foo`, Type.AnyInstance]]), false),
+                            TypeUtils.definedRecord(false, new Map([[`foo`, { type: Type.AnyInstance }]]), false),
                             definedTable([[`foo`, Type.AnyInstance]]),
                         ]),
                     }));
@@ -2651,7 +2672,7 @@ describe(`Inspection - Type`, () => {
                     text: `let foo = 1 in [foo = foo]`,
                     expected: TypeUtils.definedRecord(
                         false,
-                        new Map([[`foo`, TypeUtils.numberLiteral(false, `1`)]]),
+                        new Map([[`foo`, { type: TypeUtils.numberLiteral(false, `1`) }]]),
                         false,
                     ),
                 }));
@@ -2662,8 +2683,8 @@ describe(`Inspection - Type`, () => {
                     expected: TypeUtils.definedRecord(
                         false,
                         new Map([
-                            [`foo`, TypeUtils.numberLiteral(false, 1)],
-                            [`bar`, TypeUtils.numberLiteral(false, 1)],
+                            [`foo`, { type: TypeUtils.numberLiteral(false, 1) }],
+                            [`bar`, { type: TypeUtils.numberLiteral(false, 1) }],
                         ]),
                         false,
                     ),
@@ -2687,8 +2708,8 @@ describe(`Inspection - Type`, () => {
                 const expected: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
                     new Map([
-                        [`outer`, TypeUtils.numberLiteral(false, 2)],
-                        [`inner`, TypeUtils.numberLiteral(false, 2)],
+                        [`outer`, { type: TypeUtils.numberLiteral(false, 2) }],
+                        [`inner`, { type: TypeUtils.numberLiteral(false, 2) }],
                     ]),
                     false,
                 );
@@ -2704,7 +2725,7 @@ describe(`Inspection - Type`, () => {
             it(`type table [foo]`, async () =>
                 await assertEqualRootType({
                     text: `type table [foo]`,
-                    expected: TypeUtils.tableType(false, new Map([[`foo`, Type.AnyInstance]]), false),
+                    expected: TypeUtils.tableType(false, new Map([[`foo`, { type: Type.AnyInstance }]]), false),
                 }));
 
             it(`type table [foo = number, bar = nullable text]`, async () =>
@@ -2712,9 +2733,9 @@ describe(`Inspection - Type`, () => {
                     text: `type table [foo = number, bar = nullable text]`,
                     expected: TypeUtils.tableType(
                         false,
-                        new Map<string, Type.TPrimitiveType>([
-                            [`foo`, Type.NumberInstance],
-                            [`bar`, Type.NullableTextInstance],
+                        new Map<string, Type.Field>([
+                            [`foo`, { type: Type.NumberInstance }],
+                            [`bar`, { type: Type.NullableTextInstance }],
                         ]),
                         false,
                     ),

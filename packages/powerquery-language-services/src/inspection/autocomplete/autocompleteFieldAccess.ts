@@ -12,16 +12,21 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
-import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    ParsedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position, Range } from "vscode-languageserver-types";
 import { Token, TokenKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/token";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { ActiveNode, ActiveNodeUtils, TActiveNode } from "../activeNode";
 import { AutocompleteFieldAccess, InspectedFieldAccess, TriedAutocompleteFieldAccess } from "./commonTypes";
+import { AutocompleteItem, AutocompleteItemUtils } from "./autocompleteItem";
 import { AutocompleteTraceConstant, calculateJaroWinkler, CompletionItemKind, PositionUtils, TextEdit } from "../..";
 import { TriedType, tryType } from "../type";
-import { AutocompleteItem } from "./autocompleteItem";
 import { InspectionSettings } from "../../inspectionSettings";
 import { TypeCache } from "../typeCache";
 
@@ -82,12 +87,6 @@ export async function tryAutocompleteFieldAccess(
     return result;
 }
 
-const AllowedExtendedTypeKindsForFieldEntries: ReadonlyArray<Type.ExtendedTypeKind> = [
-    Type.ExtendedTypeKind.AnyUnion,
-    Type.ExtendedTypeKind.DefinedRecord,
-    Type.ExtendedTypeKind.DefinedTable,
-];
-
 async function autocompleteFieldAccess(
     settings: InspectionSettings,
     parseState: PQP.Parser.ParseState,
@@ -125,7 +124,7 @@ async function autocompleteFieldAccess(
     const fieldType: Type.TPowerQueryType = triedFieldType.value;
 
     // We can only autocomplete a field access if we know what fields are present.
-    const fieldEntries: ReadonlyArray<[string, Type.TPowerQueryType]> = fieldEntriesFromFieldType(fieldType);
+    const fieldEntries: ReadonlyArray<[string, Type.Field]> = [...fieldEntriesFromFieldType(fieldType)];
 
     if (fieldEntries.length === 0) {
         return undefined;
@@ -140,34 +139,27 @@ async function autocompleteFieldAccess(
 }
 
 function createAutocompleteItems(
-    fieldEntries: ReadonlyArray<[string, Type.TPowerQueryType]>,
+    fieldEntries: ReadonlyArray<[string, Type.Field]>,
     inspectedFieldAccess: InspectedFieldAccess,
 ): ReadonlyArray<AutocompleteItem> {
-    const autocompleteItems: AutocompleteItem[] = [];
     const { textUnderPosition, textEditRange }: InspectedFieldAccess = inspectedFieldAccess;
 
-    for (const [label, powerQueryType] of fieldEntries) {
-        autocompleteItems.push(createAutocompleteItem(label, powerQueryType, textUnderPosition, textEditRange));
-    }
+    const matchText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+        textUnderPosition,
+        ParsedIdentifier.IdentifierContext.FieldName,
+    );
 
-    return autocompleteItems;
-}
+    return fieldEntries.map(([key, field]: [string, Type.Field]) => {
+        const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
 
-function createAutocompleteItem(
-    label: string,
-    powerQueryType: Type.TPowerQueryType,
-    textUnderPosition: string | undefined,
-    textEditRange: Range | undefined,
-): AutocompleteItem {
-    const jaroWinklerScore: number = textUnderPosition ? calculateJaroWinkler(label, textUnderPosition) : 1;
-
-    return {
-        jaroWinklerScore,
-        kind: CompletionItemKind.Field,
-        label: IdentifierUtils.assertNormalizedIdentifier(label, { allowGeneralizedIdentifier: true }),
-        powerQueryType,
-        textEdit: textEditRange ? TextEdit.replace(textEditRange, label) : undefined,
-    };
+        return {
+            jaroWinklerScore: matchText === undefined ? 1 : calculateJaroWinkler(key, matchText),
+            kind: CompletionItemKind.Field,
+            label: spelling,
+            powerQueryType: field.type,
+            textEdit: textEditRange ? TextEdit.replace(textEditRange, spelling) : undefined,
+        };
+    });
 }
 
 function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFieldAccess {
@@ -179,31 +171,18 @@ function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFie
     };
 }
 
-function fieldEntriesFromFieldType(type: Type.TPowerQueryType): ReadonlyArray<[string, Type.TPowerQueryType]> {
-    const fields: [string, Type.TPowerQueryType][] = [];
-    appendFieldEntriesFromFieldType(type, fields);
-
-    return fields;
-}
-
-function appendFieldEntriesFromFieldType(type: Type.TPowerQueryType, fields: [string, Type.TPowerQueryType][]): void {
+function* fieldEntriesFromFieldType(type: Type.TPowerQueryType): IterableIterator<[string, Type.Field]> {
     switch (type.extendedKind) {
-        case Type.ExtendedTypeKind.AnyUnion: {
-            for (const field of type.unionedTypePairs) {
-                if (field.extendedKind && AllowedExtendedTypeKindsForFieldEntries.includes(field.extendedKind)) {
-                    appendFieldEntriesFromFieldType(field, fields);
-                }
+        case Type.ExtendedTypeKind.AnyUnion:
+            for (const member of type.unionedTypePairs) {
+                yield* fieldEntriesFromFieldType(member);
             }
 
             break;
-        }
 
         case Type.ExtendedTypeKind.DefinedRecord:
         case Type.ExtendedTypeKind.DefinedTable:
-            for (const field of type.fields.entries()) {
-                fields.push(field);
-            }
-
+            yield* type.fields.entries();
             break;
 
         default:

@@ -170,7 +170,7 @@ export function isEqualDefinedRecord(left: Type.DefinedRecord, right: Type.Defin
         left === right ||
         (left.isNullable === right.isNullable &&
             left.isOpen === right.isOpen &&
-            MapUtils.isEqualMap<string, Type.TPowerQueryType>(left.fields, right.fields, isEqualType))
+            MapUtils.isEqualMap(left.fields, right.fields, isEqualField))
     );
 }
 
@@ -179,7 +179,7 @@ export function isEqualDefinedTable(left: Type.DefinedTable, right: Type.Defined
         left === right ||
         (left.isNullable === right.isNullable &&
             left.isOpen === right.isOpen &&
-            MapUtils.isEqualMap<string, Type.TPowerQueryType>(left.fields, right.fields, isEqualType) &&
+            MapUtils.isEqualMap(left.fields, right.fields, isEqualField) &&
             isEqualDefinedTableRows(left.rows, right.rows))
     );
 }
@@ -196,7 +196,7 @@ function isEqualDefinedTableRows(
 
     return ArrayUtils.all(
         left.map((leftRow: Type.UnorderedFields, index: number) =>
-            MapUtils.isEqualMap<string, Type.TPowerQueryType>(leftRow, ArrayUtils.assertGet(right, index), isEqualType),
+            MapUtils.isEqualMap(leftRow, ArrayUtils.assertGet(right, index), isEqualField),
         ),
     );
 }
@@ -221,14 +221,18 @@ export function isEqualFieldSpecificationList(
     }
 
     for (const [key, leftValue] of left.fields.entries()) {
-        const rightValue: Type.TPowerQueryType | undefined = right.fields.get(key);
+        const rightValue: Type.Field | undefined = right.fields.get(key);
 
-        if (rightValue === undefined || !isEqualType(leftValue, rightValue)) {
+        if (rightValue === undefined || !isEqualField(leftValue, rightValue)) {
             return false;
         }
     }
 
     return true;
+}
+
+function isEqualField(left: Type.Field, right: Type.Field): boolean {
+    return isEqualType(left.type, right.type);
 }
 
 export function isEqualFunctionParameters(

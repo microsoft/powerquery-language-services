@@ -102,14 +102,13 @@ function definedTableFields(columnsType: Type.TPowerQueryType): Type.OrderedFiel
         }
 
         // Convert the quoted M text literal to its unescaped column name.
-        const fieldName: string = TextUtils.unescape(element.literal.slice(1, -1));
+        const fieldName: string | undefined = TextUtils.unescape(element.literal.slice(1, -1));
 
-        // '#table({"Name", "Name"}, {})'
-        if (fields.has(fieldName)) {
+        if (fieldName === undefined || fields.has(fieldName)) {
             return undefined;
         }
 
-        fields.set(fieldName, Type.AnyInstance);
+        fields.set(fieldName, { type: Type.AnyInstance });
     }
 
     return fields;
@@ -140,18 +139,18 @@ function definedTableRows(
 
         const row: Type.UnorderedFields = new Map();
 
-        for (const [index, [fieldName, fieldType]] of [...fields].entries()) {
+        for (const [index, [fieldName, field]] of [...fields].entries()) {
             const valueType: Type.TPowerQueryType = Assert.asDefined(rowType.elements[index]);
 
             // '#table(type table [Value = number], {{"text"}})'
             if (
                 validateRowTypes &&
-                TypeUtils.isCompatible(valueType, fieldType, state.traceManager, correlationId) !== true
+                TypeUtils.isCompatible(valueType, field.type, state.traceManager, correlationId) !== true
             ) {
                 return undefined;
             }
 
-            row.set(fieldName, valueType);
+            row.set(fieldName, { ...field, type: valueType });
         }
 
         rows.push(row);

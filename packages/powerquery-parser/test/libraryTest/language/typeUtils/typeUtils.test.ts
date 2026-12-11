@@ -314,17 +314,19 @@ describe(`TypeUtils`, () => {
     });
 
     describe(`definedTable`, () => {
-        const fields: Type.OrderedFields = new OrderedMap<string, Type.TPowerQueryType>([
-            ["Name", Type.TextInstance],
-            ["Value", Type.NumberInstance],
+        const fields: Type.OrderedFields = new OrderedMap<string, Type.Field>([
+            ["Name", { type: Type.TextInstance }],
+            ["Value", { type: Type.NumberInstance }],
         ]);
 
         function row(entries: ReadonlyArray<[string, Type.TPowerQueryType]>): Type.UnorderedFields {
-            return new Map<string, Type.TPowerQueryType>(entries);
+            return new Map(entries.map(([name, type]: [string, Type.TPowerQueryType]) => [name, { type }]));
         }
 
         it(`accepts null for a nullable column`, () => {
-            const nullableFields: Type.OrderedFields = new OrderedMap([["Value", Type.NullableNumberInstance]]);
+            const nullableFields: Type.OrderedFields = new OrderedMap([
+                ["Value", { type: Type.NullableNumberInstance }],
+            ]);
 
             expect(() =>
                 TypeUtils.definedTable(false, nullableFields, [row([["Value", Type.NullInstance]])]),
@@ -333,14 +335,14 @@ describe(`TypeUtils`, () => {
 
         it(`accepts a union-valued row field under the same union column`, () => {
             const union: Type.TPowerQueryType = noopCreateAnyUnion([Type.NumberInstance, Type.TextInstance]);
-            const unionFields: Type.OrderedFields = new OrderedMap([["Value", union]]);
+            const unionFields: Type.OrderedFields = new OrderedMap([["Value", { type: union }]]);
 
             expect(() => TypeUtils.definedTable(false, unionFields, [row([["Value", union]])])).not.to.throw();
         });
 
         it(`rejects a union-valued row field when only one alternative fits the column`, () => {
             const union: Type.TPowerQueryType = noopCreateAnyUnion([Type.NumberInstance, Type.TextInstance]);
-            const numberFields: Type.OrderedFields = new OrderedMap([["Value", Type.NumberInstance]]);
+            const numberFields: Type.OrderedFields = new OrderedMap([["Value", { type: Type.NumberInstance }]]);
 
             expect(() => TypeUtils.definedTable(false, numberFields, [row([["Value", union]])])).to.throw(
                 `row field type is incompatible with table field type`,
@@ -349,7 +351,7 @@ describe(`TypeUtils`, () => {
 
         for (const columnType of [Type.DateInstance, Type.NullableDateInstance]) {
             it(`accepts a date row for a ${noopNameOf(columnType)} column`, () => {
-                const dateFields: Type.OrderedFields = new OrderedMap([["D", columnType]]);
+                const dateFields: Type.OrderedFields = new OrderedMap([["D", { type: columnType }]]);
                 const rows: ReadonlyArray<Type.UnorderedFields> = [row([["D", Type.DateInstance]])];
 
                 expect(() => TypeUtils.definedTable(false, dateFields, rows)).not.to.throw();
