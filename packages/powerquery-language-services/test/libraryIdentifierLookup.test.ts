@@ -394,6 +394,27 @@ describe("Library identifier lookup", () => {
         );
     });
 
+    it("scores escaped library references by their decoded names", async () => {
+        const diagnostics: Diagnostic[] = await TestUtils.assertValidateDiagnostics({
+            text: '#"List#(002E)Counx"',
+            analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
+            validationSettings: TestConstants.StandardLibraryValidateAllSettings,
+        });
+
+        expect(diagnostics.map((diagnostic: Diagnostic) => diagnostic.message)).to.deep.equal([
+            `Cannot find the name '#"List#(002E)Counx"', did you mean 'List.Count'?`,
+        ]);
+
+        const items: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
+            textWithPipe: '#"List#(002E)Cou|nt"',
+            analysisSettings: TestConstants.StandardLibraryAnalysisSettings,
+        });
+
+        expect(
+            items?.find((item: Inspection.AutocompleteItem) => item.label === "List.Count")?.jaroWinklerScore,
+        ).to.equal(1);
+    });
+
     it("renders normalized library keys as M references in completions", async () => {
         const library: Library.ILibrary = createLibrary(
             new Map([["Sales Report", numberDefinition]]),

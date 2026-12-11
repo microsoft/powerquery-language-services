@@ -108,6 +108,22 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
             expect(ResultUtils.assertOk(await analysis.getDefinition(position))).to.have.lengthOf(1);
         });
 
+        it("quotes a type field renamed to optional", async () => {
+            const textWithPipe: string = "type [o|ld = number]";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "optional",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+            expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                'type [#"optional" = number]',
+            );
+        });
+
         for (const [description, textWithPipe, scopeResolution] of [
             ["the selected reference", "let x = 1 in x|", 1],
             ["a deeper reference to the selected declaration", "let x| = 1 in x + (((x)))", 5],

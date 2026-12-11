@@ -3,8 +3,8 @@
 
 import { Assert, CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Hover, MarkupKind, SignatureHelp, SignatureInformation } from "vscode-languageserver-types";
+import { ParsedIdentifier, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import {
     AutocompleteItemProviderContext,
@@ -48,7 +48,11 @@ export class LibraryProvider implements ILibraryProvider {
             }
 
             const autocompleteItems: Inspection.AutocompleteItem[] = [];
-            const contextText: string | undefined = context.text;
+
+            const contextText: string | undefined = AutocompleteItemUtils.identifierMatchText(
+                context.text,
+                ParsedIdentifier.IdentifierContext.Reference,
+            );
 
             for (const [label, definition] of this.library.libraryDefinitions.staticLibraryDefinitions.entries()) {
                 autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
@@ -85,7 +89,7 @@ export class LibraryProvider implements ILibraryProvider {
 
             const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
                 this.library,
-                identifierLiteral,
+                context.referenceSpelling,
             );
 
             if (definition === undefined) {

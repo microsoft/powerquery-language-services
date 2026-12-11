@@ -32,6 +32,7 @@ import type {
     DefinitionProviderContext,
     HoverProviderContext,
     IAutocompleteItemProvider,
+    IdentifierReference,
     ILibraryProvider,
     ILocalDocumentProvider,
     PartialSemanticToken,
@@ -477,99 +478,45 @@ export class AnalysisBase implements Analysis {
                 throw triedNodeScope.error;
             }
 
-            const leafIdentifier: TActiveLeafIdentifier = activeNode.inclusiveIdentifierUnderPosition;
+            const leaf: TActiveLeafIdentifier["node"] = activeNode.inclusiveIdentifierUnderPosition.node;
+
+            const selectedIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier =
+                leaf.kind === Ast.NodeKind.IdentifierExpression ? leaf.identifier : leaf;
+
+            const nodeIdMapCollection: NodeIdMap.Collection = parseState.contextState.nodeIdMapCollection;
             const scopeById: Inspection.ScopeById = this.typeCache.scopeById;
 
-            const identifiersToBeEdited: (Ast.Identifier | Ast.GeneralizedIdentifier)[] = [];
-            let valueCreator: Ast.Identifier | Ast.GeneralizedIdentifier | undefined = undefined;
+            let target: Ast.Identifier | Ast.GeneralizedIdentifier = selectedIdentifier;
 
-            if (leafIdentifier.node.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                valueCreator = leafIdentifier.node;
-            } else if (
-                (leafIdentifier.node.kind === Ast.NodeKind.Identifier ||
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression) &&
-                scopeById
+            if (
+                selectedIdentifier.kind === Ast.NodeKind.Identifier &&
+                selectedIdentifier.identifierContextKind === Ast.IdentifierContextKind.Value
             ) {
-                // need to find this key value and modify all referring it
-                const identifierExpression: Ast.Identifier =
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression
-                        ? leafIdentifier.node.identifier
-                        : leafIdentifier.node;
-
-                switch (identifierExpression.identifierContextKind) {
-                    case Ast.IdentifierContextKind.Key:
-                    case Ast.IdentifierContextKind.Parameter:
-                        // it is the identifier creating the value
-                        valueCreator = identifierExpression;
-                        break;
-
-                    case Ast.IdentifierContextKind.Value: {
-                        // it is the identifier referring the value
-                        const nodeScope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
-                            this.inspectionSettings,
-                            parseState.contextState.nodeIdMapCollection,
-                            this.inspectionSettings.eachScopeById,
-                            identifierExpression.id,
-                            scopeById,
-                        );
-
-                        const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByIdentifier(
-                            nodeScope,
-                            ScopeUtils.parseScopeReference(
-                                parseState.contextState.nodeIdMapCollection,
-                                identifierExpression,
-                            ),
-                        );
-
-                        if (scopeItem) {
-                            const valueCreatorSearch: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                                ScopeUtils.scopeCreatorIdentifier(scopeItem);
-
-                            if (valueCreatorSearch?.kind === Ast.NodeKind.Identifier) {
-                                if (
-                                    valueCreatorSearch.identifierContextKind === Ast.IdentifierContextKind.Key ||
-                                    valueCreatorSearch.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                                ) {
-                                    valueCreator = valueCreatorSearch;
-                                } else {
-                                    identifiersToBeEdited.push(valueCreatorSearch);
-                                }
-                            } else if (valueCreatorSearch?.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                                valueCreator = valueCreatorSearch;
-                            } else if (valueCreatorSearch) {
-                                identifiersToBeEdited.push(valueCreatorSearch);
-                            }
-                        }
-
-                        break;
-                    }
-
-                    case Ast.IdentifierContextKind.Keyword:
-                    default:
-                        // only modify once
-                        identifiersToBeEdited.push(identifierExpression);
-                        break;
-                }
-            }
-
-            if (valueCreator) {
-                // need to populate the other identifiers referring it
-                identifiersToBeEdited.push(
-                    ...(await this.collectAllIdentifiersBeneath(
-                        parseState.contextState.nodeIdMapCollection,
-                        valueCreator,
-                    )),
+                const nodeScope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
+                    this.inspectionSettings,
+                    nodeIdMapCollection,
+                    this.inspectionSettings.eachScopeById,
+                    selectedIdentifier.id,
+                    scopeById,
                 );
+
+                const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByIdentifier(
+                    nodeScope,
+                    ScopeUtils.parseScopeReference(nodeIdMapCollection, selectedIdentifier),
+                );
+
+                target = ScopeUtils.scopeCreatorIdentifier(scopeItem) ?? selectedIdentifier;
             }
 
-            // if none found, directly put inclusiveIdentifierUnderPosition in if it exists
-            if (identifiersToBeEdited.length === 0 && leafIdentifier) {
-                identifiersToBeEdited.push(
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression
-                        ? leafIdentifier.node.identifier
-                        : leafIdentifier.node,
-                );
-            }
+            const identifiers: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier> =
+                target.kind === Ast.NodeKind.GeneralizedIdentifier ||
+                target.identifierContextKind === Ast.IdentifierContextKind.Key ||
+                target.identifierContextKind === Ast.IdentifierContextKind.Parameter
+                    ? await this.collectAllIdentifiersBeneath(nodeIdMapCollection, target)
+                    : [target];
+
+            const identifiersToBeEdited: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier> =
+                identifiers.length === 0 ? [selectedIdentifier] : identifiers;
 
             const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
@@ -583,19 +530,31 @@ export class AnalysisBase implements Analysis {
                 ? parsed.identifierSpelling
                 : IdentifierUtils.quoteIdentifier(newName);
 
-            const parameterSpelling: string =
+            // Bare replacements are regular identifiers. Only `optional` needs quotes
+            // in both parameter and field declarations.
+            const declarationSpelling: string =
                 useParsedSpelling && !parsed.isQuoted
                     ? Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed))
                     : replacementText;
 
-            const result: TextEdit[] = identifiersToBeEdited.map((one: Ast.Identifier | Ast.GeneralizedIdentifier) => ({
-                range: PositionUtils.rangeFromTokenRange(one.tokenRange),
-                newText:
-                    one.kind === Ast.NodeKind.Identifier &&
-                    one.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                        ? parameterSpelling
-                        : replacementText,
-            }));
+            const result: TextEdit[] = identifiersToBeEdited.map(
+                (identifier: Ast.Identifier | Ast.GeneralizedIdentifier) => {
+                    const useDeclarationSpelling: boolean =
+                        declarationSpelling !== replacementText &&
+                        ((identifier.kind === Ast.NodeKind.Identifier &&
+                            identifier.identifierContextKind === Ast.IdentifierContextKind.Parameter) ||
+                            NodeIdMapUtils.parentXorChecked<Ast.FieldSpecification>(
+                                nodeIdMapCollection,
+                                identifier.id,
+                                Ast.NodeKind.FieldSpecification,
+                            ) !== undefined);
+
+                    return {
+                        range: PositionUtils.rangeFromTokenRange(identifier.tokenRange),
+                        newText: useDeclarationSpelling ? declarationSpelling : replacementText,
+                    };
+                },
+            );
 
             trace.exit();
 
@@ -717,20 +676,17 @@ export class AnalysisBase implements Analysis {
 
         const identifierUnderPosition: TActiveLeafIdentifier = activeNode.exclusiveIdentifierUnderPosition;
 
-        const identifier: Ast.Identifier | Ast.GeneralizedIdentifier =
-            identifierUnderPosition.node.kind === Ast.NodeKind.IdentifierExpression
-                ? identifierUnderPosition.node.identifier
-                : identifierUnderPosition.node;
-
         const cancellationToken: ICancellationToken | undefined =
             cancellationTokenOverride ?? this.inspectionSettings.cancellationToken;
 
+        const reference: IdentifierReference = identifierReference(identifierUnderPosition.node);
+
         const context: DefinitionProviderContext = {
             traceManager: this.traceManager,
-            range: CommonTypesUtils.rangeFromTokenRange(identifier.tokenRange),
+            range: CommonTypesUtils.rangeFromTokenRange(reference.identifier.tokenRange),
             initialCorrelationId: trace.id,
             cancellationToken,
-            identifier,
+            ...reference,
             triedNodeScope: Assert.asDefined(
                 await this.inspectNodeScope(activeNode, trace.id, cancellationToken),
                 "we got a truthy activeNode meaning we have a truthy parseState",
@@ -773,15 +729,12 @@ export class AnalysisBase implements Analysis {
         const cancellationToken: ICancellationToken | undefined =
             cancellationTokenOverride ?? this.inspectionSettings.cancellationToken;
 
-        const identifier: Ast.Identifier | Ast.GeneralizedIdentifier =
-            identifierUnderPosition.node.kind === Ast.NodeKind.IdentifierExpression
-                ? identifierUnderPosition.node.identifier
-                : identifierUnderPosition.node;
+        const reference: IdentifierReference = identifierReference(identifierUnderPosition.node);
 
         const context: HoverProviderContext = {
             traceManager: this.traceManager,
-            range: CommonTypesUtils.rangeFromTokenRange(identifier.tokenRange),
-            identifier,
+            range: CommonTypesUtils.rangeFromTokenRange(reference.identifier.tokenRange),
+            ...reference,
             cancellationToken,
             initialCorrelationId: trace.id,
             activeNode,
@@ -1174,6 +1127,17 @@ function addDocumentSymbols(
 
     // Add to the top level
     currentSymbols.push(...newSymbols);
+}
+
+function identifierReference(node: TActiveLeafIdentifier["node"]): IdentifierReference {
+    if (node.kind !== Ast.NodeKind.IdentifierExpression) {
+        return { identifier: node, referenceSpelling: node.literal };
+    }
+
+    return {
+        identifier: node.identifier,
+        referenceSpelling: node.inclusiveConstant ? `@${node.identifier.literal}` : node.identifier.literal,
+    };
 }
 
 function findParentSymbol(

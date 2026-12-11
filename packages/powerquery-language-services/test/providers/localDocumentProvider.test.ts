@@ -238,6 +238,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                 ],
             }));
 
+        it("resolves an inclusive reference to the inner binding", async () =>
+            await assertDefinition({
+                textWithPipe: "let x = 1 in let x = () => @|x in x",
+                expected: [{ start: { character: 17, line: 0 }, end: { character: 18, line: 0 } }],
+            }));
+
         it(`record expression`, async () =>
             await assertDefinition({
                 textWithPipe: `[foo = 1, bar = foo|]`,
@@ -380,6 +386,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                 await assertHover({
                     textWithPipe: `let x = 1 in x|`,
                     expected: `[let-variable] x: 1`,
+                }));
+
+            it("hovers the inner binding of an inclusive reference", async () =>
+                await assertHover({
+                    textWithPipe: "let x = 1 in let x = () as number => @|x() in x",
+                    expected: "[let-variable] @x: () => number",
                 }));
 
             it(`parameter`, async () =>

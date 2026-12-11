@@ -105,29 +105,29 @@ describe("IdentifierUtils", () => {
                     sourceSpelling: spelling,
                 });
 
-                for (const spelling of ['#"optional"', "optional"]) {
-                    it(`renders ${spelling} safely in a parameter declaration without changing its lookup key`, async () => {
-                        const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, {
-                            context: ParsedIdentifier.IdentifierContext.Parameter,
-                        });
-
-                        const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
-
-                        expect(getNormalizedIdentifier(parsed)).to.equal("optional");
-                        expect(getAllowedIdentifierSpellings(parsed)).to.deep.equal(['#"optional"']);
-
-                        expect(
-                            TaskUtils.isParseStageOk(
-                                await TaskUtils.tryLexParse(DefaultSettings, `(${normalized}) => optional`),
-                            ),
-                        ).to.equal(/* value */ true);
-                    });
-                }
-
                 expect(parsed).to.have.property("reason");
                 expect(getNormalizedIdentifier(parsed)).to.be.undefined;
             }
         });
+
+        for (const spelling of ['#"optional"', "optional"]) {
+            it(`renders ${spelling} safely in a parameter declaration without changing its lookup key`, async () => {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, {
+                    context: ParsedIdentifier.IdentifierContext.Parameter,
+                });
+
+                const normalized: string | undefined = getNormalizedSourceSpelling(parsed);
+
+                expect(getNormalizedIdentifier(parsed)).to.equal("optional");
+                expect(getAllowedIdentifierSpellings(parsed)).to.deep.equal(['#"optional"']);
+
+                expect(
+                    TaskUtils.isParseStageOk(
+                        await TaskUtils.tryLexParse(DefaultSettings, `(${normalized}) => optional`),
+                    ),
+                ).to.equal(/* value */ true);
+            });
+        }
 
         it("separates hash syntax, recognized intrinsics, and ordinary quoted names", () => {
             for (const spelling of ["#date", "#Date", "#unknown"]) {

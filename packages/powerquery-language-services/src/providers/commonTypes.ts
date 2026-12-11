@@ -39,8 +39,12 @@ export interface IDefinitionProvider {
     getDefinition(context: DefinitionProviderContext): Promise<Result<Location[] | undefined, CommonError.CommonError>>;
 }
 
-export interface DefinitionProviderContext extends ProviderContext {
+export interface IdentifierReference {
     readonly identifier: Ast.GeneralizedIdentifier | Ast.Identifier;
+    readonly referenceSpelling: string;
+}
+
+export interface DefinitionProviderContext extends ProviderContext, IdentifierReference {
     readonly triedNodeScope: Inspection.TriedNodeScope;
 }
 
@@ -56,9 +60,8 @@ export interface IHoverProvider {
     getHover(context: HoverProviderContext): Promise<Result<Hover | undefined, CommonError.CommonError>>;
 }
 
-export interface HoverProviderContext extends ProviderContext {
+export interface HoverProviderContext extends ProviderContext, IdentifierReference {
     readonly activeNode: Inspection.ActiveNode;
-    readonly identifier: Ast.GeneralizedIdentifier | Ast.Identifier;
     readonly inspectionSettings: InspectionSettings;
     readonly parseState: ParseState;
     readonly triedNodeScope: Inspection.TriedNodeScope;

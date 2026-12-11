@@ -151,7 +151,7 @@ function findUnknownIdentifiers(
 
     // Local names vary by scope, but the library is shared by every identifier in this validation.
     // Keeping them separate lets repeated misspellings reuse the expensive library-wide search.
-    const libraryResultByLiteral: Map<string, [number, string]> = new Map();
+    const libraryResultByMatchKey: Map<string, [number, string]> = new Map();
     const normalizedLocalIdentifierByValue: Map<string, string> = new Map();
     const scoreCache: JaroWinklerScoreCache = new JaroWinklerScoreCache();
 
@@ -190,8 +190,9 @@ function findUnknownIdentifiers(
             let suggestion: string | undefined = suggestionsByLiteral.get(literal);
 
             if (!suggestionsByLiteral.has(literal)) {
-                const normalizedLiteral: string = literal.toLowerCase();
-                let libraryResult: [number, string] | undefined = libraryResultByLiteral.get(normalizedLiteral);
+                const libraryMatchText: string = key ?? literal;
+                const libraryMatchKey: string = libraryMatchText.toLowerCase();
+                let libraryResult: [number, string] | undefined = libraryResultByMatchKey.get(libraryMatchKey);
 
                 if (libraryResult === undefined) {
                     libraryOptions ??= prepareJaroWinklerOptions(libraryKeys);
@@ -200,18 +201,15 @@ function findUnknownIdentifiers(
                     libraryResult =
                         libraryOptions.length === 0
                             ? [0, ""]
-                            : calculateJaroWinklersWithPreparedOptions(literal, libraryOptions);
+                            : calculateJaroWinklersWithPreparedOptions(libraryMatchText, libraryOptions);
 
-                    libraryResultByLiteral.set(normalizedLiteral, libraryResult);
+                    libraryResultByMatchKey.set(libraryMatchKey, libraryResult);
                 }
 
                 const [libraryScore, libraryKey]: [number, string] = libraryResult;
 
-                const normalizedName: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
-                const prefix: string = parsed.isInclusive ? "@" : "";
-
                 const match: string | undefined = findJaroWinklerSuggestionWithBaseline(
-                    normalizedName === undefined ? literal : `${prefix}${normalizedName}`,
+                    key !== undefined && parsed.isInclusive ? `@${key}` : libraryMatchText,
                     scopeSuggestionOptions(scopeItemByKey, parsed.isInclusive),
                     normalizedLocalIdentifierByValue,
                     libraryScore,

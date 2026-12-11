@@ -692,7 +692,9 @@ Use `Parameter` and `FieldSpecification` when rendering declaration names: keep 
 unquoted reference can still resolve in the function body.
 
 Scope lookup accepts source spelling or a normalized key, with inclusive lookup kept separate from
-the name. Scope completion and local typo suggestions rank normalized names and use declaration
+the name. Definition and hover provider contexts require `referenceSpelling`, which retains
+the inclusive prefix for lookup.
+Scope completion and local typo suggestions rank normalized names and use declaration
 spelling in reference context for insertion or display. For inclusive typos, validation prefixes
 the names with `@` for scoring only, preserving the suggestion threshold behavior. Ordinary
 references also score recursive bindings by decoded name, adding `@` only to the displayed
@@ -716,7 +718,8 @@ open rather than falsely complete. Host library maps and external resolver reque
 case-sensitive keys, not M source spellings. `hasDefinition` takes that exact key; `getDefinition`
 takes M reference spelling. For example, `@#"let"` requests `let`, and a key
 literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
-when a host lookup is needed. Completions and typo suggestions render keys as M references:
+when a host lookup is needed. Library completions and typo suggestions score decoded names
+and render keys as M references:
 `Sales Report` becomes `#"Sales Report"`, while `#date` stays bare.
 Lazy scope type resolution reuses completed types by node ID.
 The enumerated scope-type map is keyed by decoded names in ordinary scope, even when a caller
