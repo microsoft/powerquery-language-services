@@ -95,6 +95,12 @@ describe("Parser.Error", () => {
         ["a flat binary operator chain", "1 + 1 + 1 + 1 + 1", DefaultSettings.parser, 6],
         ["a binary operator with a deep right operand", "1 + [a=1][a][a][a]", DefaultSettings.parser, 8],
         ["a left-associative chain in recursive descent", `1${" as number".repeat(6)}`, RecursiveDescentParser, 8],
+        [
+            "a left-associative meta chain in recursive descent",
+            `1${" meta [a = 1]".repeat(6)}`,
+            RecursiveDescentParser,
+            15,
+        ],
     ] as const) {
         it(`counts reparented descendants in ${description}`, async () => {
             function settings(parsing: number): Settings {

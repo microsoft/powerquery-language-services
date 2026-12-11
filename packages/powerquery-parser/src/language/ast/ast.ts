@@ -314,7 +314,7 @@ export type TMetadataExpression = MetadataExpression | TUnaryExpression;
 
 export type MetadataExpression = IBinOpExpression<
     NodeKind.MetadataExpression,
-    TUnaryExpression,
+    TMetadataExpression,
     Constant.KeywordConstant.Meta,
     TUnaryExpression
 >;

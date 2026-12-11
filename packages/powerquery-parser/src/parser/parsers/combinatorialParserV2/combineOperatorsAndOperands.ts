@@ -263,7 +263,7 @@ const ValidatorForNullCoalescingExpression: Validator<Ast.NullCoalescingExpressi
 
 const ValidatorForMetadataExpression: Validator<Ast.MetadataExpression> = {
     tag: "MetadataExpression",
-    validateLeftOperand: (node: Ast.TNode): node is Ast.TUnaryExpression => AstUtils.isTUnaryExpression(node),
+    validateLeftOperand: (node: Ast.TNode): node is Ast.TMetadataExpression => AstUtils.isTMetadataExpression(node),
     validateRightOperand: (node: Ast.TNode): node is Ast.TUnaryExpression => AstUtils.isTUnaryExpression(node),
     fallbackLeftOperand: (state: ParseState, parser: Parser, correlationId: number) =>
         NaiveParseSteps.readUnaryExpression(state, parser, correlationId),
