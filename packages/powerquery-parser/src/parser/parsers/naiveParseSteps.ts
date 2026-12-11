@@ -759,8 +759,6 @@ export async function readMetadataExpression(
     parser: Parser,
     correlationId: number | undefined,
 ): Promise<Ast.TMetadataExpression> {
-    const nodeKind: Ast.NodeKind.MetadataExpression = Ast.NodeKind.MetadataExpression;
-
     const trace: Trace = state.traceManager.entry(
         NaiveTraceConstant.Parse,
         readMetadataExpression.name,
@@ -769,47 +767,20 @@ export async function readMetadataExpression(
     );
 
     state.cancellationToken?.throwIfCancelled();
-    ParseStateUtils.startContext(state, nodeKind);
 
-    const left: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, trace.id);
-
-    const metaConstant: Ast.IConstant<Constant.KeywordConstant.Meta> | undefined = readTokenKindAsConstantOrUndefined(
+    const metadataExpression: Ast.TMetadataExpression = await readLeftBasedBinOpExpression<Ast.MetadataExpression>(
         state,
+        Ast.NodeKind.MetadataExpression,
+        await parser.readUnaryExpression(state, parser, trace.id),
         TokenKind.KeywordMeta,
         Constant.KeywordConstant.Meta,
+        (correlationId: number) => parser.readUnaryExpression(state, parser, correlationId),
+        trace.id,
     );
 
-    if (metaConstant !== undefined) {
-        const operatorConstant: Ast.IConstant<Constant.KeywordConstant.Meta> = metaConstant;
-        const right: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, trace.id);
+    trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
-        const metadataExpression: Ast.MetadataExpression = {
-            ...ParseStateUtils.assertGetContextNodeMetadata(state),
-            kind: nodeKind,
-            isLeaf: false,
-            left,
-            operatorConstant,
-            right,
-        };
-
-        ParseStateUtils.endContext(state, metadataExpression);
-
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: true,
-        });
-
-        return metadataExpression;
-    } else {
-        ParseStateUtils.deleteContext(state);
-
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: false,
-        });
-
-        return left;
-    }
+    return metadataExpression;
 }
 
 // -----------------------------------------------
@@ -3058,6 +3029,7 @@ export async function readIdentifierPairedExpression(
 interface OperatorTokenKindByLeftBaseBinOpExpressionKind {
     [Ast.NodeKind.AsExpression]: TokenKind.KeywordAs;
     [Ast.NodeKind.IsExpression]: TokenKind.KeywordIs;
+    [Ast.NodeKind.MetadataExpression]: TokenKind.KeywordMeta;
     [Ast.NodeKind.NullCoalescingExpression]: TokenKind.NullCoalescingOperator;
 }
 
@@ -3070,7 +3042,7 @@ interface OperatorTokenKindByLeftBaseBinOpExpressionKind {
 // This function takes the initial left value and will continually build it up the binary expression,
 // so long as the curent token matches the operator token kind.
 export async function readLeftBasedBinOpExpression<
-    Node extends Ast.AsExpression | Ast.IsExpression | Ast.NullCoalescingExpression,
+    Node extends Ast.AsExpression | Ast.IsExpression | Ast.MetadataExpression | Ast.NullCoalescingExpression,
 >(
     state: ParseState,
     nodeKind: Node["kind"],

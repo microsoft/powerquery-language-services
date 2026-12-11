@@ -14,12 +14,13 @@ import {
     Language,
     NoOpCancellationToken,
     Parser,
+    Settings,
     Task,
     TaskUtils,
 } from "../../../src";
+import { AssertTestUtils, TestConstants } from "../../testUtils";
+import { Ast, Constant } from "../../../src/language";
 import { Trace, TraceConstant, TraceManager } from "../../../src/common/trace";
-import { AssertTestUtils } from "../../testUtils";
-import { Ast } from "../../../src/language";
 import { NodeKind } from "../../../src/language/ast/ast";
 import { ParseBehavior } from "../../../src/parser/parseBehavior";
 import { ParseError } from "../../../src/parser";
@@ -463,6 +464,96 @@ describe("Parser primary-type prediction", () => {
             await rejects(customParser.readType(state, customParser, undefined));
             expect(checkpoints).to.be.greaterThan(0);
             expect(state.currentToken).to.equal(undefined);
+        });
+    }
+});
+
+describe("Chained MetadataExpression", () => {
+    for (const [parserName, parser] of TestConstants.ParserByParserName.entries()) {
+        describe(parserName, () => {
+            const settings: Settings = {
+                ...DefaultSettings,
+                parser,
+            };
+
+            it("parses 1 + 2 meta [a = 1] meta [b = 2] with higher precedence than +", async () => {
+                const parseOk: ParseOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `1 + 2 meta [a = 1] meta [b = 2]`,
+                );
+
+                expect(parseOk.ast.kind).to.equal(NodeKind.ArithmeticExpression);
+                const arith: Ast.ArithmeticExpression = parseOk.ast as Ast.ArithmeticExpression;
+                expect(arith.left.kind).to.equal(NodeKind.LiteralExpression);
+                expect(arith.operatorConstant.constantKind).to.equal(Constant.ArithmeticOperator.Addition);
+                expect(arith.right.kind).to.equal(NodeKind.MetadataExpression);
+
+                const outerMeta: Ast.MetadataExpression = arith.right as Ast.MetadataExpression;
+                expect(outerMeta.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(outerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+
+                const innerMeta: Ast.MetadataExpression = outerMeta.left as Ast.MetadataExpression;
+                expect(innerMeta.left.kind).to.equal(NodeKind.LiteralExpression);
+                expect(innerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+            });
+
+            it("parses 1 meta [a = 1] meta [b = 2] + 3 with higher precedence than +", async () => {
+                const parseOk: ParseOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `1 meta [a = 1] meta [b = 2] + 3`,
+                );
+
+                expect(parseOk.ast.kind).to.equal(NodeKind.ArithmeticExpression);
+                const arith: Ast.ArithmeticExpression = parseOk.ast as Ast.ArithmeticExpression;
+                expect(arith.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(arith.operatorConstant.constantKind).to.equal(Constant.ArithmeticOperator.Addition);
+                expect(arith.right.kind).to.equal(NodeKind.LiteralExpression);
+
+                const outerMeta: Ast.MetadataExpression = arith.left as Ast.MetadataExpression;
+                expect(outerMeta.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(outerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+            });
+
+            it("parses -1 meta [a = 1] meta [b = 2] with unary tighter than meta", async () => {
+                const parseOk: ParseOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `-1 meta [a = 1] meta [b = 2]`,
+                );
+
+                expect(parseOk.ast.kind).to.equal(NodeKind.MetadataExpression);
+                const outerMeta: Ast.MetadataExpression = parseOk.ast as Ast.MetadataExpression;
+                expect(outerMeta.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(outerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+
+                const innerMeta: Ast.MetadataExpression = outerMeta.left as Ast.MetadataExpression;
+                expect(innerMeta.left.kind).to.equal(NodeKind.UnaryExpression);
+                expect(innerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+            });
+
+            it("parses 1 meta [a = 1] meta [b = 2] as number with meta tighter than as", async () => {
+                const parseOk: ParseOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `1 meta [a = 1] meta [b = 2] as number`,
+                );
+
+                expect(parseOk.ast.kind).to.equal(NodeKind.AsExpression);
+                const asExpr: Ast.AsExpression = parseOk.ast as Ast.AsExpression;
+                expect(asExpr.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(asExpr.right.kind).to.equal(NodeKind.PrimitiveType);
+
+                const outerMeta: Ast.MetadataExpression = asExpr.left as Ast.MetadataExpression;
+                expect(outerMeta.left.kind).to.equal(NodeKind.MetadataExpression);
+                expect(outerMeta.right.kind).to.equal(NodeKind.RecordExpression);
+            });
+
+            it("preserves parse error on incomplete trailing chained meta", async () => {
+                const parseError: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                    settings,
+                    `1 meta [a = 1] meta`,
+                );
+
+                expect(parseError.innerError).to.be.instanceOf(ParseError.ExpectedAnyTokenKindError);
+            });
         });
     }
 });
