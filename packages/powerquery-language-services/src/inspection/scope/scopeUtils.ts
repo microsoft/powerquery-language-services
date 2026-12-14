@@ -91,20 +91,7 @@ export function emptyScopeTypeByKey(): ScopeTypeByKey {
 
 // Keep the full scope available while resolving and retaining only the types callers request.
 export function createScopeTypeByKey(nodeScope: NodeScope, resolver: ScopeItemTypeResolver): ScopeTypeByKey {
-    return { nodeScope, resolver, resolved: new Map() };
-}
-
-const resolvedTypesByScope: WeakMap<ScopeTypeByKey, Map<number, Type.TPowerQueryType>> = new WeakMap();
-
-function resolvedTypesByNodeId(state: ScopeTypeByKey): Map<number, Type.TPowerQueryType> {
-    let resolved: Map<number, Type.TPowerQueryType> | undefined = resolvedTypesByScope.get(state);
-
-    if (resolved === undefined) {
-        resolved = new Map();
-        resolvedTypesByScope.set(state, resolved);
-    }
-
-    return resolved;
+    return { nodeScope, resolver, resolved: new Map(), resolvedByNodeId: new Map() };
 }
 
 export async function resolveType(state: ScopeTypeByKey, spelling: string): Promise<Type.TPowerQueryType | undefined> {
@@ -129,9 +116,10 @@ export async function resolveTypeByKey(
         return undefined;
     }
 
-    const resolved: Map<number, Type.TPowerQueryType> = resolvedTypesByNodeId(state);
-    const type: Type.TPowerQueryType = resolved.get(scopeItem.nodeId) ?? (await state.resolver(scopeItem));
-    resolved.set(scopeItem.nodeId, type);
+    const type: Type.TPowerQueryType =
+        state.resolvedByNodeId.get(scopeItem.nodeId) ?? (await state.resolver(scopeItem));
+
+    state.resolvedByNodeId.set(scopeItem.nodeId, type);
 
     // The bulk map represents ordinary lookup; an inclusive lookup may select a different binding.
     if (!inclusive || scopeMapGetKey(scope, normalizedKey) === scopeItem) {
@@ -147,10 +135,9 @@ export async function resolveAll(
     // Inspect each unresolved syntax node once: concurrent alias resolution can appear
     // recursive to the type inspector's cycle detector.
     const groupsByNodeId: Map<number, ScopeItemTypeGroup> = new Map();
-    const resolved: Map<number, Type.TPowerQueryType> = resolvedTypesByNodeId(state);
 
     for (const [key, scopeItem] of scopeMapEntries(state.nodeScope.scopeItemByKey)) {
-        const cached: Type.TPowerQueryType | undefined = resolved.get(scopeItem.nodeId);
+        const cached: Type.TPowerQueryType | undefined = state.resolvedByNodeId.get(scopeItem.nodeId);
 
         if (cached !== undefined) {
             state.resolved.set(key, cached);
@@ -176,7 +163,7 @@ export async function resolveAll(
     );
 
     for (const [group, type] of resolvedGroups) {
-        resolved.set(group.scopeItem.nodeId, type);
+        state.resolvedByNodeId.set(group.scopeItem.nodeId, type);
 
         for (const key of group.keys) {
             state.resolved.set(key, type);
