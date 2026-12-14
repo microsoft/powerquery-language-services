@@ -2541,6 +2541,20 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.RecordType}`, () => {
+            it("keeps valid field types around a malformed field name and leaves the schema open", async () => {
+                await assertEqualRootType({
+                    text: 'type [A = number, #"B#(bad)" = logical, C = text]',
+                    expected: TypeUtils.recordType(
+                        false,
+                        definedRow([
+                            ["A", Type.NumberInstance],
+                            ["C", Type.TextInstance],
+                        ]),
+                        true,
+                    ),
+                });
+            });
+
             it(`type [foo]`, async () =>
                 await assertEqualRootType({
                     text: `type [foo]`,
