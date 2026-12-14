@@ -20,6 +20,15 @@ describe("IdentifierUtils", () => {
             context: ParsedIdentifier.IdentifierContext.Reference,
         };
 
+        it("round-trips decoded names without interpreting embedded source syntax", () => {
+            for (const name of ['#"Foo"', "@Foo", "A#(0042)"]) {
+                const key: ParsedIdentifier.NormalizedIdentifier = IdentifierUtils.fromDecodedName(name);
+                const spelling: string = IdentifierUtils.formatReference(key);
+
+                expect(getNormalizedIdentifier(parseIdentifier(spelling, reference))).to.equal(name);
+            }
+        });
+
         it("uses the position to determine when quotes are optional, not to change the decoded name", () => {
             const source: string = '#"Order Total"';
 

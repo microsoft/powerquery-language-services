@@ -4,7 +4,12 @@
 import StandardLibrarySymbols from "./standard-library-symbols-en-us.json";
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Assert } from "@microsoft/powerquery-parser";
 import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
@@ -45,9 +50,9 @@ export const CreateFooAndBarRecordDefinedFunction: Type.DefinedFunction = TypeUt
     [],
     TypeUtils.definedRecord(
         false,
-        new Map<string, Type.Field>([
-            ["foo", { type: TypeUtils.textLiteral(false, `"fooString"`) }],
-            ["bar", { type: TypeUtils.textLiteral(false, `"barString"`) }],
+        new Map<NormalizedIdentifier, Type.Field>([
+            [IdentifierUtils.fromDecodedName("foo"), { type: TypeUtils.textLiteral(false, `"fooString"`) }],
+            [IdentifierUtils.fromDecodedName("bar"), { type: TypeUtils.textLiteral(false, `"barString"`) }],
         ]),
         false,
     ),

@@ -4,7 +4,7 @@
 import "mocha";
 import { expect } from "chai";
 
-import { Type, TypeUtils } from "../../../../src/language";
+import { IdentifierUtils, NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
 import { NoOpTraceManagerInstance } from "../../../../src/common/trace";
 import { OrderedMap } from "../../../../src/common";
 import { TPowerQueryType } from "../../../../src/language/type/type";
@@ -13,13 +13,15 @@ describe(`TypeUtils.isEqualType`, () => {
     it("ignores field spelling when comparing record types", () => {
         const left: Type.DefinedRecord = TypeUtils.definedRecord(
             false,
-            new Map([["AB", { type: Type.NumberInstance, sourceSpelling: '#"A#(0042)"' }]]),
+            new Map([
+                [IdentifierUtils.fromDecodedName("AB"), { type: Type.NumberInstance, sourceSpelling: '#"A#(0042)"' }],
+            ]),
             false,
         );
 
         const right: Type.DefinedRecord = TypeUtils.definedRecord(
             false,
-            new Map([["AB", { type: Type.NumberInstance, sourceSpelling: "AB" }]]),
+            new Map([[IdentifierUtils.fromDecodedName("AB"), { type: Type.NumberInstance, sourceSpelling: "AB" }]]),
             false,
         );
 
@@ -27,8 +29,15 @@ describe(`TypeUtils.isEqualType`, () => {
     });
 
     const closedStructures: ReadonlyArray<Type.DefinedRecord | Type.DefinedTable> = [
-        TypeUtils.definedRecord(false, new Map([["a", { type: Type.NumberInstance }]]), false),
-        TypeUtils.definedTable(false, new OrderedMap([["a", { type: Type.NumberInstance }]])),
+        TypeUtils.definedRecord(
+            false,
+            new Map([[IdentifierUtils.fromDecodedName("a"), { type: Type.NumberInstance }]]),
+            false,
+        ),
+        TypeUtils.definedTable(
+            false,
+            new OrderedMap([[IdentifierUtils.fromDecodedName("a"), { type: Type.NumberInstance }]]),
+        ),
     ];
 
     for (const closed of closedStructures) {
@@ -57,10 +66,14 @@ describe(`TypeUtils.isEqualType`, () => {
     }
 
     describe(`${Type.ExtendedTypeKind.DefinedTable}`, () => {
-        const fields: Type.OrderedFields = new OrderedMap([["Value", { type: Type.NumberInstance }]]);
+        const fields: Type.OrderedFields = new OrderedMap([
+            [IdentifierUtils.fromDecodedName("Value"), { type: Type.NumberInstance }],
+        ]);
 
         function row(value: number): Type.UnorderedFields {
-            return new Map<string, Type.Field>([["Value", { type: TypeUtils.numberLiteral(false, value) }]]);
+            return new Map<NormalizedIdentifier, Type.Field>([
+                [IdentifierUtils.fromDecodedName("Value"), { type: TypeUtils.numberLiteral(false, value) }],
+            ]);
         }
 
         it(`equal rows`, () => {

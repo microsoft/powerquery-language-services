@@ -5,6 +5,7 @@ import * as PQP from "@microsoft/powerquery-parser";
 import {
     Ast,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
     TypeUtils,
@@ -44,7 +45,7 @@ export async function inspectTypeFieldProjection(
             context: ParsedIdentifier.IdentifierContext.FieldName,
         });
 
-        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
 
         if (key === undefined) {
             trace.exit();
@@ -135,7 +136,7 @@ function inspectRecordOrTableProjection(
     const sourceRows: ReadonlyArray<Type.UnorderedFields> | undefined =
         hasUndeclaredField || fieldType.extendedKind === undefined ? undefined : fieldType.rows;
 
-    const projectedKeys: ReadonlyArray<string> = sourceRows === undefined ? [] : [...fields.keys()];
+    const projectedKeys: ReadonlyArray<NormalizedIdentifier> = sourceRows === undefined ? [] : [...fields.keys()];
 
     return TypeUtils.definedTable(
         fieldType.isNullable,

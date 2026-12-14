@@ -2,11 +2,12 @@
 // Licensed under the MIT license.
 
 import { ICancellationToken } from "@microsoft/powerquery-parser";
+import { NormalizedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
 export interface Binding<T> {
-    readonly key: string;
+    readonly key: NormalizedIdentifier;
     readonly nonRecursive: T;
     recursive: T | undefined;
 }
@@ -25,9 +26,9 @@ export enum ScopeMapKind {
 
 export interface BindingScopeMap<T extends object> {
     readonly kind: ScopeMapKind.Binding;
-    readonly base: ReadonlyMap<string, T>;
-    readonly ordinary: ReadonlyMap<string, T>;
-    readonly self: { readonly key: string; readonly recursive: T } | undefined;
+    readonly base: ReadonlyMap<NormalizedIdentifier, T>;
+    readonly ordinary: ReadonlyMap<NormalizedIdentifier, T>;
+    readonly self: { readonly key: NormalizedIdentifier; readonly recursive: T } | undefined;
 }
 
 export interface MergedScopeMap<T extends object> {

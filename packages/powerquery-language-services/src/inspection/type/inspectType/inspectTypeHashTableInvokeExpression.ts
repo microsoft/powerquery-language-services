@@ -2,7 +2,14 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, TextUtils, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    TextUtils,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapIterator, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { Assert } from "@microsoft/powerquery-parser";
@@ -104,11 +111,17 @@ function definedTableFields(columnsType: Type.TPowerQueryType): Type.OrderedFiel
         // Convert the quoted M text literal to its unescaped column name.
         const fieldName: string | undefined = TextUtils.unescape(element.literal.slice(1, -1));
 
-        if (fieldName === undefined || fields.has(fieldName)) {
+        if (fieldName === undefined) {
             return undefined;
         }
 
-        fields.set(fieldName, { type: Type.AnyInstance });
+        const key: NormalizedIdentifier = IdentifierUtils.fromDecodedName(fieldName);
+
+        if (fields.has(key)) {
+            return undefined;
+        }
+
+        fields.set(key, { type: Type.AnyInstance });
     }
 
     return fields;

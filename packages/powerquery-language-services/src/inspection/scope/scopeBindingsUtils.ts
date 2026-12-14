@@ -1,14 +1,18 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { ICancellationToken } from "@microsoft/powerquery-parser";
 import { NodeIdMapIterator } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import { Binding, BindingScopeMap, MergedScopeMap, ScopeBindings, ScopeMapKind } from "./scopeBindings";
 import { ScopeMap, TKeyValuePairScopeItem } from "./scope";
 
-export function bindingScope<T extends object>(base: ReadonlyMap<string, T>): BindingScopeMap<T> {
+export function bindingScope<T extends object>(base: ReadonlyMap<NormalizedIdentifier, T>): BindingScopeMap<T> {
     return { kind: ScopeMapKind.Binding, base, ordinary: base, self: undefined };
 }
 
@@ -17,14 +21,14 @@ export function createScopeBindings<KVP extends NodeIdMapIterator.TKeyValuePair,
     factory: (pair: KVP) => T,
     cancellationToken: ICancellationToken | undefined,
 ): ScopeBindings<T> {
-    const base: Map<string, T> = new Map();
+    const base: Map<NormalizedIdentifier, T> = new Map();
     const bindingByKeyId: Map<number, Binding<T>> = new Map();
     let hasDuplicateKeys: boolean = false;
 
     for (const pair of pairs) {
         cancellationToken?.throwIfCancelled();
 
-        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(pair.parsedKey);
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(pair.parsedKey);
 
         if (pair.value === undefined || key === undefined) {
             continue;
@@ -54,12 +58,12 @@ export function scopeForSelf<T extends TKeyValuePairScopeItem>(
         return state.all;
     }
 
-    const base: ReadonlyMap<string, T> = state.all.base;
-    let ordinary: ReadonlyMap<string, T> = base;
+    const base: ReadonlyMap<NormalizedIdentifier, T> = state.all.base;
+    let ordinary: ReadonlyMap<NormalizedIdentifier, T> = base;
 
     // With duplicate declarations, excluding self can expose another sibling with the same name.
     if (state.hasDuplicateKeys) {
-        const remaining: Map<string, T> = new Map();
+        const remaining: Map<NormalizedIdentifier, T> = new Map();
 
         for (const [nodeId, entry] of state.bindingByKeyId) {
             state.cancellationToken?.throwIfCancelled();
@@ -108,14 +112,14 @@ export function scopeMapGetIdentifier<T extends object>(
     scope: ScopeMap<T>,
     parsed: ParsedIdentifier.TParsedIdentifier,
 ): T | undefined {
-    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
+    const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     return key === undefined ? undefined : scopeMapGetKey(scope, key, parsed.isInclusive);
 }
 
 export function scopeMapGetKey<T extends object>(
     scope: ScopeMap<T>,
-    key: string,
+    key: NormalizedIdentifier,
     inclusive: boolean = false,
 ): T | undefined {
     while (isMergedScopeMap(scope)) {
@@ -143,7 +147,10 @@ export function scopeMapHas<T extends object>(scope: ScopeMap<T>, spelling: stri
     return scopeMapGet(scope, spelling) !== undefined;
 }
 
-export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>, inclusive: boolean = false): MapIterator<string> {
+export function* scopeMapKeys<T extends object>(
+    scope: ScopeMap<T>,
+    inclusive: boolean = false,
+): MapIterator<NormalizedIdentifier> {
     for (const [key] of scopeMapEntries(scope, inclusive)) {
         yield key;
     }
@@ -152,7 +159,7 @@ export function* scopeMapKeys<T extends object>(scope: ScopeMap<T>, inclusive: b
 export function* scopeMapEntries<T extends object>(
     scope: ScopeMap<T>,
     inclusive: boolean = false,
-): MapIterator<[string, T]> {
+): MapIterator<[NormalizedIdentifier, T]> {
     if (isBindingScopeMap(scope)) {
         for (const key of (inclusive ? scope.base : scope.ordinary).keys()) {
             const value: T | undefined = scopeMapGetKey(scope, key, inclusive);
@@ -178,7 +185,7 @@ export function* scopeMapEntries<T extends object>(
         scope = scope.parent;
     }
 
-    const entries: Map<string, T> = new Map(scopeMapEntries(scope, inclusive));
+    const entries: Map<NormalizedIdentifier, T> = new Map(scopeMapEntries(scope, inclusive));
 
     for (let index: number = layers.length - 1; index >= 0; index -= 1) {
         for (const [key, value] of scopeMapEntries(layers[index], inclusive)) {

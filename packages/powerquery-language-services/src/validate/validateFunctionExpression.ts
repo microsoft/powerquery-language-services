@@ -1,7 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import {
     NodeIdMap,
@@ -70,12 +75,12 @@ function validateNoDuplicateParameter(
         Ast.NodeKind.FunctionExpression,
     );
 
-    const parameterNames: Map<string, Ast.Identifier[]> = new Map();
+    const parameterNames: Map<NormalizedIdentifier, Ast.Identifier[]> = new Map();
 
     for (const parameter of NodeIdMapIterator.iterFunctionExpressionParameterNames(nodeIdMapCollection, fnExpression)) {
         validationSettings.cancellationToken?.throwIfCancelled();
 
-        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(
             IdentifierUtils.parseIdentifier(parameter.literal, {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             }),

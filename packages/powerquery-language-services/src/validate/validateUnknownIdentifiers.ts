@@ -6,6 +6,7 @@ import {
     Ast,
     AstUtils,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
@@ -253,7 +254,7 @@ function formatScopeSuggestion(
     match: string,
     inclusive: boolean,
 ): string {
-    const normalizedKey: string = inclusive ? match.slice(1) : match;
+    const normalizedKey: NormalizedIdentifier = IdentifierUtils.fromDecodedName(inclusive ? match.slice(1) : match);
 
     const ordinaryItem: Inspection.TScopeItem | undefined = inclusive
         ? undefined

@@ -1,7 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
 import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
@@ -180,7 +185,11 @@ describe("Library identifier lookup", () => {
         const record: Library.TLibraryDefinition = LibraryDefinitionUtils.constantDefinition(
             "ExternalRecord",
             "",
-            TypeUtils.definedRecord(false, new Map([["AB", { type: Type.NumberInstance }]]), false),
+            TypeUtils.definedRecord(
+                false,
+                new Map([[IdentifierUtils.fromDecodedName("AB"), { type: Type.NumberInstance }]]),
+                false,
+            ),
             CompletionItemKind.Constant,
         );
 
@@ -206,10 +215,10 @@ describe("Library identifier lookup", () => {
             "",
             TypeUtils.definedRecord(
                 false,
-                new Map<string, Type.Field>([
-                    [".0", { type: Type.NumberInstance }],
-                    ["z", { type: Type.NumberInstance }],
-                    ['#"z"', { type: Type.TextInstance, sourceSpelling: '#"z"' }],
+                new Map<NormalizedIdentifier, Type.Field>([
+                    [IdentifierUtils.fromDecodedName(".0"), { type: Type.NumberInstance }],
+                    [IdentifierUtils.fromDecodedName("z"), { type: Type.NumberInstance }],
+                    [IdentifierUtils.fromDecodedName('#"z"'), { type: Type.TextInstance, sourceSpelling: '#"z"' }],
                 ]),
                 false,
             ),

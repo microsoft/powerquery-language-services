@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import type { NormalizedIdentifier } from "../parsedIdentifier";
 import { OrderedMap } from "../../common";
 
 // A representation of a type can be either an extended type, or a non-extended type.
@@ -108,8 +109,8 @@ export type TPrimitiveType =
 export type TFieldSpecificationList = FieldSpecificationList<TFields>;
 export type TFields = OrderedFields | UnorderedFields;
 // Keys are decoded field names, not M source spellings. Table rows use the same keys as their schema.
-export type OrderedFields = OrderedMap<string, Field>;
-export type UnorderedFields = Map<string, Field>;
+export type OrderedFields = OrderedMap<NormalizedIdentifier, Field>;
+export type UnorderedFields = Map<NormalizedIdentifier, Field>;
 
 export interface Field {
     readonly type: TPowerQueryType;

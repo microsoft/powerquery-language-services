@@ -672,7 +672,10 @@ for a record field and `LetBinding` for a let key: `#"Order Total"` has the same
 contexts, but `getNormalizedSourceSpelling` removes the quotes only for the field. The parsed value
 retains the original spelling, including escapes. `getNormalizedIdentifier` decodes those escapes
 for comparison using `TextUtils.unescape`, which returns `undefined` on malformed quoted content
-rather than a partially decoded value. The lookup key need not be M source.
+rather than a partially decoded value. The lookup key need not be M source. Scope bindings and
+record and table fields use the parser's `NormalizedIdentifier` type. Use the result of
+`IdentifierUtils.getNormalizedIdentifier` for parsed identifiers or `IdentifierUtils.fromDecodedName`
+for already decoded names. The latter never interprets quotes, escapes, or a leading `@`.
 
 Use `parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.Reference })` for references.
 Only `Reference` context accepts a leading `@` as syntax; it is not part of the name or proof of

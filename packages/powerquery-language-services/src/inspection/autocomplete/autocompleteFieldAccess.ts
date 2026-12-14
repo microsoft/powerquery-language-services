@@ -15,6 +15,7 @@ import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
 import {
     Ast,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
@@ -124,7 +125,7 @@ async function autocompleteFieldAccess(
     const fieldType: Type.TPowerQueryType = triedFieldType.value;
 
     // We can only autocomplete a field access if we know what fields are present.
-    const fieldEntries: ReadonlyArray<[string, Type.Field]> = [...fieldEntriesFromFieldType(fieldType)];
+    const fieldEntries: ReadonlyArray<[NormalizedIdentifier, Type.Field]> = [...fieldEntriesFromFieldType(fieldType)];
 
     if (fieldEntries.length === 0) {
         return undefined;
@@ -139,7 +140,7 @@ async function autocompleteFieldAccess(
 }
 
 function createAutocompleteItems(
-    fieldEntries: ReadonlyArray<[string, Type.Field]>,
+    fieldEntries: ReadonlyArray<[NormalizedIdentifier, Type.Field]>,
     inspectedFieldAccess: InspectedFieldAccess,
 ): ReadonlyArray<AutocompleteItem> {
     const { textUnderPosition, textEditRange }: InspectedFieldAccess = inspectedFieldAccess;
@@ -149,7 +150,7 @@ function createAutocompleteItems(
         ParsedIdentifier.IdentifierContext.FieldName,
     );
 
-    return fieldEntries.map(([key, field]: [string, Type.Field]) => {
+    return fieldEntries.map(([key, field]: [NormalizedIdentifier, Type.Field]) => {
         const spelling: string = IdentifierUtils.formatFieldName(key, field.sourceSpelling);
 
         return {
@@ -171,7 +172,7 @@ function emptyInspectedFieldAccess(isAutocompleteAllowed: boolean): InspectedFie
     };
 }
 
-function* fieldEntriesFromFieldType(type: Type.TPowerQueryType): IterableIterator<[string, Type.Field]> {
+function* fieldEntriesFromFieldType(type: Type.TPowerQueryType): IterableIterator<[NormalizedIdentifier, Type.Field]> {
     switch (type.extendedKind) {
         case Type.ExtendedTypeKind.AnyUnion:
             for (const member of type.unionedTypePairs) {

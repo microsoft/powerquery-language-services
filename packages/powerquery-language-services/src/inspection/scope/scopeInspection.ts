@@ -13,6 +13,7 @@ import {
 import {
     Ast,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
     TypeUtils,
@@ -193,9 +194,12 @@ function assignScopeForNodeId(
         const xorNode: TXorNode = NodeIdMapUtils.assertXor(state.nodeIdMapCollection, nodeId);
 
         if ([Ast.NodeKind.FieldProjection, Ast.NodeKind.FieldSelector].includes(xorNode.node.kind)) {
-            const inheritedEachScopeItemEntries: ReadonlyArray<[string, TScopeItem]> = [
+            const inheritedEachScopeItemEntries: ReadonlyArray<[NormalizedIdentifier, TScopeItem]> = [
                 ...ScopeBindingsUtils.scopeMapEntries(inheritedScope.scopeItemByKey),
-            ].filter(([_key, scopeItem]: [string, Inspection.TScopeItem]) => scopeItem.kind === ScopeItemKind.Each);
+            ].filter(
+                ([_key, scopeItem]: [NormalizedIdentifier, Inspection.TScopeItem]) =>
+                    scopeItem.kind === ScopeItemKind.Each,
+            );
 
             nodeScope = {
                 createdForNodeId: nodeId,
@@ -358,7 +362,10 @@ function inspectEachExpression(state: ScopeInspectionState, eachExpr: TXorNode, 
             implicitParameterType: state.eachScopeById?.get(eachExpr.node.id) ?? Type.UnknownInstance,
         };
 
-        const bindings: ScopeMap<EachScopeItem> = ScopeBindingsUtils.bindingScope(new Map([["_", parameter]]));
+        const bindings: ScopeMap<EachScopeItem> = ScopeBindingsUtils.bindingScope(
+            new Map([[IdentifierUtils.fromDecodedName("_"), parameter]]),
+        );
+
         assignScopeForNodeId(state, expression.node.id, nodeScope, bindings, trace.id);
     }
 
@@ -383,7 +390,7 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
         trace.id,
     );
 
-    const newEntries: Map<string, ParameterScopeItem> = new Map();
+    const newEntries: Map<NormalizedIdentifier, ParameterScopeItem> = new Map();
     const pseudoType: PseduoFunctionExpressionType = pseudoFunctionExpressionType(state.nodeIdMapCollection, fnExpr);
 
     for (const parameter of pseudoType.parameters) {
@@ -393,7 +400,7 @@ function inspectFunctionExpression(state: ScopeInspectionState, fnExpr: TXorNode
 
         const parameterScopeItem: ParameterScopeItem = scopeItemFactoryForParameter(parameter, type);
 
-        const scopeKey: string | undefined = IdentifierUtils.getNormalizedIdentifier(
+        const scopeKey: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(
             IdentifierUtils.parseIdentifier(parameter.name.literal, {
                 context: ParsedIdentifier.IdentifierContext.Parameter,
             }),

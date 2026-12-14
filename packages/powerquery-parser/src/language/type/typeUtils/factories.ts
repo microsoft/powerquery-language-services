@@ -6,6 +6,7 @@ import { NoOpTraceManagerInstance, Trace, TraceManager } from "../../../common/t
 import { PrimitiveTypeConstantMap, primitiveTypeMapKey } from "./primitive";
 import { isCompatible } from "./isCompatible";
 import { KeywordKind } from "../../keyword/keyword";
+import { NormalizedIdentifier } from "../../parsedIdentifier";
 import { simplify } from "./simplify";
 import { Type } from "..";
 import { TypeUtilsTraceConstant } from "./typeTraceConstant";
@@ -105,7 +106,7 @@ export function definedTable(
     fields: Type.OrderedFields,
     rows?: ReadonlyArray<Type.UnorderedFields>,
 ): Type.DefinedTable {
-    const fieldNames: ReadonlyArray<string> = [...fields.keys()];
+    const fieldNames: ReadonlyArray<NormalizedIdentifier> = [...fields.keys()];
 
     for (const [rowIndex, row] of rows?.entries() ?? []) {
         Assert.isTrue(

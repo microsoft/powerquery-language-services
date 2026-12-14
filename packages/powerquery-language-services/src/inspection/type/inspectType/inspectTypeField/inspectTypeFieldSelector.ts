@@ -4,6 +4,7 @@
 import {
     Ast,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
     TypeUtils,
@@ -68,7 +69,7 @@ export async function inspectTypeFieldSelector(
         context: ParsedIdentifier.IdentifierContext.FieldName,
     });
 
-    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
+    const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(identifier);
 
     const result: Type.TPowerQueryType =
         key === undefined ? Type.UnknownInstance : getFieldSelectorType(fieldType, key, isOptional);
@@ -78,7 +79,11 @@ export async function inspectTypeFieldSelector(
     return result;
 }
 
-function getFieldSelectorType(fieldType: Type.TPowerQueryType, key: string, isOptional: boolean): Type.TPowerQueryType {
+function getFieldSelectorType(
+    fieldType: Type.TPowerQueryType,
+    key: NormalizedIdentifier,
+    isOptional: boolean,
+): Type.TPowerQueryType {
     switch (fieldType.kind) {
         case Type.TypeKind.Any:
             return Type.AnyInstance;
@@ -97,7 +102,7 @@ function getFieldSelectorType(fieldType: Type.TPowerQueryType, key: string, isOp
 
 function inspectRecordOrTable(
     fieldType: Type.TRecord | Type.TTable,
-    key: string,
+    key: NormalizedIdentifier,
     isOptional: boolean,
 ): Type.TPowerQueryType {
     const field: Type.TPowerQueryType | undefined =

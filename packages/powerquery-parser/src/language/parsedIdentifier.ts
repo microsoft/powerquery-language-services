@@ -1,6 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+declare const normalizedIdentifierBrand: unique symbol;
+
+/** Decoded, case-sensitive identity, distinct from an M source spelling. */
+export type NormalizedIdentifier = string & { readonly [normalizedIdentifierBrand]: true };
+
 export enum IdentifierContext {
     FieldName = "FieldName",
     FieldSpecification = "FieldSpecification",

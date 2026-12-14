@@ -10,6 +10,7 @@ import {
 import {
     Ast,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
     TypeUtils,
@@ -416,7 +417,7 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
             },
         );
 
-        const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(reference);
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(reference);
 
         if (key === undefined) {
             return undefined;

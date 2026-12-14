@@ -9,6 +9,7 @@ import * as TextUtils from "./textUtils";
 import { Assert, StringUtils } from "../common";
 import {
     IdentifierContext,
+    NormalizedIdentifier,
     ParsedIdentifierBase,
     ParsedIdentifierKind,
     ParseIdentifierOptions,
@@ -150,14 +151,23 @@ export function getNormalizedSourceSpelling(parsed: TParsedIdentifier): string |
     }
 }
 
+/** Accept an already decoded name verbatim, even if it resembles M source. */
+export function fromDecodedName(name: string): NormalizedIdentifier {
+    return name as NormalizedIdentifier;
+}
+
 // Returns the decoded, case-sensitive name for lookup, not an M source spelling.
-export function getNormalizedIdentifier(parsed: TParsedIdentifier): string | undefined {
+export function getNormalizedIdentifier(parsed: TParsedIdentifier): NormalizedIdentifier | undefined {
     switch (parsed.kind) {
-        case ParsedIdentifierKind.Quoted:
-            return TextUtils.unescape(parsed.bodySpelling);
+        case ParsedIdentifierKind.Quoted: {
+            const name: string | undefined = TextUtils.unescape(parsed.bodySpelling);
+
+            return name === undefined ? undefined : fromDecodedName(name);
+        }
+
         case ParsedIdentifierKind.Regular:
         case ParsedIdentifierKind.Generalized:
-            return parsed.identifierSpelling;
+            return fromDecodedName(parsed.identifierSpelling);
         case ParsedIdentifierKind.HashReference:
         case ParsedIdentifierKind.Invalid:
             return undefined;

@@ -5,6 +5,7 @@ import {
     Ast,
     AstUtils,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
@@ -44,7 +45,7 @@ export * from "./scope";
 export * from "./scopeInspection";
 
 export interface ScopeBinding {
-    readonly normalizedKey: string;
+    readonly normalizedKey: NormalizedIdentifier;
     readonly item: TScopeItem;
 }
 
@@ -111,14 +112,14 @@ export async function resolveType(state: ScopeTypeByKey, spelling: string): Prom
         context: ParsedIdentifier.IdentifierContext.Reference,
     });
 
-    const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
+    const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(parsed);
 
     return key === undefined ? undefined : await resolveTypeByKey(state, key, parsed.isInclusive);
 }
 
 export async function resolveTypeByKey(
     state: ScopeTypeByKey,
-    normalizedKey: string,
+    normalizedKey: NormalizedIdentifier,
     inclusive: boolean,
 ): Promise<Type.TPowerQueryType | undefined> {
     const scope: ScopeMap<TScopeItem> = state.nodeScope.scopeItemByKey;
@@ -140,7 +141,9 @@ export async function resolveTypeByKey(
     return type;
 }
 
-export async function resolveAll(state: ScopeTypeByKey): Promise<ReadonlyMap<string, Type.TPowerQueryType>> {
+export async function resolveAll(
+    state: ScopeTypeByKey,
+): Promise<ReadonlyMap<NormalizedIdentifier, Type.TPowerQueryType>> {
     // Inspect each unresolved syntax node once: concurrent alias resolution can appear
     // recursive to the type inspector's cycle detector.
     const groupsByNodeId: Map<number, ScopeItemTypeGroup> = new Map();
@@ -249,7 +252,7 @@ export function findScopeItemByIdentifier(
 export function* scopeSuggestionEntries(
     scope: ScopeMap<TScopeItem>,
     inclusive: boolean,
-): IterableIterator<[string, TScopeItem]> {
+): IterableIterator<[NormalizedIdentifier, TScopeItem]> {
     yield* scopeMapEntries(scope, inclusive);
 
     if (!inclusive) {
@@ -287,7 +290,7 @@ export function identifierReferencesById(
     declaration: Ast.Identifier | Ast.GeneralizedIdentifier,
     candidates: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier>,
 ): ReadonlyMap<number, ParsedIdentifier.TParsedIdentifier> {
-    const key: string | undefined = declarationKey(declaration);
+    const key: NormalizedIdentifier | undefined = declarationKey(declaration);
     const references: Map<number, ParsedIdentifier.TParsedIdentifier> = new Map();
 
     for (const candidate of candidates) {
@@ -301,7 +304,7 @@ export function identifierReferencesById(
     return references;
 }
 
-function declarationKey(declaration: Ast.Identifier | Ast.GeneralizedIdentifier): string | undefined {
+function declarationKey(declaration: Ast.Identifier | Ast.GeneralizedIdentifier): NormalizedIdentifier | undefined {
     return IdentifierUtils.getNormalizedIdentifier(
         IdentifierUtils.parseIdentifier(declaration.literal, {
             context:
@@ -315,7 +318,7 @@ function declarationKey(declaration: Ast.Identifier | Ast.GeneralizedIdentifier)
 function matchingReference(
     collection: NodeIdMap.Collection,
     candidate: Ast.TNode | undefined,
-    key: string | undefined,
+    key: NormalizedIdentifier | undefined,
 ): ParsedIdentifier.TParsedIdentifier | undefined {
     if (
         key === undefined ||
@@ -341,7 +344,7 @@ export async function collectAllIdentifiersBeneath(
         return [];
     }
 
-    const key: string | undefined = declarationKey(declaration);
+    const key: NormalizedIdentifier | undefined = declarationKey(declaration);
     type Match = [Ast.Identifier | Ast.GeneralizedIdentifier, ParsedIdentifier.TParsedIdentifier | undefined];
     const matches: Match[] = [];
 

@@ -4,8 +4,12 @@
 import "mocha";
 import { expect } from "chai";
 
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import * as ScopeUtils from "../../src/inspection/scope/scopeUtils";
 import {
@@ -28,10 +32,10 @@ function createMockScopeItem(nodeId: number): TScopeItem {
 }
 
 function createMockScope(entries: ReadonlyArray<[string, number]>): NodeScope {
-    const scopeItemByKey: Map<string, TScopeItem> = new Map<string, TScopeItem>();
+    const scopeItemByKey: Map<NormalizedIdentifier, TScopeItem> = new Map<NormalizedIdentifier, TScopeItem>();
 
     for (const [key, nodeId] of entries) {
-        scopeItemByKey.set(key, createMockScopeItem(nodeId));
+        scopeItemByKey.set(IdentifierUtils.fromDecodedName(key), createMockScopeItem(nodeId));
     }
 
     return { createdForNodeId: 0, scopeItemByKey };
@@ -73,7 +77,7 @@ describe(`ScopeTypeByKey`, () => {
         expect(firstReceivedItems.length).to.equal(0);
         expect(secondReceivedItems.length).to.equal(0);
         expect(await ScopeUtils.resolveType(first, "key")).to.equal(Type.NumberInstance);
-        expect(first.resolved.get("key")).to.equal(Type.NumberInstance);
+        expect(first.resolved.get(IdentifierUtils.fromDecodedName("key"))).to.equal(Type.NumberInstance);
         expect(second.resolved.size).to.equal(0);
         expect(secondReceivedItems.length).to.equal(0);
         expect(await ScopeUtils.resolveType(second, "key")).to.equal(Type.TextInstance);
@@ -107,13 +111,17 @@ describe(`ScopeTypeByKey`, () => {
         expect(await ScopeUtils.resolveType(lazy, '#"foo"')).to.equal(Type.NumberInstance);
         expect(receivedItems.length).to.equal(1);
 
-        const resolved: ReadonlyMap<string, Type.TPowerQueryType> = await ScopeUtils.resolveAll(lazy);
+        const resolved: ReadonlyMap<NormalizedIdentifier, Type.TPowerQueryType> = await ScopeUtils.resolveAll(lazy);
         expect(resolved).to.equal(lazy.resolved);
         expect(receivedItems.length).to.equal(2);
         expect(resolved.size).to.equal(3);
-        expect(resolved.get("foo")).to.equal(Type.NumberInstance);
-        expect(resolved.get('#"foo"')).to.equal(resolved.get("foo"));
-        expect(resolved.get("other")).to.equal(Type.TextInstance);
+        expect(resolved.get(IdentifierUtils.fromDecodedName("foo"))).to.equal(Type.NumberInstance);
+
+        expect(resolved.get(IdentifierUtils.fromDecodedName('#"foo"'))).to.equal(
+            resolved.get(IdentifierUtils.fromDecodedName("foo")),
+        );
+
+        expect(resolved.get(IdentifierUtils.fromDecodedName("other"))).to.equal(Type.TextInstance);
         await ScopeUtils.resolveAll(lazy);
         expect(receivedItems.length).to.equal(2);
     });
@@ -134,9 +142,9 @@ describe(`ScopeTypeByKey`, () => {
             ),
         );
 
-        const types: ReadonlyMap<string, Type.TPowerQueryType> = await ScopeUtils.resolveAll(state);
+        const types: ReadonlyMap<NormalizedIdentifier, Type.TPowerQueryType> = await ScopeUtils.resolveAll(state);
         expect(await ScopeUtils.resolveType(state, '#"B"')).to.equal(Type.NumberInstance);
-        expect(types.get('#"B"')).to.equal(Type.TextInstance);
+        expect(types.get(IdentifierUtils.fromDecodedName('#"B"'))).to.equal(Type.TextInstance);
     });
 
     it("resolves requested types lazily and caches successful results", async () => {
@@ -198,7 +206,7 @@ describe(`ScopeTypeByKey`, () => {
         await ScopeUtils.resolveType(lazy, "a");
         expect(receivedItems.length).to.equal(1);
 
-        const resolved: ReadonlyMap<string, Type.TPowerQueryType> = await ScopeUtils.resolveAll(lazy);
+        const resolved: ReadonlyMap<NormalizedIdentifier, Type.TPowerQueryType> = await ScopeUtils.resolveAll(lazy);
         expect(receivedItems.length).to.equal(3);
 
         expect([...resolved]).to.deep.equal([

@@ -1,7 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapIterator,
@@ -40,7 +45,7 @@ export async function examineFieldSpecificationList(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.nodeIdMapCollection;
 
-    const fields: ReadonlyArray<[string | undefined, Type.Field]> = await ArrayUtils.mapAsync(
+    const fields: ReadonlyArray<[NormalizedIdentifier | undefined, Type.Field]> = await ArrayUtils.mapAsync(
         NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
         async (fieldSpecification: FieldSpecificationKeyValuePair) => [
             IdentifierUtils.getNormalizedIdentifier(fieldSpecification.parsedKey),
@@ -52,13 +57,14 @@ export async function examineFieldSpecificationList(
     );
 
     const isOpen: boolean =
-        fields.some(([key]: [string | undefined, Type.Field]) => key === undefined) ||
+        fields.some(([key]: [NormalizedIdentifier | undefined, Type.Field]) => key === undefined) ||
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
     const result: ExaminedFieldSpecificationList = {
         fields: new Map(
             fields.filter(
-                (entry: [string | undefined, Type.Field]): entry is [string, Type.Field] => entry[0] !== undefined,
+                (entry: [NormalizedIdentifier | undefined, Type.Field]): entry is [NormalizedIdentifier, Type.Field] =>
+                    entry[0] !== undefined,
             ),
         ),
         isOpen,

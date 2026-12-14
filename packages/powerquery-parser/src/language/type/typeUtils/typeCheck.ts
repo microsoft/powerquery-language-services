@@ -5,6 +5,7 @@ import { isCompatible, isCompatibleWithFunctionParameter } from "./isCompatible"
 import { Trace, TraceManager } from "../../../common/trace";
 import { ArrayUtils } from "../../../common";
 import { isEqualFunctionParameter } from "./isEqualType";
+import { NormalizedIdentifier } from "../../parsedIdentifier";
 import { Type } from "..";
 import { TypeUtilsTraceConstant } from "./typeTraceConstant";
 
@@ -29,9 +30,9 @@ export interface CheckedDefinedFunction extends IChecked<number, DefinedFunction
 
 export type CheckedDefinedList = IChecked<number, DefinedListMismatch>;
 
-export type CheckedDefinedRecord = IChecked<string, DefinedRecordMismatch>;
+export type CheckedDefinedRecord = IChecked<NormalizedIdentifier, DefinedRecordMismatch>;
 
-export type CheckedDefinedTable = IChecked<string, DefinedTableMismatch>;
+export type CheckedDefinedTable = IChecked<NormalizedIdentifier, DefinedTableMismatch>;
 
 export type CheckedFunctionSignature = IChecked<number, FunctionSignatureMismatch>;
 
@@ -288,19 +289,19 @@ function typeCheckRecordOrTable(
     schemaIsOpen: boolean,
     traceManager: TraceManager,
     correlationId: number | undefined,
-): IChecked<string, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> {
+): IChecked<NormalizedIdentifier, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> {
     const trace: Trace = traceManager.entry(
         TypeUtilsTraceConstant.TypeCheck,
         typeCheckRecordOrTable.name,
         correlationId,
     );
 
-    const validFields: string[] = [];
-    const mismatches: Map<string, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> = new Map();
-    const extraneousFields: string[] = [];
+    const validFields: NormalizedIdentifier[] = [];
+    const mismatches: Map<NormalizedIdentifier, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> = new Map();
+    const extraneousFields: NormalizedIdentifier[] = [];
 
-    const missingFields: ReadonlyArray<string> = [...schemaFields.keys()].filter(
-        (key: string) => !valueFields.has(key),
+    const missingFields: ReadonlyArray<NormalizedIdentifier> = [...schemaFields.keys()].filter(
+        (key: NormalizedIdentifier) => !valueFields.has(key),
     );
 
     for (const [key, { type }] of valueFields.entries()) {
@@ -322,7 +323,7 @@ function typeCheckRecordOrTable(
         }
     }
 
-    const result: IChecked<string, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> = {
+    const result: IChecked<NormalizedIdentifier, IMismatch<Type.TPowerQueryType, Type.TPowerQueryType>> = {
         valid: validFields,
         invalid: mismatches,
         extraneous: extraneousFields,

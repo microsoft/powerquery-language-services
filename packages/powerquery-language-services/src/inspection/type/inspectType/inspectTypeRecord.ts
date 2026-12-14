@@ -1,7 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapIterator, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { Assert } from "@microsoft/powerquery-parser";
@@ -38,7 +42,9 @@ export async function inspectTypeRecord(
                       await inspectXor(state, keyValuePair.value, trace.id)
                     : Type.UnknownInstance;
 
-                const key: string | undefined = IdentifierUtils.getNormalizedIdentifier(keyValuePair.parsedKey);
+                const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(
+                    keyValuePair.parsedKey,
+                );
 
                 if (key !== undefined) {
                     fields.set(key, { type: valueType, sourceSpelling: keyValuePair.parsedKey.sourceSpelling });
