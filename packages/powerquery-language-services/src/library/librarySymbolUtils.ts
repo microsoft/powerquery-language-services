@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { ArrayUtils, ErrorResult, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import {
     Constant,
     ConstantUtils,
@@ -9,7 +10,6 @@ import {
     Type,
     TypeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import { Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { DefaultTemplates, ILocalizationTemplates } from "../localization/templates";
@@ -30,22 +30,19 @@ export interface IncompleteLibraryDefinitions {
     readonly failedLibrarySymbolConversions: ReadonlyArray<FailedLibrarySymbolConversion>;
 }
 
-export type FailedLibrarySymbolConversion =
-    | FailedLibrarySymbolParameterConversion
-    | {
-          readonly librarySymbol: LibrarySymbol;
-          readonly kind:
-              FailedLibrarySymbolConversionKind.CompletionItemKind | FailedLibrarySymbolConversionKind.PrimitiveType;
-      };
-
-export interface FailedLibrarySymbolParameterConversion {
+export interface FailedLibrarySymbolConversion {
     readonly librarySymbol: LibrarySymbol;
+    readonly kind: FailedLibrarySymbolConversionKind;
+}
+
+export interface FailedLibrarySymbolParameterConversion extends FailedLibrarySymbolConversion {
     readonly kind: FailedLibrarySymbolConversionKind.Parameter;
     readonly index: number;
 }
 
 export enum FailedLibrarySymbolConversionKind {
     CompletionItemKind = "CompletionItemKind",
+    DefinedFunction = "DefinedFunction",
     Parameter = "Parameter",
     PrimitiveType = "PrimitiveType",
 }
@@ -111,11 +108,11 @@ export function createLibraryDefinition(
     );
 
     if (primitiveType === undefined) {
-        return ResultUtils.error({ librarySymbol, kind: FailedLibrarySymbolConversionKind.PrimitiveType });
+        return failedConversionError(librarySymbol, FailedLibrarySymbolConversionKind.PrimitiveType);
     }
 
     if (completionItemKind === undefined) {
-        return ResultUtils.error({ librarySymbol, kind: FailedLibrarySymbolConversionKind.CompletionItemKind });
+        return failedConversionError(librarySymbol, FailedLibrarySymbolConversionKind.CompletionItemKind);
     }
 
     const label: string = librarySymbol.name;
@@ -129,51 +126,46 @@ export function createLibraryDefinition(
             asPowerQueryType: primitiveType,
             completionItemKind,
         });
-    } else if (!librarySymbol.functionParameters) {
-        return ResultUtils.ok(
-            LibraryDefinitionUtils.constantDefinition(label, description, primitiveType, completionItemKind),
+    } else if (librarySymbol.functionParameters) {
+        const definedFunction: Type.DefinedFunction | undefined = librarySymbolFunctionParamatersToDefinedFunction(
+            librarySymbol,
+            primitiveType,
         );
-    }
 
-    const functionParameters: Type.FunctionParameter[] = [];
-    const parameters: Library.LibraryParameter[] = [];
-
-    for (const [index, parameter] of librarySymbol.functionParameters.entries()) {
-        const parameterType: Type.TPrimitiveType | undefined = stringToPrimitiveType(parameter.type);
-
-        if (parameterType === undefined) {
-            return ResultUtils.error({ librarySymbol, kind: FailedLibrarySymbolConversionKind.Parameter, index });
+        if (definedFunction === undefined) {
+            return failedConversionError(librarySymbol, FailedLibrarySymbolConversionKind.DefinedFunction);
         }
 
-        const isOptional: boolean = !parameter.isRequired;
+        const parameters: Library.LibraryParameter[] = [];
 
-        functionParameters.push({
-            isNullable: parameterType.isNullable,
-            isOptional,
-            type: parameterType.kind,
-            nameLiteral: parameter.name,
-        });
+        for (const [parameter, index] of ArrayUtils.enumerate(librarySymbol.functionParameters)) {
+            const libraryParameter: Library.LibraryParameter | undefined =
+                librarySymbolFunctionParameterToLibraryParameter(parameter, templates);
 
-        parameters.push({
-            isNullable: parameterType.isNullable,
-            isOptional,
-            label: parameter.name,
-            documentation: buildParameterDocumentation(parameter, templates),
-            typeKind: parameterType.kind,
-        });
-    }
+            if (libraryParameter === undefined) {
+                return failedParameterConversionError(librarySymbol, index);
+            }
 
-    const definedFunction: Type.DefinedFunction = TypeUtils.definedFunction(false, functionParameters, primitiveType);
+            parameters.push(libraryParameter);
+        }
 
-    return ResultUtils.ok(
-        LibraryDefinitionUtils.functionDefinition(
-            TypeUtils.nameOf(definedFunction, NoOpTraceManagerInstance, undefined),
+        return ResultUtils.ok({
+            kind: Library.LibraryDefinitionKind.Function,
+            label: TypeUtils.nameOf(definedFunction, NoOpTraceManagerInstance, undefined),
             description,
-            definedFunction,
+            asPowerQueryType: definedFunction,
             completionItemKind,
             parameters,
-        ),
-    );
+        });
+    } else {
+        return ResultUtils.ok({
+            kind: Library.LibraryDefinitionKind.Constant,
+            label,
+            description,
+            asPowerQueryType: primitiveType,
+            completionItemKind,
+        });
+    }
 }
 
 export function createLibraryDefinitions(
@@ -202,6 +194,70 @@ export function createLibraryDefinitions(
             failedLibrarySymbolConversions,
         });
     }
+}
+
+function failedConversionError(
+    librarySymbol: LibrarySymbol,
+    kind: FailedLibrarySymbolConversionKind,
+): ErrorResult<FailedLibrarySymbolConversion> {
+    return ResultUtils.error({
+        librarySymbol,
+        kind,
+    });
+}
+
+function failedParameterConversionError(
+    librarySymbol: LibrarySymbol,
+    index: number,
+): ErrorResult<FailedLibrarySymbolParameterConversion> {
+    return ResultUtils.error({
+        librarySymbol,
+        kind: FailedLibrarySymbolConversionKind.Parameter,
+        index,
+    });
+}
+
+function librarySymbolFunctionParamatersToDefinedFunction(
+    librarySymbol: LibrarySymbol,
+    returnType: Type.TPrimitiveType,
+): Type.DefinedFunction | undefined {
+    const parameters: Type.FunctionParameter[] = [];
+
+    for (const parameter of librarySymbol.functionParameters ?? []) {
+        const primitiveType: Type.TPrimitiveType | undefined = stringToPrimitiveType(parameter.type);
+
+        if (primitiveType === undefined) {
+            return undefined;
+        }
+
+        parameters.push({
+            isNullable: primitiveType.isNullable,
+            isOptional: !parameter.isRequired,
+            type: primitiveType.kind,
+            nameLiteral: parameter.name,
+        });
+    }
+
+    return TypeUtils.definedFunction(false, parameters, returnType);
+}
+
+function librarySymbolFunctionParameterToLibraryParameter(
+    parameter: LibrarySymbolFunctionParameter,
+    templates: ILocalizationTemplates,
+): Library.LibraryParameter | undefined {
+    const primitiveType: Type.TPrimitiveType | undefined = stringToPrimitiveType(parameter.type);
+
+    if (primitiveType === undefined) {
+        return undefined;
+    }
+
+    return {
+        isNullable: primitiveType.isNullable,
+        isOptional: !parameter.isRequired,
+        label: parameter.name,
+        documentation: buildParameterDocumentation(parameter, templates),
+        typeKind: primitiveType.kind,
+    };
 }
 
 function buildParameterDocumentation(

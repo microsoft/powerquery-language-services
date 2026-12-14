@@ -338,9 +338,7 @@ nodes when local syntax alone cannot determine it.
 ### Lazy scope-type resolution
 
 `tryScopeType` builds a `ScopeTypeByKey` around a `NodeScope` and a resolver closure capturing the
-inspection state. It does not eagerly infer every binding. `ScopeUtils.createScopeTypeByKey` creates
-two maps per state: `resolved` for ordinary names and `resolvedByNodeId` for reuse across aliases.
-Use the factory for a new resolver or parse tree; a shallow copy shares both caches.
+inspection state. It does not eagerly infer every binding.
 
 | Operation | Behavior |
 | --- | --- |
@@ -402,8 +400,6 @@ fall back to treating it as a host name. Use `fromParsedReference` when the refe
 Replace `LibraryUtils` with `LibraryDefinitionUtils`. Pass `library.libraryDefinitions` instead of
 `library` to lookups and use `getKeys` instead of `getDefinitionKeys`. The signature, parameter,
 and `nameOf` helpers keep their names.
-Use `isConstant` and `isType` to narrow definitions instead of the removed `assertAsConstant`,
-`assertIsConstant`, `assertAsType`, and `assertIsType` helpers.
 External resolvers receive `request.identifierKey` instead of `request.identifierLiteral`.
 Definition labels are for presentation, not lookup.
 
@@ -427,9 +423,6 @@ converts serialized `LibrarySymbol` metadata into definitions and composes a cus
 the metadata-derived fallback. Conversion can partially succeed: an error result includes the usable
 library and `failedLibrarySymbolConversions`, not just an exception. Consumers must inspect that
 result rather than assuming every input symbol was converted.
-Both the function type and parameter metadata treat `isRequired: false` as optional.
-An invalid parameter type now produces a `Parameter` failure with its zero-based `index` rather
-than a `DefinedFunction` failure for the whole signature.
 
 `Library.NoOpLibrary` provides empty definitions and a resolver that returns `undefined`. A host using
 it should not expect runtime-library completion or externally resolved types.
@@ -501,7 +494,7 @@ There are several distinct cache lifetimes, not one global type cache:
 | `MemoizedAnalysis.autocompleteCache` | Selected leaf node ID, or `undefined` | Autocomplete inspection promise, not the final merged completion array. |
 | `MemoizedAnalysis.nodeScopeCache` / `scopeTypeCache` | Selected leaf node ID, or `undefined` | Scope and lazy scope-type inspection promises. |
 | `AnalysisBase.typeCache` | Parser node ID | `NodeScope` objects and inferred Power Query types shared by that analysis's requests and validation. |
-| `ScopeTypeByKey` | Normalized identifier and node ID | Successfully resolved types within one scope state. |
+| `ScopeTypeByKey` | Identifier key | Successfully resolved scope types within that resolver object. |
 | `LibraryProvider` | Function definition object | Generated signature information for that provider instance. |
 
 ### Invalidation constraints

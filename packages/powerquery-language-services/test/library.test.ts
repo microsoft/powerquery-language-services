@@ -8,8 +8,8 @@ import { CompletionItemKind, Library, LibraryDefinitionUtils, LibrarySymbolUtils
 import { ExtendedTypeKind, TypeKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 import { FailedLibrarySymbolConversion, FailedLibrarySymbolConversionKind } from "../src/library/librarySymbolUtils";
 import { LibraryDefinitionKind, TLibraryDefinition } from "../src/library/library";
-import { LibrarySymbol, LibrarySymbolFunctionParameter } from "../src/library/librarySymbol";
 import { Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { LibrarySymbol } from "../src/library/librarySymbol";
 import { TestConstants } from ".";
 
 describe("Library", () => {
@@ -110,21 +110,6 @@ describe("Library", () => {
                 }
             }
 
-            const optionalParameter: LibrarySymbolFunctionParameter = {
-                allowedValues: undefined,
-                caption: undefined,
-                defaultValue: undefined,
-                description: undefined,
-                enumCaptions: undefined,
-                enumNames: undefined,
-                fields: undefined,
-                isNullable: false,
-                isRequired: false,
-                name: "parameterName",
-                sampleValues: undefined,
-                type: "any",
-            };
-
             function createValidLibrarySymbol(overrides?: Partial<LibrarySymbol>): LibrarySymbol {
                 return {
                     completionItemKind: CompletionItemKind.Property,
@@ -132,7 +117,22 @@ describe("Library", () => {
                         description: "description",
                         longDescription: "longDescription",
                     },
-                    functionParameters: [optionalParameter],
+                    functionParameters: [
+                        {
+                            allowedValues: undefined,
+                            caption: undefined,
+                            defaultValue: undefined,
+                            description: undefined,
+                            enumCaptions: undefined,
+                            enumNames: undefined,
+                            fields: undefined,
+                            isNullable: false,
+                            isRequired: false,
+                            name: "parameterName",
+                            sampleValues: undefined,
+                            type: "any",
+                        },
+                    ],
                     isDataSource: true,
                     name: "name",
                     type: "any",
@@ -188,7 +188,7 @@ describe("Library", () => {
                 expect([...definitions.keys()]).to.have.members(["Foo", '#"Foo"']);
             });
 
-            it("preserves optionality in both the function type and library metadata", () => {
+            it("happy path", () => {
                 runTest({
                     librarySymbol: createValidLibrarySymbol(),
                     expected: ResultUtils.ok(createValidLibraryDefinition()),
@@ -204,30 +204,17 @@ describe("Library", () => {
                 });
             });
 
-            it("reports the invalid parameter index and retains successfully imported functions", () => {
-                const required: LibrarySymbolFunctionParameter = { ...optionalParameter, isRequired: true };
-                const valid: LibrarySymbol = createValidLibrarySymbol({ functionParameters: [required] });
-
-                const invalid: LibrarySymbol = createValidLibrarySymbol({
-                    name: "invalid",
-                    functionParameters: [required, { ...optionalParameter, name: "other", type: "unknown" }],
+            it("unknown definedFunction", () => {
+                runTest({
+                    librarySymbol: createValidLibrarySymbol({
+                        functionParameters: [
+                            {
+                                type: "unknown",
+                            },
+                        ] as unknown as [],
+                    }),
+                    expected: ResultUtils.error(FailedLibrarySymbolConversionKind.DefinedFunction),
                 });
-
-                const failure: LibrarySymbolUtils.IncompleteLibraryDefinitions = ResultUtils.assertError(
-                    LibrarySymbolUtils.createLibraryDefinitions([valid, invalid]),
-                );
-
-                expect(failure.failedLibrarySymbolConversions).to.deep.equal([
-                    { librarySymbol: invalid, kind: FailedLibrarySymbolConversionKind.Parameter, index: 1 },
-                ]);
-
-                expect([...failure.libraryDefinitions.keys()]).to.deep.equal([valid.name]);
-
-                const definition: Library.LibraryFunction = LibraryDefinitionUtils.assertAsFunction(
-                    failure.libraryDefinitions.get(IdentifierUtils.fromDecodedName(valid.name)),
-                );
-
-                expect(definition.parameters[0].isOptional).to.equal(false);
             });
 
             it("unknown type", () => {

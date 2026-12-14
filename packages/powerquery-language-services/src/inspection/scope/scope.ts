@@ -19,7 +19,6 @@ export interface ScopeTypeByKey {
     readonly nodeScope: NodeScope;
     readonly resolver: ScopeItemTypeResolver;
     readonly resolved: Map<NormalizedIdentifier, Type.TPowerQueryType>;
-    readonly resolvedByNodeId: Map<number, Type.TPowerQueryType>;
 }
 
 // Shared scope data; scopeBindingsUtils provides lookup and iteration over each representation.

@@ -57,12 +57,12 @@ export class LibraryProvider implements ILibraryProvider {
                 ParsedIdentifier.IdentifierContext.Reference,
             );
 
-            const definitions: Library.LibraryDefinitions = this.library.libraryDefinitions;
+            for (const [label, definition] of this.library.libraryDefinitions.staticLibraryDefinitions.entries()) {
+                autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
+            }
 
-            for (const entries of [definitions.staticLibraryDefinitions, definitions.dynamicLibraryDefinitions()]) {
-                for (const [key, definition] of entries) {
-                    autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(key, definition, contextText));
-                }
+            for (const [label, definition] of this.library.libraryDefinitions.dynamicLibraryDefinitions().entries()) {
+                autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
             }
 
             trace.exit();

@@ -35,9 +35,11 @@ export class NullSymbolProvider
         ISemanticTokenProvider,
         ISignatureHelpProvider
 {
-    public readonly externalTypeResolver: ExternalType.TExternalTypeResolverFn =
-        Library.NoOpLibrary.externalTypeResolver;
-    public readonly libraryDefinitions: Library.LibraryDefinitions = Library.NoOpLibrary.libraryDefinitions;
+    public readonly externalTypeResolver: ExternalType.TExternalTypeResolverFn = ExternalType.noOpExternalTypeResolver;
+    public readonly libraryDefinitions: Library.LibraryDefinitions = {
+        dynamicLibraryDefinitions: () => new Map(),
+        staticLibraryDefinitions: new Map(),
+    };
 
     private static instance: NullSymbolProvider | undefined;
 

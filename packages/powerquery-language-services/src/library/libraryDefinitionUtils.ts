@@ -21,15 +21,39 @@ import {
     TLibraryDefinition,
 } from "./library";
 
+export function assertAsConstant(definition: TLibraryDefinition | undefined): LibraryConstant {
+    assertIsConstant(definition);
+
+    return definition;
+}
+
 export function assertAsFunction(definition: TLibraryDefinition | undefined): LibraryFunction {
     assertIsFunction(definition);
 
     return definition;
 }
 
+export function assertAsType(definition: TLibraryDefinition | undefined): LibraryType {
+    assertIsType(definition);
+
+    return definition;
+}
+
+export function assertIsConstant(definition: TLibraryDefinition | undefined): asserts definition is LibraryConstant {
+    if (!isConstant(definition)) {
+        throw new Error(`expected definition to be ${LibraryDefinitionKind.Constant}`);
+    }
+}
+
 export function assertIsFunction(definition: TLibraryDefinition | undefined): asserts definition is LibraryFunction {
     if (!isFunction(definition)) {
         throw new Error(`expected definition to be ${LibraryDefinitionKind.Function}`);
+    }
+}
+
+export function assertIsType(definition: TLibraryDefinition | undefined): asserts definition is LibraryType {
+    if (!isType(definition)) {
+        throw new Error(`expected definition to be ${LibraryDefinitionKind.Type}`);
     }
 }
 
