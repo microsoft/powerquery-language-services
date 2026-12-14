@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { NormalizedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { TPowerQueryType } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
@@ -23,7 +24,7 @@ export interface IDereferencedIdentifier {
 export interface DereferencedIdentifierExternal extends IDereferencedIdentifier {
     readonly kind: DereferencedIdentifierKind.External;
     readonly identifierLiteral: string;
-    readonly lookupKey: string;
+    readonly lookupKey: NormalizedIdentifier;
     readonly type: TPowerQueryType;
 }
 

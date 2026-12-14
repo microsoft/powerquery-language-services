@@ -20,7 +20,7 @@ import {
     PreparedJaroWinklerOption,
     prepareJaroWinklerOptions,
 } from "../jaroWinkler";
-import { ExternalTypeUtils, Inspection, LibraryUtils, PositionUtils } from "..";
+import { ExternalTypeUtils, Inspection, LibraryKeyUtils, LibraryUtils, PositionUtils } from "..";
 import { Localization, LocalizationUtils } from "../localization";
 import { DiagnosticErrorCode } from "../diagnosticErrorCode";
 import { ILocalizationTemplates } from "../localization/templates";
@@ -147,7 +147,7 @@ function findUnknownIdentifiers(
     const unknownIdentifiers: UnknownIdentifier[] = [];
 
     // Snapshot keys once, but normalize candidates only when a suggestion is needed.
-    const libraryKeys: ReadonlyArray<string> = LibraryUtils.getDefinitionKeys(validationSettings.library);
+    const libraryKeys: ReadonlyArray<NormalizedIdentifier> = LibraryUtils.getDefinitionKeys(validationSettings.library);
     let libraryOptions: ReadonlyArray<PreparedJaroWinklerOption> | undefined;
 
     // Local names vary by scope, but the library is shared by every identifier in this validation.
@@ -170,7 +170,7 @@ function findUnknownIdentifiers(
         const nodeScope: Inspection.NodeScope = identifierWithNodeScope.triedNodeScope.value;
         const parsed: ParsedIdentifier.TParsedIdentifier = identifierWithNodeScope.parsed;
         const literal: string = parsed.sourceSpelling;
-        const key: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
+        const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromParsedReference(parsed);
 
         if (
             Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&

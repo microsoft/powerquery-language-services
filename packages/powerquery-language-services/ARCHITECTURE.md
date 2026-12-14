@@ -391,6 +391,15 @@ entries. Key enumeration and completion enumerate both collections, so duplicate
 automatically deduplicated. The callback may run repeatedly; avoid expensive recomputation if the
 host can provide a stable snapshot.
 
+Both maps use `Library.LibraryDefinitionMap`. Construct a `NormalizedIdentifier` with
+`IdentifierUtils.fromDecodedName(name)` for decoded host names (including serialized `LibrarySymbol.name`),
+or `LibraryKeyUtils.fromSource(spelling)` for M references. For example, `fromSource('#"Foo"')`
+matches `fromDecodedName("Foo")`, not `fromDecodedName('#"Foo"')`. Invalid source returns `undefined`; do not
+fall back to treating it as a host name. Use `fromParsedReference` when the reference is already parsed.
+`getDefinition` and `hasDefinition` accept keys only; replace `getDefinitionByKey` with `getDefinition`.
+External resolvers receive `request.identifierKey` instead of `request.identifierLiteral`.
+Definition labels are for presentation, not lookup.
+
 [External type requests](src/externalType/externalType.ts) distinguish:
 
 - `Value`: the type of the external identifier itself, such as a function signature.
@@ -507,8 +516,9 @@ repeat inspection under the newest request's token. Node-ID caches must stay pai
 state that created those IDs; they are not cross-document or cross-version caches.
 
 Signature help uses the function definition from the request's lookup on a cache miss.
-Dynamic library lookup is not full cache invalidation. Types and signature information already
-computed in an existing analysis/provider can still reflect older metadata.
+Dynamic library lookup is not full cache invalidation. Types already computed in an existing
+analysis can still reflect older metadata. Signature help caches by definition object, so return
+a new definition when a dynamic signature changes.
 
 ### Disposal is cache clearing, not registry eviction
 
@@ -718,8 +728,8 @@ prefer the original spelling when it names the same field, and otherwise format 
 name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape
 open rather than falsely complete. Host library maps and external resolver requests use decoded,
-case-sensitive keys, not M source spellings. `hasDefinition` takes that exact key; `getDefinition`
-takes M reference spelling. For example, `@#"let"` requests `let`, and a key
+case-sensitive keys, not M source spellings. Both `hasDefinition` and `getDefinition` take that
+exact key. For example, `@#"let"` requests `let`, and a key
 literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
 when a host lookup is needed. Library completions and typo suggestions score decoded names
 and render keys as M references:

@@ -5,6 +5,7 @@
 // which then need to be translated to the PQLS library definitions.
 
 export interface LibrarySymbol {
+    /** Decoded host name, not an M reference spelling. */
     readonly name: string;
     readonly documentation: LibrarySymbolDocumentation | null | undefined;
     readonly functionParameters: ReadonlyArray<LibrarySymbolFunctionParameter> | null | undefined;

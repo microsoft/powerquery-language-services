@@ -1,12 +1,14 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { CompletionItemKind } from "vscode-languageserver-types";
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ExternalType } from "../externalType";
 
 export type TLibraryDefinition = LibraryConstant | LibraryFunction | LibraryType;
+
+export type LibraryDefinitionMap = ReadonlyMap<NormalizedIdentifier, TLibraryDefinition>;
 
 export enum LibraryDefinitionKind {
     Constant = "Constant",
@@ -30,9 +32,9 @@ export interface ILibraryDefinition {
 export interface LibraryDefinitions {
     /** Used by the host to inject library definitions,
      * either because they're dynamically generated or if they prefer lazy evaluation. */
-    readonly dynamicLibraryDefinitions: () => ReadonlyMap<string, TLibraryDefinition>;
+    readonly dynamicLibraryDefinitions: () => LibraryDefinitionMap;
     /** Represents an unchanging standard library. It's expected to never change. */
-    readonly staticLibraryDefinitions: ReadonlyMap<string, TLibraryDefinition>;
+    readonly staticLibraryDefinitions: LibraryDefinitionMap;
 }
 
 export interface LibraryConstant extends ILibraryDefinition {
@@ -59,7 +61,7 @@ export interface LibraryType extends ILibraryDefinition {
 export const NoOpLibrary: ILibrary = {
     externalTypeResolver: ExternalType.noOpExternalTypeResolver,
     libraryDefinitions: {
-        dynamicLibraryDefinitions: () => new Map<string, TLibraryDefinition>(),
-        staticLibraryDefinitions: new Map<string, TLibraryDefinition>(),
+        dynamicLibraryDefinitions: () => new Map<NormalizedIdentifier, TLibraryDefinition>(),
+        staticLibraryDefinitions: new Map<NormalizedIdentifier, TLibraryDefinition>(),
     },
 };

@@ -3,20 +3,21 @@
 
 import { MarkupKind, ParameterInformation, SignatureInformation } from "vscode-languageserver-types";
 import { Assert } from "@microsoft/powerquery-parser";
+import { NormalizedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { ILibrary, LibraryDefinitionKind, LibraryFunction, LibraryParameter, TLibraryDefinition } from "./library";
 import { LibraryDefinitionUtils } from ".";
 
-export function getDefinition(library: ILibrary, identifierLiteral: string): TLibraryDefinition | undefined {
-    return LibraryDefinitionUtils.getDefinition(library.libraryDefinitions, identifierLiteral);
+export function getDefinition(library: ILibrary, key: NormalizedIdentifier): TLibraryDefinition | undefined {
+    return LibraryDefinitionUtils.getDefinition(library.libraryDefinitions, key);
 }
 
-export function getDefinitionKeys(library: ILibrary): ReadonlyArray<string> {
+export function getDefinitionKeys(library: ILibrary): ReadonlyArray<NormalizedIdentifier> {
     return LibraryDefinitionUtils.getKeys(library.libraryDefinitions);
 }
 
-export function hasDefinition(library: ILibrary, normalizedKey: string): boolean {
-    return LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, normalizedKey);
+export function hasDefinition(library: ILibrary, key: NormalizedIdentifier): boolean {
+    return LibraryDefinitionUtils.hasDefinition(library.libraryDefinitions, key);
 }
 
 export function signatureInformation(libraryFunctionSignature: LibraryFunction): SignatureInformation {

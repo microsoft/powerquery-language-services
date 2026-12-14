@@ -18,7 +18,7 @@
 // Eg. `Table.AddColumn(tbl, "foo", each 1)` could be implemented so the evaluated type is a modification
 // of its first argument.
 
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 export type TExternalTypeRequest = ExternalValueTypeRequest | ExternalInvocationTypeRequest;
 
@@ -40,7 +40,7 @@ export enum ExternalTypeRequestKind {
 export interface IExternalType {
     readonly kind: ExternalTypeRequestKind;
     /** Decoded, case-sensitive host key; a bare hash intrinsic uses its keyword. */
-    readonly identifierLiteral: string;
+    readonly identifierKey: NormalizedIdentifier;
 }
 
 export interface ExternalValueTypeRequest extends IExternalType {

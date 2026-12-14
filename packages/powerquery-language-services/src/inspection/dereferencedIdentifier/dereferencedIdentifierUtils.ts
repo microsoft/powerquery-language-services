@@ -7,6 +7,7 @@ import {
     Ast,
     AstUtils,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
@@ -20,7 +21,13 @@ import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquer
 import { TPowerQueryType } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 
 import { assertGetOrCreateNodeScope, NodeScope, ScopeById, ScopeItemKind, ScopeUtils, TScopeItem } from "../scope";
-import { DefaultInspectionMaxDepthThreshold, ExternalTypeUtils, InspectionSettings, TraceUtils } from "../..";
+import {
+    DefaultInspectionMaxDepthThreshold,
+    ExternalTypeUtils,
+    InspectionSettings,
+    LibraryKeyUtils,
+    TraceUtils,
+} from "../..";
 import {
     DereferencedIdentifierExternal,
     DereferencedIdentifierKind,
@@ -335,11 +342,7 @@ function onIdentifierNotInScope(
     inspectionSettings: InspectionSettings,
     identifierLiteral: string,
 ): PQP.Result<TDereferencedIdentifier[], PQP.CommonError.CommonError> {
-    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(identifierLiteral, {
-        context: ParsedIdentifier.IdentifierContext.Reference,
-    });
-
-    const lookupKey: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
+    const lookupKey: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(identifierLiteral);
 
     const externalType: TPowerQueryType | undefined =
         lookupKey === undefined

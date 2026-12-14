@@ -6,6 +6,7 @@ import {
     Ast,
     AstUtils,
     IdentifierUtils,
+    NormalizedIdentifier,
     ParsedIdentifier,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
@@ -18,8 +19,7 @@ import {
 import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
-import { Inspection, InspectionSettings, Library, PositionUtils } from "../..";
-import { externalLookupKey } from "../../externalType/externalTypeUtils";
+import { Inspection, InspectionSettings, Library, LibraryKeyUtils, PositionUtils } from "../..";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
@@ -407,7 +407,7 @@ async function getIdentifierExpressionTokens(
                     context: ParsedIdentifier.IdentifierContext.Reference,
                 });
 
-                const key: string | undefined = externalLookupKey(parsed);
+                const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromParsedReference(parsed);
 
                 if (key !== undefined && libraryDefinitions.staticLibraryDefinitions.has(key)) {
                     const scope: Inspection.NodeScope =

@@ -105,9 +105,9 @@ export const DuplicateTextDefinedFunction: Type.DefinedFunction = TypeUtils.defi
 
 export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
     dynamicLibraryDefinitions: () =>
-        new Map<string, Library.TLibraryDefinition>([
+        new Map<NormalizedIdentifier, Library.TLibraryDefinition>([
             [
-                TestLibraryName.DynamicFunction,
+                IdentifierUtils.fromDecodedName(TestLibraryName.DynamicFunction),
                 LibraryDefinitionUtils.functionDefinition(
                     TestLibraryName.DynamicFunction,
                     `The name is ${TestLibraryName.DynamicFunction}`,
@@ -117,7 +117,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                 ),
             ],
             [
-                TestLibraryName.DynamicValue,
+                IdentifierUtils.fromDecodedName(TestLibraryName.DynamicValue),
                 LibraryDefinitionUtils.constantDefinition(
                     TestLibraryName.DynamicValue,
                     `The name is ${TestLibraryName.DynamicValue}`,
@@ -126,9 +126,9 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                 ),
             ],
         ]),
-    staticLibraryDefinitions: new Map<string, Library.TLibraryDefinition>([
+    staticLibraryDefinitions: new Map<NormalizedIdentifier, Library.TLibraryDefinition>([
         [
-            TestLibraryName.CreateFooAndBarRecord,
+            IdentifierUtils.fromDecodedName(TestLibraryName.CreateFooAndBarRecord),
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.CreateFooAndBarRecord,
                 `The name is ${TestLibraryName.CreateFooAndBarRecord}`,
@@ -138,7 +138,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            TestLibraryName.Number,
+            IdentifierUtils.fromDecodedName(TestLibraryName.Number),
             LibraryDefinitionUtils.constantDefinition(
                 TestLibraryName.Number,
                 `The name is ${TestLibraryName.Number}`,
@@ -147,7 +147,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            TestLibraryName.CombineNumberAndOptionalText,
+            IdentifierUtils.fromDecodedName(TestLibraryName.CombineNumberAndOptionalText),
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.CombineNumberAndOptionalText,
                 `The name is ${TestLibraryName.CombineNumberAndOptionalText}`,
@@ -172,7 +172,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            TestLibraryName.NumberOne,
+            IdentifierUtils.fromDecodedName(TestLibraryName.NumberOne),
             LibraryDefinitionUtils.constantDefinition(
                 TestLibraryName.NumberOne,
                 `The name is ${TestLibraryName.NumberOne}`,
@@ -181,7 +181,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            TestLibraryName.SquareIfNumber,
+            IdentifierUtils.fromDecodedName(TestLibraryName.SquareIfNumber),
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.SquareIfNumber,
                 `The name is ${TestLibraryName.SquareIfNumber}`,
@@ -200,7 +200,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            TestLibraryName.DuplicateText,
+            IdentifierUtils.fromDecodedName(TestLibraryName.DuplicateText),
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.DuplicateText,
                 `The name is ${TestLibraryName.DuplicateText}`,
@@ -221,7 +221,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
 };
 
 export const StandardLibraryDefinitions: Library.LibraryDefinitions = {
-    dynamicLibraryDefinitions: () => new Map<string, Library.TLibraryDefinition>(),
+    dynamicLibraryDefinitions: () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
     staticLibraryDefinitions: PQP.ResultUtils.assertOk(
         LibrarySymbolUtils.createLibraryDefinitions(StandardLibrarySymbols),
     ),
@@ -232,7 +232,7 @@ export const SimpleExternalTypeResolver: ExternalType.TExternalTypeResolverFn = 
 ) => {
     switch (request.kind) {
         case ExternalType.ExternalTypeRequestKind.Invocation:
-            switch (request.identifierLiteral) {
+            switch (request.identifierKey) {
                 case TestLibraryName.SquareIfNumber: {
                     if (request.args.length !== 1) {
                         return Type.NoneInstance;
@@ -260,7 +260,7 @@ export const SimpleExternalTypeResolver: ExternalType.TExternalTypeResolverFn = 
             }
 
         case ExternalType.ExternalTypeRequestKind.Value:
-            switch (request.identifierLiteral) {
+            switch (request.identifierKey) {
                 case TestLibraryName.CreateFooAndBarRecord:
                     return CreateFooAndBarRecordDefinedFunction;
 
@@ -296,7 +296,7 @@ export const SimpleLibrary: Library.ILibrary = {
 export const StandardLibrary: Library.ILibrary = PQP.ResultUtils.assertOk(
     LibrarySymbolUtils.createLibrary(
         StandardLibrarySymbols,
-        () => new Map<string, Library.TLibraryDefinition>(),
+        () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
         noOpExternalTypeResolver,
     ),
 );
@@ -304,8 +304,8 @@ export const StandardLibrary: Library.ILibrary = PQP.ResultUtils.assertOk(
 export const EmptyLibrary: Library.ILibrary = {
     externalTypeResolver: (_request: ExternalType.TExternalTypeRequest) => undefined,
     libraryDefinitions: {
-        dynamicLibraryDefinitions: () => new Map<string, Library.TLibraryDefinition>(),
-        staticLibraryDefinitions: new Map<string, Library.TLibraryDefinition>(),
+        dynamicLibraryDefinitions: () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
+        staticLibraryDefinitions: new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
     },
 };
 

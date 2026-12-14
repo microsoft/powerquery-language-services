@@ -3,7 +3,13 @@
 
 import "mocha";
 import { CompletionItemKind, InsertTextFormat, MarkupKind } from "vscode-languageserver-types";
-import { Keyword, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    Keyword,
+    NormalizedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Assert } from "@microsoft/powerquery-parser";
 import { expect } from "chai";
 
@@ -107,6 +113,9 @@ describe("AutocompleteItemUtils", () => {
     });
 
     describe("fromLibraryDefinition", () => {
+        const functionKey: NormalizedIdentifier = IdentifierUtils.fromDecodedName("TestFunc");
+        const constantKey: NormalizedIdentifier = IdentifierUtils.fromDecodedName("TestConst");
+
         const functionDef: Library.LibraryFunction = LibraryDefinitionUtils.functionDefinition(
             "TestFunc",
             "Test function description",
@@ -124,13 +133,13 @@ describe("AutocompleteItemUtils", () => {
 
         describe("commitCharacters", () => {
             it("function definition has commitCharacters ['(']", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestFunc", functionDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(functionKey, functionDef);
 
                 expect(item.commitCharacters).to.deep.equal(["("]);
             });
 
             it("constant definition has commitCharacters undefined", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestConst", constantDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(constantKey, constantDef);
 
                 expect(item.commitCharacters).to.equal(undefined);
             });
@@ -138,7 +147,7 @@ describe("AutocompleteItemUtils", () => {
 
         describe("documentation", () => {
             it("function definition has PlainText documentation with description", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestFunc", functionDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(functionKey, functionDef);
 
                 expect(item.documentation).to.deep.equal({
                     kind: MarkupKind.PlainText,
@@ -147,7 +156,7 @@ describe("AutocompleteItemUtils", () => {
             });
 
             it("constant definition has PlainText documentation with description", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestConst", constantDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(constantKey, constantDef);
 
                 expect(item.documentation).to.deep.equal({
                     kind: MarkupKind.PlainText,
@@ -158,7 +167,7 @@ describe("AutocompleteItemUtils", () => {
 
         describe("jaroWinklerScore", () => {
             it("has jaroWinklerScore of 1 when no other text", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestFunc", functionDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(functionKey, functionDef);
 
                 expect(item.jaroWinklerScore).to.equal(1);
             });
@@ -166,12 +175,15 @@ describe("AutocompleteItemUtils", () => {
 
         describe("kind", () => {
             it("uses completionItemKind from library definition", () => {
-                const funcItem: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestFunc", functionDef);
+                const funcItem: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(
+                    functionKey,
+                    functionDef,
+                );
 
                 expect(funcItem.kind).to.equal(CompletionItemKind.Function);
 
                 const constItem: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(
-                    "TestConst",
+                    constantKey,
                     constantDef,
                 );
 
@@ -181,7 +193,7 @@ describe("AutocompleteItemUtils", () => {
 
         describe("powerQueryType", () => {
             it("uses asPowerQueryType from library definition", () => {
-                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition("TestConst", constantDef);
+                const item: AutocompleteItem = AutocompleteItemUtils.fromLibraryDefinition(constantKey, constantDef);
 
                 expect(item.powerQueryType).to.equal(Type.NumberInstance);
             });

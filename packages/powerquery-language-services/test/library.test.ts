@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { CompletionItemKind, Library, LibraryDefinitionUtils, LibrarySymbolUtils } from "../src";
 import { ExtendedTypeKind, TypeKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
@@ -14,13 +14,13 @@ import { TestConstants } from ".";
 
 describe("Library", () => {
     function createLibrary(params: {
-        readonly staticLibraryDefinitions?: ReadonlyMap<string, Library.TLibraryDefinition>;
-        readonly dynamicLibraryDefinitions?: () => ReadonlyMap<string, Library.TLibraryDefinition>;
+        readonly staticLibraryDefinitions?: Library.LibraryDefinitionMap;
+        readonly dynamicLibraryDefinitions?: () => Library.LibraryDefinitionMap;
     }): Library.ILibrary {
-        const dynamicLibraryDefinitions: () => ReadonlyMap<string, Library.TLibraryDefinition> =
+        const dynamicLibraryDefinitions: () => Library.LibraryDefinitionMap =
             params.dynamicLibraryDefinitions ?? TestConstants.EmptyLibrary.libraryDefinitions.dynamicLibraryDefinitions;
 
-        const staticLibraryDefinitions: ReadonlyMap<string, Library.TLibraryDefinition> =
+        const staticLibraryDefinitions: Library.LibraryDefinitionMap =
             params.staticLibraryDefinitions ?? TestConstants.EmptyLibrary.libraryDefinitions.staticLibraryDefinitions;
 
         return {
@@ -43,12 +43,12 @@ describe("Library", () => {
             }): void {
                 const hasResult: boolean = LibraryDefinitionUtils.hasDefinition(
                     params.library.libraryDefinitions,
-                    params.key,
+                    IdentifierUtils.fromDecodedName(params.key),
                 );
 
                 const getResult: Library.TLibraryDefinition | undefined = LibraryDefinitionUtils.getDefinition(
                     params.library.libraryDefinitions,
-                    params.key,
+                    IdentifierUtils.fromDecodedName(params.key),
                 );
 
                 if (params.isExpected) {
@@ -69,7 +69,9 @@ describe("Library", () => {
 
             it("static ", () => {
                 const library: Library.ILibrary = createLibrary({
-                    staticLibraryDefinitions: new Map([[TestConstants.TestLibraryName.Number, numberDefinition]]),
+                    staticLibraryDefinitions: new Map([
+                        [IdentifierUtils.fromDecodedName(TestConstants.TestLibraryName.Number), numberDefinition],
+                    ]),
                 });
 
                 runTest({ library, key: TestConstants.TestLibraryName.Number, isExpected: true });
@@ -79,7 +81,9 @@ describe("Library", () => {
             it("dynamic ", () => {
                 const library: Library.ILibrary = createLibrary({
                     dynamicLibraryDefinitions: () =>
-                        new Map([[TestConstants.TestLibraryName.Number, numberDefinition]]),
+                        new Map([
+                            [IdentifierUtils.fromDecodedName(TestConstants.TestLibraryName.Number), numberDefinition],
+                        ]),
                 });
 
                 runTest({ library, key: TestConstants.TestLibraryName.Number, isExpected: true });
@@ -172,6 +176,17 @@ describe("Library", () => {
                     ...overrides,
                 };
             }
+
+            it("keeps quoted-looking host names distinct when importing symbols", () => {
+                const definitions: Library.LibraryDefinitionMap = ResultUtils.assertOk(
+                    LibrarySymbolUtils.createLibraryDefinitions([
+                        createValidLibrarySymbol({ name: "Foo" }),
+                        createValidLibrarySymbol({ name: '#"Foo"' }),
+                    ]),
+                );
+
+                expect([...definitions.keys()]).to.have.members(["Foo", '#"Foo"']);
+            });
 
             it("happy path", () => {
                 runTest({

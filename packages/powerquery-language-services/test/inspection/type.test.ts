@@ -124,7 +124,7 @@ describe(`Inspection - Type`, () => {
     const ExternalTypeResolver: ExternalType.TExternalTypeResolverFn = (request: ExternalType.TExternalTypeRequest) => {
         switch (request.kind) {
             case ExternalType.ExternalTypeRequestKind.Invocation: {
-                if (request.identifierLiteral !== `foo`) {
+                if (request.identifierKey !== `foo`) {
                     return undefined;
                 }
 
@@ -132,7 +132,7 @@ describe(`Inspection - Type`, () => {
             }
 
             case ExternalType.ExternalTypeRequestKind.Value:
-                return request.identifierLiteral === `foo` ? Type.FunctionInstance : undefined;
+                return request.identifierKey === `foo` ? Type.FunctionInstance : undefined;
 
             default:
                 throw Assert.isNever(request);
@@ -466,7 +466,7 @@ describe(`Inspection - Type`, () => {
                                     ...ExtendedInspectionSettings.library,
                                     externalTypeResolver: (request: ExternalType.TExternalTypeRequest) =>
                                         request.kind === ExternalType.ExternalTypeRequestKind.Value &&
-                                        request.identifierLiteral === `foo`
+                                        request.identifierKey === `foo`
                                             ? {
                                                   ...anyUnion([
                                                       TypeUtils.numberLiteral(false, 1),
@@ -2450,7 +2450,7 @@ describe(`Inspection - Type`, () => {
                             ...ExtendedInspectionSettings.library,
                             externalTypeResolver: (request: ExternalType.TExternalTypeRequest) =>
                                 request.kind === ExternalType.ExternalTypeRequestKind.Value &&
-                                request.identifierLiteral === `foo`
+                                request.identifierKey === `foo`
                                     ? nestedUnion
                                     : undefined,
                         },
@@ -2899,7 +2899,7 @@ describe(`Inspection - Type`, () => {
                                 ...ExtendedInspectionSettings.library,
                                 externalTypeResolver: (request: ExternalType.TExternalTypeRequest) =>
                                     request.kind === ExternalType.ExternalTypeRequestKind.Value &&
-                                    request.identifierLiteral === `foo`
+                                    request.identifierKey === `foo`
                                         ? operand
                                         : undefined,
                             },

@@ -3,7 +3,11 @@
 
 import { Assert, CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Hover, MarkupKind, SignatureHelp, SignatureInformation } from "vscode-languageserver-types";
-import { ParsedIdentifier, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    NormalizedIdentifier,
+    ParsedIdentifier,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import {
@@ -12,7 +16,7 @@ import {
     ILibraryProvider,
     SignatureProviderContext,
 } from "./commonTypes";
-import { Library, LibraryDefinitionUtils, LibraryUtils } from "../library";
+import { Library, LibraryDefinitionUtils, LibraryKeyUtils, LibraryUtils } from "../library";
 import { AutocompleteItemUtils } from "../inspection";
 import { Inspection } from "..";
 import { ProviderTraceConstant } from "../trace";
@@ -20,12 +24,11 @@ import { ProviderTraceConstant } from "../trace";
 export class LibraryProvider implements ILibraryProvider {
     public readonly library: Library.ILibrary;
     protected readonly locale: string;
-    protected readonly signatureInformationByLabel: Map<string, SignatureInformation>;
+    private readonly signatureByDefinition: WeakMap<Library.LibraryFunction, SignatureInformation> = new WeakMap();
 
     constructor(library: Library.ILibrary, locale: string) {
         this.library = library;
         this.locale = locale;
-        this.signatureInformationByLabel = new Map();
     }
 
     public async getAutocompleteItems(
@@ -87,10 +90,10 @@ export class LibraryProvider implements ILibraryProvider {
 
             const identifierLiteral: string = context.identifier.literal;
 
-            const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
-                this.library,
-                context.referenceSpelling,
-            );
+            const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(context.referenceSpelling);
+
+            const definition: Library.TLibraryDefinition | undefined =
+                key === undefined ? undefined : LibraryUtils.getDefinition(this.library, key);
 
             if (definition === undefined) {
                 trace.exit({ invalidContext: true });
@@ -142,12 +145,10 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const identifierLiteral: string = context.functionName;
+            const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(context.functionName);
 
-            const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
-                this.library,
-                identifierLiteral,
-            );
+            const definition: Library.TLibraryDefinition | undefined =
+                key === undefined ? undefined : LibraryUtils.getDefinition(this.library, key);
 
             if (!LibraryDefinitionUtils.isFunction(definition)) {
                 trace.exit({ invalidContext: true });
@@ -158,7 +159,7 @@ export class LibraryProvider implements ILibraryProvider {
             const result: SignatureHelp = {
                 activeParameter: context.argumentOrdinal ?? 0,
                 activeSignature: 0,
-                signatures: [this.getOrCreateSignatureInformation(identifierLiteral, definition)],
+                signatures: [this.getOrCreateSignatureInformation(definition)],
             };
 
             trace.exit();
@@ -183,15 +184,15 @@ export class LibraryProvider implements ILibraryProvider {
         }
     }
 
-    private getOrCreateSignatureInformation(key: string, definition: Library.LibraryFunction): SignatureInformation {
-        const cached: SignatureInformation | undefined = this.signatureInformationByLabel.get(key);
+    private getOrCreateSignatureInformation(definition: Library.LibraryFunction): SignatureInformation {
+        const cached: SignatureInformation | undefined = this.signatureByDefinition.get(definition);
 
         if (cached !== undefined) {
             return cached;
         }
 
         const signature: SignatureInformation = LibraryUtils.signatureInformation(definition);
-        this.signatureInformationByLabel.set(key, signature);
+        this.signatureByDefinition.set(definition, signature);
 
         return signature;
     }
