@@ -45,32 +45,33 @@ export async function examineFieldSpecificationList(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.nodeIdMapCollection;
 
-    const fields: ReadonlyArray<[NormalizedIdentifier | undefined, Type.Field]> = await ArrayUtils.mapAsync(
-        NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
-        async (fieldSpecification: FieldSpecificationKeyValuePair) => [
-            IdentifierUtils.getNormalizedIdentifier(fieldSpecification.parsedKey),
-            {
-                type: await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
-                sourceSpelling: fieldSpecification.parsedKey.sourceSpelling,
-            },
-        ],
+    const specifications: ReadonlyArray<FieldSpecificationKeyValuePair> = NodeIdMapIterator.iterFieldSpecificationList(
+        nodeIdMapCollection,
+        xorNode,
     );
 
-    const isOpen: boolean =
-        fields.some(([key]: [NormalizedIdentifier | undefined, Type.Field]) => key === undefined) ||
+    const types: ReadonlyArray<Type.TPowerQueryType> = await ArrayUtils.mapAsync(
+        specifications,
+        (specification: FieldSpecificationKeyValuePair) =>
+            inspectTypeFieldSpecification(state, specification.source, trace.id),
+    );
+
+    const fields: Type.UnorderedFields = new Map();
+
+    let isOpen: boolean =
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
-    const result: ExaminedFieldSpecificationList = {
-        fields: new Map(
-            fields.filter(
-                (entry: [NormalizedIdentifier | undefined, Type.Field]): entry is [NormalizedIdentifier, Type.Field] =>
-                    entry[0] !== undefined,
-            ),
-        ),
-        isOpen,
-    };
+    for (const [index, { parsedKey }] of specifications.entries()) {
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(parsedKey);
+
+        if (key === undefined) {
+            isOpen = true;
+        } else {
+            fields.set(key, { type: types[index], sourceSpelling: parsedKey.sourceSpelling });
+        }
+    }
 
     trace.exit();
 
-    return result;
+    return { fields, isOpen };
 }
