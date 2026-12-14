@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Assert, CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Hover, MarkupKind, SignatureHelp, SignatureInformation } from "vscode-languageserver-types";
 import {
     NormalizedIdentifier,
@@ -16,7 +16,7 @@ import {
     ILibraryProvider,
     SignatureProviderContext,
 } from "./commonTypes";
-import { Library, LibraryDefinitionUtils, LibraryKeyUtils, LibraryUtils } from "../library";
+import { Library, LibraryDefinitionUtils, LibraryKeyUtils } from "../library";
 import { AutocompleteItemUtils } from "../inspection";
 import { Inspection } from "..";
 import { ProviderTraceConstant } from "../trace";
@@ -57,12 +57,12 @@ export class LibraryProvider implements ILibraryProvider {
                 ParsedIdentifier.IdentifierContext.Reference,
             );
 
-            for (const [label, definition] of this.library.libraryDefinitions.staticLibraryDefinitions.entries()) {
-                autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
-            }
+            const definitions: Library.LibraryDefinitions = this.library.libraryDefinitions;
 
-            for (const [label, definition] of this.library.libraryDefinitions.dynamicLibraryDefinitions().entries()) {
-                autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(label, definition, contextText));
+            for (const entries of [definitions.staticLibraryDefinitions, definitions.dynamicLibraryDefinitions()]) {
+                for (const [key, definition] of entries) {
+                    autocompleteItems.push(AutocompleteItemUtils.fromLibraryDefinition(key, definition, contextText));
+                }
             }
 
             trace.exit();
@@ -88,12 +88,9 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const identifierLiteral: string = context.identifier.literal;
-
-            const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(context.referenceSpelling);
-
-            const definition: Library.TLibraryDefinition | undefined =
-                key === undefined ? undefined : LibraryUtils.getDefinition(this.library, key);
+            const definition: Library.TLibraryDefinition | undefined = this.definitionForReference(
+                context.referenceSpelling,
+            );
 
             if (definition === undefined) {
                 trace.exit({ invalidContext: true });
@@ -101,7 +98,7 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const definitionText: string = LibraryProvider.getDefinitionKindText(definition.kind);
+            const definitionText: string = LibraryDefinitionUtils.nameOf(definition.kind);
 
             const definitionTypeText: string = TypeUtils.nameOf(
                 definition.asPowerQueryType,
@@ -115,7 +112,7 @@ export class LibraryProvider implements ILibraryProvider {
                 contents: {
                     kind: MarkupKind.PlainText,
                     language: "powerquery",
-                    value: `[${definitionText}] ${identifierLiteral}: ${definitionTypeText}`,
+                    value: `[${definitionText}] ${context.identifier.literal}: ${definitionTypeText}`,
                 },
                 range: undefined,
             };
@@ -145,10 +142,9 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(context.functionName);
-
-            const definition: Library.TLibraryDefinition | undefined =
-                key === undefined ? undefined : LibraryUtils.getDefinition(this.library, key);
+            const definition: Library.TLibraryDefinition | undefined = this.definitionForReference(
+                context.functionName,
+            );
 
             if (!LibraryDefinitionUtils.isFunction(definition)) {
                 trace.exit({ invalidContext: true });
@@ -168,20 +164,12 @@ export class LibraryProvider implements ILibraryProvider {
         }, this.locale);
     }
 
-    private static getDefinitionKindText(kind: Library.LibraryDefinitionKind): string {
-        switch (kind) {
-            case Library.LibraryDefinitionKind.Function:
-                return "library function";
+    private definitionForReference(spelling: string): Library.TLibraryDefinition | undefined {
+        const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(spelling);
 
-            case Library.LibraryDefinitionKind.Constant:
-                return "library constant";
-
-            case Library.LibraryDefinitionKind.Type:
-                return "library type";
-
-            default:
-                throw Assert.isNever(kind);
-        }
+        return key === undefined
+            ? undefined
+            : LibraryDefinitionUtils.getDefinition(this.library.libraryDefinitions, key);
     }
 
     private getOrCreateSignatureInformation(definition: Library.LibraryFunction): SignatureInformation {
@@ -191,7 +179,7 @@ export class LibraryProvider implements ILibraryProvider {
             return cached;
         }
 
-        const signature: SignatureInformation = LibraryUtils.signatureInformation(definition);
+        const signature: SignatureInformation = LibraryDefinitionUtils.signatureInformation(definition);
         this.signatureByDefinition.set(definition, signature);
 
         return signature;

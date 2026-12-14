@@ -6,4 +6,3 @@ export * as LibraryDefinitionUtils from "./libraryDefinitionUtils";
 export * as LibraryKeyUtils from "./libraryKeyUtils";
 export * as LibrarySymbol from "./librarySymbol";
 export * as LibrarySymbolUtils from "./librarySymbolUtils";
-export * as LibraryUtils from "./libraryUtils";

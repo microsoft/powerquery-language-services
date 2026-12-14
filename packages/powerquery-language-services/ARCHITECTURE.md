@@ -397,6 +397,9 @@ or `LibraryKeyUtils.fromSource(spelling)` for M references. For example, `fromSo
 matches `fromDecodedName("Foo")`, not `fromDecodedName('#"Foo"')`. Invalid source returns `undefined`; do not
 fall back to treating it as a host name. Use `fromParsedReference` when the reference is already parsed.
 `getDefinition` and `hasDefinition` accept keys only; replace `getDefinitionByKey` with `getDefinition`.
+Replace `LibraryUtils` with `LibraryDefinitionUtils`. Pass `library.libraryDefinitions` instead of
+`library` to lookups and use `getKeys` instead of `getDefinitionKeys`. The signature, parameter,
+and `nameOf` helpers keep their names.
 External resolvers receive `request.identifierKey` instead of `request.identifierLiteral`.
 Definition labels are for presentation, not lookup.
 
@@ -492,7 +495,7 @@ There are several distinct cache lifetimes, not one global type cache:
 | `MemoizedAnalysis.nodeScopeCache` / `scopeTypeCache` | Selected leaf node ID, or `undefined` | Scope and lazy scope-type inspection promises. |
 | `AnalysisBase.typeCache` | Parser node ID | `NodeScope` objects and inferred Power Query types shared by that analysis's requests and validation. |
 | `ScopeTypeByKey` | Identifier key | Successfully resolved scope types within that resolver object. |
-| `LibraryProvider` | Signature label | Generated signature information for that provider instance. |
+| `LibraryProvider` | Function definition object | Generated signature information for that provider instance. |
 
 ### Invalidation constraints
 

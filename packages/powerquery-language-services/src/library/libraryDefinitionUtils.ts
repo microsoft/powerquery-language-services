@@ -8,6 +8,7 @@ import {
     SignatureInformation,
 } from "vscode-languageserver-types";
 import { NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Assert } from "@microsoft/powerquery-parser";
 
 import { ExternalTypeRequestKind, TExternalTypeRequest, TExternalTypeResolverFn } from "../externalType/externalType";
 import {
@@ -145,6 +146,22 @@ export function isFunction(definition: TLibraryDefinition | undefined): definiti
 
 export function isType(definition: TLibraryDefinition | undefined): definition is LibraryType {
     return definition?.kind === LibraryDefinitionKind.Type;
+}
+
+export function nameOf(kind: LibraryDefinitionKind): string {
+    switch (kind) {
+        case LibraryDefinitionKind.Function:
+            return "library function";
+
+        case LibraryDefinitionKind.Constant:
+            return "library constant";
+
+        case LibraryDefinitionKind.Type:
+            return "library type";
+
+        default:
+            throw Assert.isNever(kind);
+    }
 }
 
 export function signatureInformation(libraryFunctionSignature: LibraryFunction): SignatureInformation {

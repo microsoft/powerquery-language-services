@@ -13,7 +13,7 @@ import {
 } from "@microsoft/powerquery-parser";
 import { FoldingRange, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceConstant, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
-import { IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { fromDecodedName } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/identifierUtils";
 import type { Range } from "vscode-languageserver-textdocument";
 
 import {
@@ -727,10 +727,10 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                                     staticLibraryDefinitions: new Map([
                                         ...library.libraryDefinitions.staticLibraryDefinitions,
                                         [
-                                            IdentifierUtils.fromDecodedName("_"),
+                                            fromDecodedName("_"),
                                             Assert.asDefined(
                                                 library.libraryDefinitions.staticLibraryDefinitions.get(
-                                                    IdentifierUtils.fromDecodedName("List.Count"),
+                                                    fromDecodedName("List.Count"),
                                                 ),
                                             ),
                                         ],
@@ -781,9 +781,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                 const library: Library.ILibrary = settings.inspectionSettings.library;
 
                 const definition: Library.TLibraryDefinition = Assert.asDefined(
-                    library.libraryDefinitions.staticLibraryDefinitions.get(
-                        IdentifierUtils.fromDecodedName("List.Count"),
-                    ),
+                    library.libraryDefinitions.staticLibraryDefinitions.get(fromDecodedName("List.Count")),
                 );
 
                 const tokens: PartialSemanticToken[] = Assert.asDefined(
@@ -797,8 +795,8 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                                     ...library,
                                     libraryDefinitions: {
                                         staticLibraryDefinitions: new Map([
-                                            [IdentifierUtils.fromDecodedName("Query1"), definition],
-                                            [IdentifierUtils.fromDecodedName('#"Query2"'), definition],
+                                            [fromDecodedName("Query1"), definition],
+                                            [fromDecodedName('#"Query2"'), definition],
                                         ]),
                                         dynamicLibraryDefinitions: () => {
                                             throw new Error("Semantic tokens must not query dynamic definitions");
