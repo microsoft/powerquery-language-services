@@ -15,6 +15,7 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { expect } from "chai";
+import { fromDecodedName } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/identifierUtils";
 import { rejects } from "node:assert/strict";
 
 import * as ScopeBindingsUtils from "../../src/inspection/scope/scopeBindingsUtils";
@@ -124,11 +125,9 @@ describe("Shared scope storage", () => {
     });
 
     it("does not enumerate inherited bindings when constructing or looking up an overlay", () => {
-        const parent: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("parent"), { id: 1 }],
-        ]);
+        const parent: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("parent"), { id: 1 }]]);
 
-        const own: Map<NormalizedIdentifier, Value> = new Map([[IdentifierUtils.fromDecodedName("own"), { id: 2 }]]);
+        const own: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("own"), { id: 2 }]]);
 
         parent.entries = (): MapIterator<[NormalizedIdentifier, Value]> => {
             throw new Error("Unexpected parent enumeration");
@@ -144,7 +143,7 @@ describe("Shared scope storage", () => {
 
         const child: Inspection.ScopeMap<Value> = ScopeBindingsUtils.mergeScopeMaps(
             scope,
-            new Map([[IdentifierUtils.fromDecodedName("child"), { id: 3 }]]),
+            new Map([[fromDecodedName("child"), { id: 3 }]]),
         );
 
         expect(ScopeBindingsUtils.scopeMapGet(child, "parent")).to.deep.equal({ id: 1 });
@@ -158,13 +157,13 @@ describe("Shared scope storage", () => {
         const third: Value = { id: 3 };
 
         const parent: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("a"), first],
-            [IdentifierUtils.fromDecodedName("b"), second],
+            [fromDecodedName("a"), first],
+            [fromDecodedName("b"), second],
         ]);
 
         const own: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("b"), third],
-            [IdentifierUtils.fromDecodedName("c"), first],
+            [fromDecodedName("b"), third],
+            [fromDecodedName("c"), first],
         ]);
 
         const actual: Inspection.ScopeMap<Value> = ScopeBindingsUtils.mergeScopeMaps(parent, own);
@@ -175,7 +174,7 @@ describe("Shared scope storage", () => {
         expect(ScopeBindingsUtils.scopeMapGet(actual, "b")).to.equal(third);
         expect(ScopeBindingsUtils.scopeMapHas(actual, "missing")).to.equal(false);
         expect(ScopeBindingsUtils.scopeMapGet(actual, "missing")).to.equal(undefined);
-        expect(parent.get(IdentifierUtils.fromDecodedName("b"))).to.equal(second);
+        expect(parent.get(fromDecodedName("b"))).to.equal(second);
     });
 
     it("exposes an outer binding when the current non-recursive binding is masked", () => {
@@ -184,19 +183,19 @@ describe("Shared scope storage", () => {
         const recursive: Value = { id: 3 };
 
         const base: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("a"), inner],
-            [IdentifierUtils.fromDecodedName("b"), inner],
+            [fromDecodedName("a"), inner],
+            [fromDecodedName("b"), inner],
         ]);
 
         const own: Inspection.ScopeMap<Value> = {
             kind: ScopeMapKind.Binding,
             base,
             ordinary: base,
-            self: { key: IdentifierUtils.fromDecodedName("a"), recursive },
+            self: { key: fromDecodedName("a"), recursive },
         };
 
         const actual: Inspection.ScopeMap<Value> = ScopeBindingsUtils.mergeScopeMaps(
-            new Map([[IdentifierUtils.fromDecodedName("a"), outer]]),
+            new Map([[fromDecodedName("a"), outer]]),
             own,
         );
 
@@ -208,26 +207,23 @@ describe("Shared scope storage", () => {
         expect(ScopeBindingsUtils.scopeMapHas(own, "@a")).to.equal(true);
         expect(ScopeBindingsUtils.scopeMapHas(actual, "a")).to.equal(true);
         expect([...ScopeBindingsUtils.scopeMapKeys(actual)]).to.deep.equal(["a", "b"]);
-        expect(base.get(IdentifierUtils.fromDecodedName("a"))).to.equal(inner);
+        expect(base.get(fromDecodedName("a"))).to.equal(inner);
     });
 
     it("shares empty overlays and traverses deep parent chains without recursion", () => {
         const baseValue: Value = { id: -1 };
-        const base: Map<NormalizedIdentifier, Value> = new Map([[IdentifierUtils.fromDecodedName("base"), baseValue]]);
+        const base: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("base"), baseValue]]);
         expect(ScopeBindingsUtils.mergeScopeMaps(base, new Map())).to.equal(base);
         expect(ScopeBindingsUtils.mergeScopeMaps(new Map(), base)).to.equal(base);
         let scope: Inspection.ScopeMap<Value> = base;
 
         for (let index: number = 0; index < 10000; index += 1) {
-            scope = ScopeBindingsUtils.mergeScopeMaps(
-                scope,
-                new Map([[IdentifierUtils.fromDecodedName("shared"), { id: index }]]),
-            );
+            scope = ScopeBindingsUtils.mergeScopeMaps(scope, new Map([[fromDecodedName("shared"), { id: index }]]));
         }
 
         expect(ScopeBindingsUtils.scopeMapGet(scope, "base")).to.equal(baseValue);
 
-        expect(ScopeBindingsUtils.scopeMapGetKey(scope, IdentifierUtils.fromDecodedName("shared"))).to.deep.equal({
+        expect(ScopeBindingsUtils.scopeMapGetKey(scope, fromDecodedName("shared"))).to.deep.equal({
             id: 9999,
         });
 
@@ -240,21 +236,19 @@ describe("Shared scope storage", () => {
     });
 
     it("reuses the nonempty side when merging masked binding scopes", () => {
-        const parent: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("parent"), { id: 1 }],
-        ]);
+        const parent: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("parent"), { id: 1 }]]);
 
         const empty: Inspection.ScopeMap<Value> = new Map();
 
         const recursive: Value = { id: 3 };
 
-        const base: Map<NormalizedIdentifier, Value> = new Map([[IdentifierUtils.fromDecodedName("a"), { id: 2 }]]);
+        const base: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("a"), { id: 2 }]]);
 
         const nonempty: Inspection.ScopeMap<Value> = {
             kind: ScopeMapKind.Binding,
             base,
             ordinary: base,
-            self: { key: IdentifierUtils.fromDecodedName("a"), recursive },
+            self: { key: fromDecodedName("a"), recursive },
         };
 
         expect([...ScopeBindingsUtils.scopeMapEntries(empty)]).to.deep.equal([]);
@@ -268,30 +262,24 @@ describe("Shared scope storage", () => {
     });
 
     it("keeps sibling overlay bindings independent while sharing their parent", () => {
-        const parent: Map<NormalizedIdentifier, Value> = new Map([
-            [IdentifierUtils.fromDecodedName("parent"), { id: 0 }],
-        ]);
+        const parent: Map<NormalizedIdentifier, Value> = new Map([[fromDecodedName("parent"), { id: 0 }]]);
 
         const left: Inspection.ScopeMap<Value> = ScopeBindingsUtils.mergeScopeMaps(
             parent,
-            new Map([[IdentifierUtils.fromDecodedName("left"), { id: 1 }]]),
+            new Map([[fromDecodedName("left"), { id: 1 }]]),
         );
 
         const right: Inspection.ScopeMap<Value> = ScopeBindingsUtils.mergeScopeMaps(
             parent,
             new Map([
-                [IdentifierUtils.fromDecodedName("right"), { id: 2 }],
-                [IdentifierUtils.fromDecodedName("extra"), { id: 3 }],
+                [fromDecodedName("right"), { id: 2 }],
+                [fromDecodedName("extra"), { id: 3 }],
             ]),
         );
 
-        expect(ScopeBindingsUtils.scopeMapGet(left, "parent")).to.equal(
-            parent.get(IdentifierUtils.fromDecodedName("parent")),
-        );
+        expect(ScopeBindingsUtils.scopeMapGet(left, "parent")).to.equal(parent.get(fromDecodedName("parent")));
 
-        expect(ScopeBindingsUtils.scopeMapGet(right, "parent")).to.equal(
-            parent.get(IdentifierUtils.fromDecodedName("parent")),
-        );
+        expect(ScopeBindingsUtils.scopeMapGet(right, "parent")).to.equal(parent.get(fromDecodedName("parent")));
 
         expect(ScopeBindingsUtils.scopeMapGet(left, "right")).to.equal(undefined);
         expect(ScopeBindingsUtils.scopeMapGet(right, "left")).to.equal(undefined);
@@ -427,7 +415,7 @@ describe("Shared sibling bindings", () => {
         expect(bindings.bindingByKeyId.get(pairs[0].key.id)?.recursive).to.equal(undefined);
 
         const ordinary: Inspection.LetVariableScopeItem = PQP.Assert.asDefined(
-            ScopeBindingsUtils.scopeMapGetKey(bindings.all, IdentifierUtils.fromDecodedName("a")),
+            ScopeBindingsUtils.scopeMapGetKey(bindings.all, fromDecodedName("a")),
         );
 
         const a: Inspection.ScopeMap<Inspection.LetVariableScopeItem> = ScopeBindingsUtils.scopeForSelf(

@@ -4,7 +4,8 @@
 import "mocha";
 import { expect } from "chai";
 
-import { IdentifierUtils, NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
+import { NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
+import { fromDecodedName } from "../../../../src/language/identifierUtils";
 import { NoOpTraceManagerInstance } from "../../../../src/common/trace";
 import { OrderedMap } from "../../../../src";
 
@@ -240,13 +241,13 @@ describe(`TypeUtils.nameOf`, () => {
                     [
                         TypeUtils.definedRecord(
                             false,
-                            new Map([[IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
+                            new Map([[fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
                             false,
                         ),
                         TypeUtils.definedList(false, [Type.TextInstance]),
                         TypeUtils.definedTable(
                             false,
-                            new OrderedMap([[IdentifierUtils.fromDecodedName(`bar`), { type: Type.TextInstance }]]),
+                            new OrderedMap([[fromDecodedName(`bar`), { type: Type.TextInstance }]]),
                             [],
                         ),
                     ],
@@ -408,8 +409,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -423,8 +424,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );
@@ -446,8 +447,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.DefinedTable = TypeUtils.definedTable(
                     false,
                     new OrderedMap<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     [],
                 );
@@ -461,9 +462,9 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.DefinedTable = TypeUtils.definedTable(
                     false,
                     new OrderedMap<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`space space`), { type: Type.NullableTextInstance }],
-                        [IdentifierUtils.fromDecodedName(`#"foo"`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`space space`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`#"foo"`), { type: Type.NumberInstance }],
                     ]),
                     [],
                 );
@@ -542,7 +543,7 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type [foo = number]`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
+                    new Map([[fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
                     false,
                 );
 
@@ -560,8 +561,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -575,8 +576,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.RecordType = TypeUtils.recordType(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );
@@ -591,7 +592,7 @@ describe(`TypeUtils.nameOf`, () => {
             it(`type table [foo = number]`, () => {
                 const type: Type.TableType = TypeUtils.tableType(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
+                    new Map([[fromDecodedName(`foo`), { type: Type.NumberInstance }]]),
                     false,
                 );
 
@@ -609,8 +610,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.TableType = TypeUtils.tableType(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     false,
                 );
@@ -624,8 +625,8 @@ describe(`TypeUtils.nameOf`, () => {
                 const type: Type.TableType = TypeUtils.tableType(
                     false,
                     new Map<NormalizedIdentifier, Type.Field>([
-                        [IdentifierUtils.fromDecodedName(`foo`), { type: Type.NumberInstance }],
-                        [IdentifierUtils.fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
+                        [fromDecodedName(`foo`), { type: Type.NumberInstance }],
+                        [fromDecodedName(`bar`), { type: Type.NullableTextInstance }],
                     ]),
                     true,
                 );

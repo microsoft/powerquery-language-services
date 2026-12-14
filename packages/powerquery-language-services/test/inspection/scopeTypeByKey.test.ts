@@ -4,11 +4,8 @@
 import "mocha";
 import { expect } from "chai";
 
-import {
-    IdentifierUtils,
-    NormalizedIdentifier,
-    Type,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { fromDecodedName } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/identifierUtils";
 import { TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import * as ScopeUtils from "../../src/inspection/scope/scopeUtils";
@@ -35,7 +32,7 @@ function createMockScope(entries: ReadonlyArray<[string, number]>): NodeScope {
     const scopeItemByKey: Map<NormalizedIdentifier, TScopeItem> = new Map<NormalizedIdentifier, TScopeItem>();
 
     for (const [key, nodeId] of entries) {
-        scopeItemByKey.set(IdentifierUtils.fromDecodedName(key), createMockScopeItem(nodeId));
+        scopeItemByKey.set(fromDecodedName(key), createMockScopeItem(nodeId));
     }
 
     return { createdForNodeId: 0, scopeItemByKey };
@@ -77,7 +74,7 @@ describe(`ScopeTypeByKey`, () => {
         expect(firstReceivedItems.length).to.equal(0);
         expect(secondReceivedItems.length).to.equal(0);
         expect(await ScopeUtils.resolveType(first, "key")).to.equal(Type.NumberInstance);
-        expect(first.resolved.get(IdentifierUtils.fromDecodedName("key"))).to.equal(Type.NumberInstance);
+        expect(first.resolved.get(fromDecodedName("key"))).to.equal(Type.NumberInstance);
         expect(second.resolved.size).to.equal(0);
         expect(secondReceivedItems.length).to.equal(0);
         expect(await ScopeUtils.resolveType(second, "key")).to.equal(Type.TextInstance);
@@ -115,13 +112,11 @@ describe(`ScopeTypeByKey`, () => {
         expect(resolved).to.equal(lazy.resolved);
         expect(receivedItems.length).to.equal(2);
         expect(resolved.size).to.equal(3);
-        expect(resolved.get(IdentifierUtils.fromDecodedName("foo"))).to.equal(Type.NumberInstance);
+        expect(resolved.get(fromDecodedName("foo"))).to.equal(Type.NumberInstance);
 
-        expect(resolved.get(IdentifierUtils.fromDecodedName('#"foo"'))).to.equal(
-            resolved.get(IdentifierUtils.fromDecodedName("foo")),
-        );
+        expect(resolved.get(fromDecodedName('#"foo"'))).to.equal(resolved.get(fromDecodedName("foo")));
 
-        expect(resolved.get(IdentifierUtils.fromDecodedName("other"))).to.equal(Type.TextInstance);
+        expect(resolved.get(fromDecodedName("other"))).to.equal(Type.TextInstance);
         await ScopeUtils.resolveAll(lazy);
         expect(receivedItems.length).to.equal(2);
     });
@@ -144,7 +139,7 @@ describe(`ScopeTypeByKey`, () => {
 
         const types: ReadonlyMap<NormalizedIdentifier, Type.TPowerQueryType> = await ScopeUtils.resolveAll(state);
         expect(await ScopeUtils.resolveType(state, '#"B"')).to.equal(Type.NumberInstance);
-        expect(types.get(IdentifierUtils.fromDecodedName('#"B"'))).to.equal(Type.TextInstance);
+        expect(types.get(fromDecodedName('#"B"'))).to.equal(Type.TextInstance);
     });
 
     it("resolves requested types lazily and caches successful results", async () => {

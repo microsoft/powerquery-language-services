@@ -4,7 +4,8 @@
 import "mocha";
 import { expect } from "chai";
 
-import { IdentifierUtils, NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
+import { NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
+import { fromDecodedName } from "../../../../src/language/identifierUtils";
 import { NoOpTraceManagerInstance } from "../../../../src/common/trace";
 import { OrderedMap } from "../../../../src";
 import { TypeKind } from "../../../../src/language/type/type";
@@ -377,13 +378,11 @@ describe(`TypeUtils.isCompatible`, () => {
 
         for (const createType of factories) {
             describe(`${createType(false, new Map(), false).extendedKind}`, () => {
-                const required: Type.UnorderedFields = new Map([
-                    [IdentifierUtils.fromDecodedName("a"), { type: Type.NumberInstance }],
-                ]);
+                const required: Type.UnorderedFields = new Map([[fromDecodedName("a"), { type: Type.NumberInstance }]]);
 
                 const extra: Type.UnorderedFields = new Map<NormalizedIdentifier, Type.Field>([
-                    [IdentifierUtils.fromDecodedName("a"), { type: Type.NumberInstance }],
-                    [IdentifierUtils.fromDecodedName("b"), { type: Type.TextInstance }],
+                    [fromDecodedName("a"), { type: Type.NumberInstance }],
+                    [fromDecodedName("b"), { type: Type.TextInstance }],
                 ]);
 
                 it(`rejects missing required fields regardless of openness`, () => {
@@ -399,9 +398,7 @@ describe(`TypeUtils.isCompatible`, () => {
                                 noopIsCompatible(
                                     createType(
                                         false,
-                                        new Map([
-                                            [IdentifierUtils.fromDecodedName("b"), { type: Type.NumberInstance }],
-                                        ]),
+                                        new Map([[fromDecodedName("b"), { type: Type.NumberInstance }]]),
                                         sourceIsOpen,
                                     ),
                                     target,
@@ -435,8 +432,8 @@ describe(`TypeUtils.isCompatible`, () => {
                     const source: Type.TPowerQueryType = createType(
                         false,
                         new Map<NormalizedIdentifier, Type.Field>([
-                            [IdentifierUtils.fromDecodedName("a"), { type: TypeUtils.numberLiteral(false, 1) }],
-                            [IdentifierUtils.fromDecodedName("b"), { type: Type.TextInstance }],
+                            [fromDecodedName("a"), { type: TypeUtils.numberLiteral(false, 1) }],
+                            [fromDecodedName("b"), { type: Type.TextInstance }],
                         ]),
                         false,
                     );
@@ -448,9 +445,7 @@ describe(`TypeUtils.isCompatible`, () => {
                             createType(false, extra, false),
                             createType(
                                 false,
-                                new Map([
-                                    [IdentifierUtils.fromDecodedName("a"), { type: TypeUtils.numberLiteral(false, 1) }],
-                                ]),
+                                new Map([[fromDecodedName("a"), { type: TypeUtils.numberLiteral(false, 1) }]]),
                                 true,
                             ),
                         ),
@@ -459,11 +454,7 @@ describe(`TypeUtils.isCompatible`, () => {
                     expect(
                         noopIsCompatible(
                             source,
-                            createType(
-                                false,
-                                new Map([[IdentifierUtils.fromDecodedName("a"), { type: Type.TextInstance }]]),
-                                true,
-                            ),
+                            createType(false, new Map([[fromDecodedName("a"), { type: Type.TextInstance }]]), true),
                         ),
                     ).to.equal(false);
                 });
@@ -474,7 +465,7 @@ describe(`TypeUtils.isCompatible`, () => {
                     for (const fieldType of [Type.NoneInstance, Type.UnknownInstance]) {
                         const special: Type.TPowerQueryType = createType(
                             false,
-                            new Map([[IdentifierUtils.fromDecodedName("a"), { type: fieldType }]]),
+                            new Map([[fromDecodedName("a"), { type: fieldType }]]),
                             true,
                         );
 
@@ -496,7 +487,7 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`non-empty`, () => {
                 const definedRecord: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("number"), { type: Type.NumberInstance }]]),
+                    new Map([[fromDecodedName("number"), { type: Type.NumberInstance }]]),
                     false,
                 );
 
@@ -508,15 +499,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.LogicalLiteral}`, () => {
                 const left: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([
-                        [IdentifierUtils.fromDecodedName("logical"), { type: TypeUtils.logicalLiteral(false, true) }],
-                    ]),
+                    new Map([[fromDecodedName("logical"), { type: TypeUtils.logicalLiteral(false, true) }]]),
                     false,
                 );
 
                 const right: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("logical"), { type: Type.LogicalInstance }]]),
+                    new Map([[fromDecodedName("logical"), { type: Type.LogicalInstance }]]),
                     false,
                 );
 
@@ -526,13 +515,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.NumberLiteral}`, () => {
                 const left: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("number"), { type: TypeUtils.numberLiteral(false, 1) }]]),
+                    new Map([[fromDecodedName("number"), { type: TypeUtils.numberLiteral(false, 1) }]]),
                     false,
                 );
 
                 const right: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("number"), { type: Type.NumberInstance }]]),
+                    new Map([[fromDecodedName("number"), { type: Type.NumberInstance }]]),
                     false,
                 );
 
@@ -542,13 +531,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.TextLiteral}`, () => {
                 const left: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("text"), { type: TypeUtils.textLiteral(false, `""`) }]]),
+                    new Map([[fromDecodedName("text"), { type: TypeUtils.textLiteral(false, `""`) }]]),
                     false,
                 );
 
                 const right: Type.DefinedRecord = TypeUtils.definedRecord(
                     false,
-                    new Map([[IdentifierUtils.fromDecodedName("text"), { type: Type.TextInstance }]]),
+                    new Map([[fromDecodedName("text"), { type: Type.TextInstance }]]),
                     false,
                 );
 
@@ -584,7 +573,7 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`non-empty`, () => {
                 const definedTable: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([[IdentifierUtils.fromDecodedName("number"), { type: Type.NumberInstance }]]),
+                    new OrderedMap([[fromDecodedName("number"), { type: Type.NumberInstance }]]),
                     [],
                 );
 
@@ -596,15 +585,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.LogicalLiteral}`, () => {
                 const left: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([
-                        [IdentifierUtils.fromDecodedName("logical"), { type: TypeUtils.logicalLiteral(false, true) }],
-                    ]),
+                    new OrderedMap([[fromDecodedName("logical"), { type: TypeUtils.logicalLiteral(false, true) }]]),
                     [],
                 );
 
                 const right: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([[IdentifierUtils.fromDecodedName("logical"), { type: Type.LogicalInstance }]]),
+                    new OrderedMap([[fromDecodedName("logical"), { type: Type.LogicalInstance }]]),
                     [],
                 );
 
@@ -614,15 +601,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.NumberLiteral}`, () => {
                 const left: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([
-                        [IdentifierUtils.fromDecodedName("number"), { type: TypeUtils.numberLiteral(false, 1) }],
-                    ]),
+                    new OrderedMap([[fromDecodedName("number"), { type: TypeUtils.numberLiteral(false, 1) }]]),
                     [],
                 );
 
                 const right: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([[IdentifierUtils.fromDecodedName("number"), { type: Type.NumberInstance }]]),
+                    new OrderedMap([[fromDecodedName("number"), { type: Type.NumberInstance }]]),
                     [],
                 );
 
@@ -632,15 +617,13 @@ describe(`TypeUtils.isCompatible`, () => {
             it(`${Type.ExtendedTypeKind.TextLiteral}`, () => {
                 const left: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([
-                        [IdentifierUtils.fromDecodedName("text"), { type: TypeUtils.textLiteral(false, `""`) }],
-                    ]),
+                    new OrderedMap([[fromDecodedName("text"), { type: TypeUtils.textLiteral(false, `""`) }]]),
                     [],
                 );
 
                 const right: Type.DefinedTable = TypeUtils.definedTable(
                     false,
-                    new OrderedMap([[IdentifierUtils.fromDecodedName("text"), { type: Type.TextInstance }]]),
+                    new OrderedMap([[fromDecodedName("text"), { type: Type.TextInstance }]]),
                     [],
                 );
 
