@@ -5,9 +5,10 @@ import "mocha";
 import { expect } from "chai";
 
 import { CheckedDefinedList, CheckedInvocation } from "../../../../src/language/type/typeUtils";
-import { IdentifierUtils, NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
 import { Language, OrderedMap } from "../../../../src";
+import { NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
 import { ArrayUtils } from "../../../../src/common";
+import { fromDecodedName } from "../../../../src/language/identifierUtils";
 import { NoOpTraceManagerInstance } from "../../../../src/common/trace";
 
 interface AbridgedChecked<K = number | string> {
@@ -797,21 +798,13 @@ describe(`TypeUtils.typeCheck`, () => {
 
             const nestedSchema: Type.DefinedRecord = TypeUtils.definedRecord(
                 false,
-                new Map([[IdentifierUtils.fromDecodedName("a"), { type: Type.NumberInstance }]]),
+                new Map([[fromDecodedName("a"), { type: Type.NumberInstance }]]),
                 false,
             );
 
             const actual: TypeUtils.CheckedDefinedRecord = TypeUtils.typeCheckRecord(
-                TypeUtils.definedRecord(
-                    false,
-                    new Map([[IdentifierUtils.fromDecodedName("nested"), { type: nestedValue }]]),
-                    false,
-                ),
-                TypeUtils.recordType(
-                    false,
-                    new Map([[IdentifierUtils.fromDecodedName("nested"), { type: nestedSchema }]]),
-                    false,
-                ),
+                TypeUtils.definedRecord(false, new Map([[fromDecodedName("nested"), { type: nestedValue }]]), false),
+                TypeUtils.recordType(false, new Map([[fromDecodedName("nested"), { type: nestedSchema }]]), false),
                 NoOpTraceManagerInstance,
                 undefined,
             );
@@ -828,9 +821,9 @@ describe(`TypeUtils.typeCheck`, () => {
             const valueType: Language.Type.DefinedRecord = TypeUtils.definedRecord(
                 false,
                 new Map<NormalizedIdentifier, Language.Type.Field>([
-                    [IdentifierUtils.fromDecodedName("number"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("table"), { type: Language.Type.TableInstance }],
+                    [fromDecodedName("number"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("table"), { type: Language.Type.TableInstance }],
                 ]),
                 false,
             );
@@ -838,9 +831,9 @@ describe(`TypeUtils.typeCheck`, () => {
             const schemaType: Language.Type.RecordType = TypeUtils.recordType(
                 false,
                 new Map<NormalizedIdentifier, Language.Type.Field>([
-                    [IdentifierUtils.fromDecodedName("number"), { type: Language.Type.NumberInstance }],
-                    [IdentifierUtils.fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("text"), { type: Language.Type.TextInstance }],
+                    [fromDecodedName("number"), { type: Language.Type.NumberInstance }],
+                    [fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("text"), { type: Language.Type.TextInstance }],
                 ]),
                 false,
             );
@@ -868,9 +861,9 @@ describe(`TypeUtils.typeCheck`, () => {
             const valueType: Language.Type.DefinedTable = TypeUtils.definedTable(
                 false,
                 new OrderedMap<NormalizedIdentifier, Language.Type.Field>([
-                    [IdentifierUtils.fromDecodedName("number"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("table"), { type: Language.Type.TableInstance }],
+                    [fromDecodedName("number"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("table"), { type: Language.Type.TableInstance }],
                 ]),
                 [],
             );
@@ -878,9 +871,9 @@ describe(`TypeUtils.typeCheck`, () => {
             const schemaType: Language.Type.TableType = TypeUtils.tableType(
                 false,
                 new Map<NormalizedIdentifier, Language.Type.Field>([
-                    [IdentifierUtils.fromDecodedName("number"), { type: Language.Type.NumberInstance }],
-                    [IdentifierUtils.fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
-                    [IdentifierUtils.fromDecodedName("text"), { type: Language.Type.TextInstance }],
+                    [fromDecodedName("number"), { type: Language.Type.NumberInstance }],
+                    [fromDecodedName("nullableNumber"), { type: Language.Type.NullableNumberInstance }],
+                    [fromDecodedName("text"), { type: Language.Type.TextInstance }],
                 ]),
                 false,
             );
