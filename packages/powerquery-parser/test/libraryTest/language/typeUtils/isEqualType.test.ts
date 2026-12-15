@@ -4,15 +4,32 @@
 import "mocha";
 import { expect } from "chai";
 
-import { Type, TypeUtils } from "../../../../src/language";
+import { NormalizedIdentifier, Type, TypeUtils } from "../../../../src/language";
+import { fromDecodedName } from "../../../../src/language/identifierUtils";
 import { NoOpTraceManagerInstance } from "../../../../src/common/trace";
 import { OrderedMap } from "../../../../src/common";
 import { TPowerQueryType } from "../../../../src/language/type/type";
 
 describe(`TypeUtils.isEqualType`, () => {
+    it("ignores field spelling when comparing record types", () => {
+        const left: Type.DefinedRecord = TypeUtils.definedRecord(
+            false,
+            new Map([[fromDecodedName("AB"), { type: Type.NumberInstance, sourceSpelling: '#"A#(0042)"' }]]),
+            false,
+        );
+
+        const right: Type.DefinedRecord = TypeUtils.definedRecord(
+            false,
+            new Map([[fromDecodedName("AB"), { type: Type.NumberInstance, sourceSpelling: "AB" }]]),
+            false,
+        );
+
+        expect(TypeUtils.isEqualType(left, right)).to.equal(true);
+    });
+
     const closedStructures: ReadonlyArray<Type.DefinedRecord | Type.DefinedTable> = [
-        TypeUtils.definedRecord(false, new Map([["a", Type.NumberInstance]]), false),
-        TypeUtils.definedTable(false, new OrderedMap([["a", Type.NumberInstance]])),
+        TypeUtils.definedRecord(false, new Map([[fromDecodedName("a"), { type: Type.NumberInstance }]]), false),
+        TypeUtils.definedTable(false, new OrderedMap([[fromDecodedName("a"), { type: Type.NumberInstance }]])),
     ];
 
     for (const closed of closedStructures) {
@@ -41,10 +58,12 @@ describe(`TypeUtils.isEqualType`, () => {
     }
 
     describe(`${Type.ExtendedTypeKind.DefinedTable}`, () => {
-        const fields: Type.OrderedFields = new OrderedMap([["Value", Type.NumberInstance]]);
+        const fields: Type.OrderedFields = new OrderedMap([[fromDecodedName("Value"), { type: Type.NumberInstance }]]);
 
         function row(value: number): Type.UnorderedFields {
-            return new Map<string, Type.TPowerQueryType>([["Value", TypeUtils.numberLiteral(false, value)]]);
+            return new Map<NormalizedIdentifier, Type.Field>([
+                [fromDecodedName("Value"), { type: TypeUtils.numberLiteral(false, value) }],
+            ]);
         }
 
         it(`equal rows`, () => {

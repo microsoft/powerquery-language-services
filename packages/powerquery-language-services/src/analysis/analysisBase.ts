@@ -2,24 +2,8 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser/lib/powerquery-parser";
-import {
-    Assert,
-    CommonError,
-    ICancellationToken,
-    Result,
-    ResultUtils,
-    StringUtils,
-} from "@microsoft/powerquery-parser";
-import {
-    Ast,
-    IdentifierUtils,
-    KeywordUtils,
-    TextUtils,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import {
-    AstNodeById,
-    ChildIdsById,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/parser/nodeIdMap/nodeIdMap";
+import { Assert, CommonError, ICancellationToken, Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { Ast, IdentifierUtils, ParsedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     DocumentSymbol,
     FoldingRange,
@@ -41,24 +25,20 @@ import {
 import type { TextDocument, TextEdit } from "vscode-languageserver-textdocument";
 import { Trace, TraceConstant, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
+import * as ScopeUtils from "../inspection/scope/scopeUtils";
 import { ActiveNodeUtils, TActiveLeafIdentifier, TActiveNode, TypeCache } from "../inspection";
 import type {
     AutocompleteItemProviderContext,
     DefinitionProviderContext,
     HoverProviderContext,
     IAutocompleteItemProvider,
+    IdentifierReference,
     ILibraryProvider,
     ILocalDocumentProvider,
     PartialSemanticToken,
     SignatureProviderContext,
 } from "../providers/commonTypes";
 import { CommonTypesUtils, Inspection, InspectionSettings, InspectionUtils, PositionUtils } from "..";
-import {
-    findDirectUpperScopeExpression,
-    findScopeItemByLiteral,
-    scopeCreatorIdentifier,
-    TScopeItem,
-} from "../inspection/scope/scopeUtils";
 import { LanguageAutocompleteItemProvider, LibraryProvider, LocalDocumentProvider } from "../providers";
 import type { Analysis } from "./analysis";
 import type { AnalysisSettings } from "./analysisSettings";
@@ -498,118 +478,83 @@ export class AnalysisBase implements Analysis {
                 throw triedNodeScope.error;
             }
 
-            const leafIdentifier: TActiveLeafIdentifier = activeNode.inclusiveIdentifierUnderPosition;
+            const leaf: TActiveLeafIdentifier["node"] = activeNode.inclusiveIdentifierUnderPosition.node;
+
+            const selectedIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier =
+                leaf.kind === Ast.NodeKind.IdentifierExpression ? leaf.identifier : leaf;
+
+            const nodeIdMapCollection: NodeIdMap.Collection = parseState.contextState.nodeIdMapCollection;
             const scopeById: Inspection.ScopeById = this.typeCache.scopeById;
 
-            const identifiersToBeEdited: (Ast.Identifier | Ast.GeneralizedIdentifier)[] = [];
-            let valueCreator: Ast.Identifier | Ast.GeneralizedIdentifier | undefined = undefined;
-
-            if (leafIdentifier.node.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                valueCreator = leafIdentifier.node;
-            } else if (
-                (leafIdentifier.node.kind === Ast.NodeKind.Identifier ||
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression) &&
-                scopeById
-            ) {
-                // need to find this key value and modify all referring it
-                const identifierExpression: Ast.Identifier =
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression
-                        ? leafIdentifier.node.identifier
-                        : leafIdentifier.node;
-
-                switch (identifierExpression.identifierContextKind) {
-                    case Ast.IdentifierContextKind.Key:
-                    case Ast.IdentifierContextKind.Parameter:
-                        // it is the identifier creating the value
-                        valueCreator = identifierExpression;
-                        break;
-
-                    case Ast.IdentifierContextKind.Value: {
-                        // it is the identifier referring the value
-                        const nodeScope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
-                            this.inspectionSettings,
-                            parseState.contextState.nodeIdMapCollection,
-                            this.inspectionSettings.eachScopeById,
-                            identifierExpression.id,
-                            scopeById,
-                        );
-
-                        const scopeItem: Inspection.TScopeItem | undefined = findScopeItemByLiteral(
-                            nodeScope,
-                            leafIdentifier.normalizedLiteral,
-                        );
-
-                        if (scopeItem) {
-                            const valueCreatorSearch: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                                scopeCreatorIdentifier(scopeItem);
-
-                            if (valueCreatorSearch?.kind === Ast.NodeKind.Identifier) {
-                                if (
-                                    valueCreatorSearch.identifierContextKind === Ast.IdentifierContextKind.Key ||
-                                    valueCreatorSearch.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                                ) {
-                                    valueCreator = valueCreatorSearch;
-                                } else {
-                                    identifiersToBeEdited.push(valueCreatorSearch);
-                                }
-                            } else if (valueCreatorSearch?.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                                valueCreator = valueCreatorSearch;
-                            } else if (valueCreatorSearch) {
-                                identifiersToBeEdited.push(valueCreatorSearch);
-                            }
-                        }
-
-                        break;
-                    }
-
-                    case Ast.IdentifierContextKind.Keyword:
-                    default:
-                        // only modify once
-                        identifiersToBeEdited.push(identifierExpression);
-                        break;
-                }
-            }
-
-            if (valueCreator) {
-                // need to populate the other identifiers referring it
-                identifiersToBeEdited.push(
-                    ...(await this.collectAllIdentifiersBeneath(
-                        parseState.contextState.nodeIdMapCollection,
-                        valueCreator,
-                    )),
-                );
-            }
-
-            // if none found, directly put inclusiveIdentifierUnderPosition in if it exists
-            if (identifiersToBeEdited.length === 0 && leafIdentifier) {
-                identifiersToBeEdited.push(
-                    leafIdentifier.node.kind === Ast.NodeKind.IdentifierExpression
-                        ? leafIdentifier.node.identifier
-                        : leafIdentifier.node,
-                );
-            }
-
-            const isQuoted: boolean =
-                newName.startsWith('#"') && StringUtils.findQuotes(newName, 1)?.indexEnd === newName.length;
-
-            const isReservedName: boolean = newName === "null" || KeywordUtils.isKeyword(newName);
-
-            let replacementText: string;
+            let target: Ast.Identifier | Ast.GeneralizedIdentifier = selectedIdentifier;
 
             if (
-                isQuoted ||
-                (IdentifierUtils.getIdentifierKind(newName) === IdentifierUtils.IdentifierKind.Regular &&
-                    !isReservedName)
+                selectedIdentifier.kind === Ast.NodeKind.Identifier &&
+                selectedIdentifier.identifierContextKind === Ast.IdentifierContextKind.Value
             ) {
-                replacementText = newName;
-            } else {
-                replacementText = `#"${TextUtils.escape(newName)}"`;
+                const nodeScope: Inspection.NodeScope = await Inspection.assertGetOrCreateNodeScope(
+                    this.inspectionSettings,
+                    nodeIdMapCollection,
+                    this.inspectionSettings.eachScopeById,
+                    selectedIdentifier.id,
+                    scopeById,
+                );
+
+                const scopeItem: Inspection.TScopeItem | undefined = ScopeUtils.findScopeItemByIdentifier(
+                    nodeScope,
+                    ScopeUtils.parseScopeReference(nodeIdMapCollection, selectedIdentifier),
+                );
+
+                target = ScopeUtils.scopeCreatorIdentifier(scopeItem) ?? selectedIdentifier;
             }
 
-            const result: TextEdit[] = identifiersToBeEdited.map((one: Ast.Identifier | Ast.GeneralizedIdentifier) => ({
-                range: PositionUtils.rangeFromTokenRange(one.tokenRange),
-                newText: replacementText,
-            }));
+            const identifiers: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier> =
+                target.kind === Ast.NodeKind.GeneralizedIdentifier ||
+                target.identifierContextKind === Ast.IdentifierContextKind.Key ||
+                target.identifierContextKind === Ast.IdentifierContextKind.Parameter
+                    ? await this.collectAllIdentifiersBeneath(nodeIdMapCollection, target)
+                    : [target];
+
+            const identifiersToBeEdited: ReadonlyArray<Ast.Identifier | Ast.GeneralizedIdentifier> =
+                identifiers.length === 0 ? [selectedIdentifier] : identifiers;
+
+            const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(newName, {
+                context: ParsedIdentifier.IdentifierContext.Parameter,
+            });
+
+            // A bare final period would merge with a following range operator.
+            const useParsedSpelling: boolean =
+                IdentifierUtils.getNormalizedIdentifier(parsed) !== undefined && !newName.endsWith(".");
+
+            const replacementText: string = useParsedSpelling
+                ? parsed.identifierSpelling
+                : IdentifierUtils.quoteIdentifier(newName);
+
+            // Bare replacements are regular identifiers. Only `optional` needs quotes
+            // in both parameter and field declarations.
+            const declarationSpelling: string =
+                useParsedSpelling && !parsed.isQuoted
+                    ? Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed))
+                    : replacementText;
+
+            const result: TextEdit[] = identifiersToBeEdited.map(
+                (identifier: Ast.Identifier | Ast.GeneralizedIdentifier) => {
+                    const useDeclarationSpelling: boolean =
+                        declarationSpelling !== replacementText &&
+                        ((identifier.kind === Ast.NodeKind.Identifier &&
+                            identifier.identifierContextKind === Ast.IdentifierContextKind.Parameter) ||
+                            NodeIdMapUtils.parentXorChecked<Ast.FieldSpecification>(
+                                nodeIdMapCollection,
+                                identifier.id,
+                                Ast.NodeKind.FieldSpecification,
+                            ) !== undefined);
+
+                    return {
+                        range: PositionUtils.rangeFromTokenRange(identifier.tokenRange),
+                        newText: useDeclarationSpelling ? declarationSpelling : replacementText,
+                    };
+                },
+            );
 
             trace.exit();
 
@@ -686,6 +631,7 @@ export class AnalysisBase implements Analysis {
                 initialCorrelationId: trace.id,
                 range: CommonTypesUtils.rangeFromTokenRange(activeLeafIdentifier.node.tokenRange),
                 text: activeLeafIdentifier.normalizedLiteral,
+                isInclusiveIdentifier: activeLeafIdentifier.normalizedRecursiveLiteral !== undefined,
                 tokenKind: activeLeafIdentifier.node.kind,
             };
         } else {
@@ -730,20 +676,17 @@ export class AnalysisBase implements Analysis {
 
         const identifierUnderPosition: TActiveLeafIdentifier = activeNode.exclusiveIdentifierUnderPosition;
 
-        const identifier: Ast.Identifier | Ast.GeneralizedIdentifier =
-            identifierUnderPosition.node.kind === Ast.NodeKind.IdentifierExpression
-                ? identifierUnderPosition.node.identifier
-                : identifierUnderPosition.node;
-
         const cancellationToken: ICancellationToken | undefined =
             cancellationTokenOverride ?? this.inspectionSettings.cancellationToken;
 
+        const reference: IdentifierReference = identifierReference(identifierUnderPosition.node);
+
         const context: DefinitionProviderContext = {
             traceManager: this.traceManager,
-            range: CommonTypesUtils.rangeFromTokenRange(identifier.tokenRange),
+            range: CommonTypesUtils.rangeFromTokenRange(reference.identifier.tokenRange),
             initialCorrelationId: trace.id,
             cancellationToken,
-            identifier,
+            ...reference,
             triedNodeScope: Assert.asDefined(
                 await this.inspectNodeScope(activeNode, trace.id, cancellationToken),
                 "we got a truthy activeNode meaning we have a truthy parseState",
@@ -786,15 +729,12 @@ export class AnalysisBase implements Analysis {
         const cancellationToken: ICancellationToken | undefined =
             cancellationTokenOverride ?? this.inspectionSettings.cancellationToken;
 
-        const identifier: Ast.Identifier | Ast.GeneralizedIdentifier =
-            identifierUnderPosition.node.kind === Ast.NodeKind.IdentifierExpression
-                ? identifierUnderPosition.node.identifier
-                : identifierUnderPosition.node;
+        const reference: IdentifierReference = identifierReference(identifierUnderPosition.node);
 
         const context: HoverProviderContext = {
             traceManager: this.traceManager,
-            range: CommonTypesUtils.rangeFromTokenRange(identifier.tokenRange),
-            identifier,
+            range: CommonTypesUtils.rangeFromTokenRange(reference.identifier.tokenRange),
+            ...reference,
             cancellationToken,
             initialCorrelationId: trace.id,
             activeNode,
@@ -898,112 +838,25 @@ export class AnalysisBase implements Analysis {
         return this.typeCache;
     }
 
-    protected async collectAllIdentifiersBeneath(
+    protected collectAllIdentifiersBeneath(
         nodeIdMapCollection: NodeIdMap.Collection,
         valueCreator: Ast.Identifier | Ast.GeneralizedIdentifier,
     ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
-        const astNodeById: AstNodeById = nodeIdMapCollection.astNodeById;
-        const childIdsById: ChildIdsById = nodeIdMapCollection.childIdsById;
-        const originLiteral: string = valueCreator.literal;
-
-        const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(nodeIdMapCollection, valueCreator.id);
-
-        if (entry) {
-            const allIdentifierIdSet: Set<number> =
-                nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.Identifier) ?? new Set();
-
-            const allGeneralizedIdentifierIdSet: Set<number> =
-                nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.GeneralizedIdentifier) ?? new Set();
-
-            const current: Ast.TNode = entry;
-            const idsByTiers: number[][] = [];
-            let currentTier: ReadonlyArray<number> = childIdsById.get(current.id) ?? [];
-
-            while (currentTier.length) {
-                const toBePushed: number[] = currentTier.filter(
-                    (one: number) => allIdentifierIdSet.has(one) || allGeneralizedIdentifierIdSet.has(one),
-                );
-
-                toBePushed.length && idsByTiers.push(toBePushed);
-                const nextTier: number[] = [];
-
-                for (let index: number = 0; index < currentTier.length; index += 1) {
-                    const childrenOfTheNode: ReadonlyArray<number> = childIdsById.get(currentTier[index]) ?? [];
-
-                    for (const childId of childrenOfTheNode) {
-                        nextTier.push(childId);
-                    }
-                }
-
-                currentTier = nextTier;
-            }
-
-            // filter literal names
-            const completeIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> = idsByTiers
-                .flat(1)
-                .map((one: number) => astNodeById.get(one))
-                .filter(Boolean) as Array<Ast.Identifier | Ast.GeneralizedIdentifier>;
-
-            let filteredIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> =
-                completeIdentifierNodes.filter(
-                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) => one.literal === originLiteral,
-                );
-
-            // populate the scope items for each
-            const triedScopes: Inspection.TriedNodeScope[] = await Promise.all(
-                filteredIdentifierNodes
-                    .filter(
-                        (oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                            oneIdentifier.kind === Ast.NodeKind.GeneralizedIdentifier ||
-                            oneIdentifier.identifierContextKind === Ast.IdentifierContextKind.Value,
-                    )
-                    .map((oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                        Inspection.tryNodeScope(
-                            this.inspectionSettings,
-                            nodeIdMapCollection,
-                            this.inspectionSettings.eachScopeById,
-                            oneIdentifier.id,
-                            this.typeCache.scopeById,
-                        ),
-                    ),
+        return ScopeUtils.collectAllIdentifiersBeneath(nodeIdMapCollection, valueCreator, async (id: number) => {
+            const triedScope: Inspection.TriedNodeScope = await Inspection.tryNodeScope(
+                this.inspectionSettings,
+                nodeIdMapCollection,
+                this.inspectionSettings.eachScopeById,
+                id,
+                this.typeCache.scopeById,
             );
 
-            for (const triedScope of triedScopes) {
-                if (ResultUtils.isError(triedScope)) {
-                    throw triedScope.error;
-                }
+            if (ResultUtils.isError(triedScope)) {
+                throw triedScope.error;
             }
 
-            filteredIdentifierNodes = filteredIdentifierNodes.filter(
-                (oneIdentifierNode: Ast.Identifier | Ast.GeneralizedIdentifier) => {
-                    if (oneIdentifierNode.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    } else if (oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Value) {
-                        const theScope: Inspection.NodeScope | undefined = this.typeCache.scopeById.scopes.get(
-                            oneIdentifierNode.id,
-                        );
-
-                        const theScopeItem: TScopeItem | undefined = findScopeItemByLiteral(theScope, originLiteral);
-
-                        const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                            scopeCreatorIdentifier(theScopeItem);
-
-                        return theCreatorIdentifier && theCreatorIdentifier.id === valueCreator.id;
-                    } else if (
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Key ||
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                    ) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    }
-
-                    return false;
-                },
-            );
-
-            return filteredIdentifierNodes;
-        }
-
-        return [];
+            return triedScope.value;
+        });
     }
 
     // Performs a lex + parse of the document, then caches the results into local variables.
@@ -1274,6 +1127,17 @@ function addDocumentSymbols(
 
     // Add to the top level
     currentSymbols.push(...newSymbols);
+}
+
+function identifierReference(node: TActiveLeafIdentifier["node"]): IdentifierReference {
+    if (node.kind !== Ast.NodeKind.IdentifierExpression) {
+        return { identifier: node, referenceSpelling: node.literal };
+    }
+
+    return {
+        identifier: node.identifier,
+        referenceSpelling: node.inclusiveConstant ? `@${node.identifier.literal}` : node.identifier.literal,
+    };
 }
 
 function findParentSymbol(

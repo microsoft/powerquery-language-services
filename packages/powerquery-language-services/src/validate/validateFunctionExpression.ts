@@ -1,6 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import {
     NodeIdMap,
@@ -8,7 +14,6 @@ import {
     NodeIdMapUtils,
     TXorNode,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Range } from "vscode-languageserver-textdocument";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
@@ -70,19 +75,29 @@ function validateNoDuplicateParameter(
         Ast.NodeKind.FunctionExpression,
     );
 
-    const parameterNames: Map<string, Ast.Identifier[]> = new Map();
+    const parameterNames: Map<NormalizedIdentifier, Ast.Identifier[]> = new Map();
 
     for (const parameter of NodeIdMapIterator.iterFunctionExpressionParameterNames(nodeIdMapCollection, fnExpression)) {
         validationSettings.cancellationToken?.throwIfCancelled();
 
-        const existingNames: Ast.Identifier[] = parameterNames.get(parameter.literal) ?? [];
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(
+            IdentifierUtils.parseIdentifier(parameter.literal, {
+                context: ParsedIdentifier.IdentifierContext.Parameter,
+            }),
+        );
+
+        if (key === undefined) {
+            continue;
+        }
+
+        const existingNames: Ast.Identifier[] = parameterNames.get(key) ?? [];
         existingNames.push(parameter);
-        parameterNames.set(parameter.literal, existingNames);
+        parameterNames.set(key, existingNames);
     }
 
     const diagnostics: Diagnostic[] = [];
 
-    for (const [identifierLiteral, nodes] of parameterNames) {
+    for (const nodes of parameterNames.values()) {
         if (nodes.length > 1) {
             diagnostics.push(
                 ...nodes.map((identifier: Ast.Identifier) => {
@@ -91,7 +106,7 @@ function validateNoDuplicateParameter(
                     return createDiagnosticForDuplicateParameterName(
                         validationSettings,
                         parameterRange,
-                        identifierLiteral,
+                        identifier.literal,
                     );
                 }),
             );

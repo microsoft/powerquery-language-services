@@ -62,24 +62,23 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
     describe(`getAutocompleteItems`, () => {
         describe(`scope`, () => {
             describe(`${Inspection.ScopeItemKind.LetVariable}`, () => {
+                it("renders decoded bindings with their declaration spelling", async () =>
+                    await runTest({
+                        textWithPipe: 'let #"A#(0042)" = 1, #"@AB" = 2 in AB|',
+                        expected: { labels: ['#"A#(0042)"', '#"@AB"'], isTextEdit: true },
+                    }));
+
+                it("uses inclusive lookup when completing a prefixed reference", async () =>
+                    await runTest({
+                        textWithPipe: 'let AB = 1, #"@AB" = 2 in @AB|',
+                        expected: { labels: ["@AB", '@#"@AB"'], isTextEdit: true },
+                    }));
+
                 it(`match all`, async () =>
                     await runTest({
                         textWithPipe: `let foo = 1, bar = 2, foobar = 3 in |`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: false,
                         },
                     }));
@@ -88,20 +87,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `let foo = 1, bar = 2, foobar = 3 in foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: true,
                         },
                     }));
@@ -112,7 +98,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `(foo, bar, foobar) => |`,
                         expected: {
-                            labels: [`foo`, `#"foo"`, `bar`, `#"bar"`, `foobar`, `#"foobar"`],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: false,
                         },
                     }));
@@ -121,7 +107,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `(foo, bar, foobar) => foo|`,
                         expected: {
-                            labels: [`foo`, `#"foo"`, `bar`, `#"bar"`, `foobar`, `#"foobar"`],
+                            labels: [`foo`, `bar`, `foobar`],
                             isTextEdit: true,
                         },
                     }));
@@ -132,22 +118,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `[foo = 1, bar = 2, foobar = 3, x = |][`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: false,
                         },
                     }));
@@ -156,22 +127,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `[foo = 1, bar = 2, foobar = 3, x = foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: true,
                         },
                     }));
@@ -182,22 +138,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `section; foo = 1; bar = 2; foobar = 3; x = |`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: false,
                         },
                     }));
@@ -206,22 +147,7 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                     await runTest({
                         textWithPipe: `section; foo = 1; bar = 2; foobar = 3; x = foo|`,
                         expected: {
-                            labels: [
-                                `foo`,
-                                `@foo`,
-                                `#"foo"`,
-                                `@#"foo"`,
-                                `bar`,
-                                `@bar`,
-                                `#"bar"`,
-                                `@#"bar"`,
-                                `foobar`,
-                                `@foobar`,
-                                `#"foobar"`,
-                                `@#"foobar"`,
-                                `@x`,
-                                `@#"x"`,
-                            ],
+                            labels: [`foo`, `bar`, `foobar`, `@x`],
                             isTextEdit: true,
                         },
                     }));
@@ -229,6 +155,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
         });
 
         describe(`fieldAccess`, () => {
+            it("offers both columns when a table column requires quoting", async () =>
+                await runTest({
+                    textWithPipe: '#table({".0", "z"}, {})[|]',
+                    expected: { labels: ['#".0"', "z"], isTextEdit: false },
+                }));
+
             describe(`fieldProjection`, () => {
                 it(`match all`, async () =>
                     await runTest({
@@ -304,6 +236,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                         start: { character: 4, line: 0 },
                     },
                 ],
+            }));
+
+        it("resolves an inclusive reference to the inner binding", async () =>
+            await assertDefinition({
+                textWithPipe: "let x = 1 in let x = () => @|x in x",
+                expected: [{ start: { character: 17, line: 0 }, end: { character: 18, line: 0 } }],
             }));
 
         it(`record expression`, async () =>
@@ -448,6 +386,12 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                 await assertHover({
                     textWithPipe: `let x = 1 in x|`,
                     expected: `[let-variable] x: 1`,
+                }));
+
+            it("hovers the inner binding of an inclusive reference", async () =>
+                await assertHover({
+                    textWithPipe: "let x = 1 in let x = () as number => @|x() in x",
+                    expected: "[let-variable] @x: () => number",
                 }));
 
             it(`parameter`, async () =>
@@ -815,68 +759,71 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
             });
         }
 
-        for (const staticKey of ['#"Query1"', '#"Query#(0031)"']) {
-            for (const [text, reference, tokenType, isDefaultLibrary] of [
-                ["Query1()", "Query1", SemanticTokenTypes.function, true],
-                ['#"Query1"()', '#"Query1"', SemanticTokenTypes.function, true],
-                ['#"Query#(0031)"()', '#"Query#(0031)"', SemanticTokenTypes.function, true],
-                ["@Query1()", "@Query1", SemanticTokenTypes.function, true],
-                ['#"Query1"', '#"Query1"', SemanticTokenTypes.variable, true],
-                ["Query1", "Query1", SemanticTokenTypes.variable, true],
-                ["let Query1 = () => 0 in Query1()", "Query1", SemanticTokenTypes.function, false],
-                ['let Query1 = () => 0 in #"Query1"()', '#"Query1"', SemanticTokenTypes.function, false],
-                ['let #"Query#(0031)" = () => 0 in Query1()', "Query1", SemanticTokenTypes.function, false],
-                ["Dynamic1()", "Dynamic1", SemanticTokenTypes.function, false],
-            ] as const) {
-                it(`classifies static key ${staticKey} without querying dynamic definitions: ${text}`, async () => {
-                    const settings: AnalysisSettings = TestConstants.StandardLibraryAnalysisSettings;
-                    const library: Library.ILibrary = settings.inspectionSettings.library;
+        for (const [text, reference, tokenType, isDefaultLibrary] of [
+            ["Query1()", "Query1", SemanticTokenTypes.function, true],
+            ['#"Query1"()', '#"Query1"', SemanticTokenTypes.function, true],
+            ['#"Query#(0031)"()', '#"Query#(0031)"', SemanticTokenTypes.function, true],
+            ["@Query1()", "@Query1", SemanticTokenTypes.function, true],
+            ['#"Query1"', '#"Query1"', SemanticTokenTypes.variable, true],
+            ["Query1", "Query1", SemanticTokenTypes.variable, true],
+            ["let Query1 = () => 0 in Query1()", "Query1", SemanticTokenTypes.function, false],
+            ['let Query1 = () => 0 in #"Query1"()', '#"Query1"', SemanticTokenTypes.function, false],
+            ['let #"Query#(0031)" = () => 0 in Query1()', "Query1", SemanticTokenTypes.function, false],
+            ["Dynamic1()", "Dynamic1", SemanticTokenTypes.function, false],
+            ['#"Query2"()', '#"Query2"', SemanticTokenTypes.function, false],
+            ['#"#(#)""Query2"""()', '#"#(#)""Query2"""', SemanticTokenTypes.function, true],
+        ] as const) {
+            it(`classifies normalized static keys without querying dynamic definitions: ${text}`, async () => {
+                const settings: AnalysisSettings = TestConstants.StandardLibraryAnalysisSettings;
+                const library: Library.ILibrary = settings.inspectionSettings.library;
 
-                    const definition: Library.TLibraryDefinition = Assert.asDefined(
-                        library.libraryDefinitions.staticLibraryDefinitions.get("List.Count"),
-                    );
+                const definition: Library.TLibraryDefinition = Assert.asDefined(
+                    library.libraryDefinitions.staticLibraryDefinitions.get("List.Count"),
+                );
 
-                    const tokens: PartialSemanticToken[] = Assert.asDefined(
-                        await TestUtils.assertPartialSemanticTokens({
-                            text,
-                            analysisSettings: {
-                                ...settings,
-                                inspectionSettings: {
-                                    ...settings.inspectionSettings,
-                                    library: {
-                                        ...library,
-                                        libraryDefinitions: {
-                                            staticLibraryDefinitions: new Map([[staticKey, definition]]),
-                                            dynamicLibraryDefinitions: () => {
-                                                throw new Error("Semantic tokens must not query dynamic definitions");
-                                            },
+                const tokens: PartialSemanticToken[] = Assert.asDefined(
+                    await TestUtils.assertPartialSemanticTokens({
+                        text,
+                        analysisSettings: {
+                            ...settings,
+                            inspectionSettings: {
+                                ...settings.inspectionSettings,
+                                library: {
+                                    ...library,
+                                    libraryDefinitions: {
+                                        staticLibraryDefinitions: new Map([
+                                            ["Query1", definition],
+                                            ['#"Query2"', definition],
+                                        ]),
+                                        dynamicLibraryDefinitions: () => {
+                                            throw new Error("Semantic tokens must not query dynamic definitions");
                                         },
                                     },
                                 },
                             },
-                        }),
-                    );
-
-                    const start: number = text.lastIndexOf(reference);
-                    const end: number = start + reference.length;
-
-                    expect(
-                        tokens.filter(
-                            (token: PartialSemanticToken) =>
-                                token.range.start.character < end && token.range.end.character > start,
-                        ),
-                    ).to.deep.equal([
-                        {
-                            range: {
-                                end: { character: end, line: 0 },
-                                start: { character: start, line: 0 },
-                            },
-                            tokenModifiers: isDefaultLibrary ? [SemanticTokenModifiers.defaultLibrary] : [],
-                            tokenType,
                         },
-                    ]);
-                });
-            }
+                    }),
+                );
+
+                const start: number = text.lastIndexOf(reference);
+                const end: number = start + reference.length;
+
+                expect(
+                    tokens.filter(
+                        (token: PartialSemanticToken) =>
+                            token.range.start.character < end && token.range.end.character > start,
+                    ),
+                ).to.deep.equal([
+                    {
+                        range: {
+                            end: { character: end, line: 0 },
+                            start: { character: start, line: 0 },
+                        },
+                        tokenModifiers: isDefaultLibrary ? [SemanticTokenModifiers.defaultLibrary] : [],
+                        tokenType,
+                    },
+                ]);
+            });
         }
 
         it(`does not mark shadowed library identifier references as defaultLibrary`, async () => {

@@ -2,7 +2,14 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, TextUtils, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    TextUtils,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NodeIdMapIterator, TXorNode, XorNodeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { Assert } from "@microsoft/powerquery-parser";
@@ -102,14 +109,19 @@ function definedTableFields(columnsType: Type.TPowerQueryType): Type.OrderedFiel
         }
 
         // Convert the quoted M text literal to its unescaped column name.
-        const fieldName: string = TextUtils.unescape(element.literal.slice(1, -1));
+        const fieldName: string | undefined = TextUtils.unescape(element.literal.slice(1, -1));
 
-        // '#table({"Name", "Name"}, {})'
-        if (fields.has(fieldName)) {
+        if (fieldName === undefined) {
             return undefined;
         }
 
-        fields.set(fieldName, Type.AnyInstance);
+        const key: NormalizedIdentifier = IdentifierUtils.fromDecodedName(fieldName);
+
+        if (fields.has(key)) {
+            return undefined;
+        }
+
+        fields.set(key, { type: Type.AnyInstance });
     }
 
     return fields;
@@ -140,18 +152,18 @@ function definedTableRows(
 
         const row: Type.UnorderedFields = new Map();
 
-        for (const [index, [fieldName, fieldType]] of [...fields].entries()) {
+        for (const [index, [fieldName, field]] of [...fields].entries()) {
             const valueType: Type.TPowerQueryType = Assert.asDefined(rowType.elements[index]);
 
             // '#table(type table [Value = number], {{"text"}})'
             if (
                 validateRowTypes &&
-                TypeUtils.isCompatible(valueType, fieldType, state.traceManager, correlationId) !== true
+                TypeUtils.isCompatible(valueType, field.type, state.traceManager, correlationId) !== true
             ) {
                 return undefined;
             }
 
-            row.set(fieldName, valueType);
+            row.set(fieldName, { ...field, type: valueType });
         }
 
         rows.push(row);

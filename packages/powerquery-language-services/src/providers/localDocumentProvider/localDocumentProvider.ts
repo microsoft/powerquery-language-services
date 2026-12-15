@@ -7,7 +7,14 @@ import {
     NodeIdMapUtils,
     TXorNode,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    ParsedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { DocumentUri, FoldingRange, Hover, Location, MarkupKind, SignatureHelp } from "vscode-languageserver-types";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -93,7 +100,7 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
 
             const scopeItem: Inspection.TScopeItem | undefined = Inspection.ScopeUtils.findScopeItemByLiteral(
                 triedNodeScope.value,
-                context.identifier.literal,
+                context.referenceSpelling,
             );
 
             if (scopeItem === undefined) {
@@ -153,12 +160,15 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
 
             context.cancellationToken?.throwIfCancelled();
 
-            let hover: Hover | undefined = await this.getHoverForIdentifierPairedExpression(context, trace.id);
+            const declarationHover: Hover | undefined = await this.getHoverForIdentifierPairedExpression(
+                context,
+                trace.id,
+            );
 
-            if (hover !== undefined) {
+            if (declarationHover !== undefined) {
                 trace.exit({ hover: true });
 
-                return hover;
+                return declarationHover;
             }
 
             const triedNodeScope: Inspection.TriedNodeScope = context.triedNodeScope;
@@ -170,11 +180,16 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
                 return undefined;
             }
 
-            hover = await this.getHoverForScopeItem(context, triedNodeScope.value, triedScopeType.value, trace.id);
+            const scopeHover: Hover | undefined = await this.getHoverForScopeItem(
+                context,
+                triedNodeScope.value,
+                triedScopeType.value,
+                trace.id,
+            );
 
             trace.exit();
 
-            return hover ?? undefined;
+            return scopeHover;
         }, this.locale);
     }
 
@@ -395,11 +410,23 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
         scopeType: Inspection.ScopeTypeByKey,
         correlationId: number,
     ): Promise<Hover | undefined> {
-        const identifierLiteral: string = context.identifier.literal;
+        const reference: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
+            context.referenceSpelling,
+            {
+                context: ParsedIdentifier.IdentifierContext.Reference,
+            },
+        );
 
-        const scopeItem: Inspection.TScopeItem | undefined = Inspection.ScopeUtils.findScopeItemByLiteral(
-            nodeScope,
-            identifierLiteral,
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(reference);
+
+        if (key === undefined) {
+            return undefined;
+        }
+
+        const scopeItem: Inspection.TScopeItem | undefined = Inspection.ScopeBindingsUtils.scopeMapGetKey(
+            nodeScope.scopeItemByKey,
+            key,
+            reference.isInclusive,
         );
 
         if (scopeItem === undefined || scopeItem.kind === Inspection.ScopeItemKind.Undefined) {
@@ -408,9 +435,10 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
 
         const scopeItemText: string = InspectionUtils.getScopeItemKindText(scopeItem.kind);
 
-        const scopeItemType: Type.TPowerQueryType | undefined = await Inspection.ScopeUtils.resolveType(
+        const scopeItemType: Type.TPowerQueryType | undefined = await ScopeUtils.resolveTypeByKey(
             scopeType,
-            identifierLiteral,
+            key,
+            reference.isInclusive,
         );
 
         const scopeItemTypeText: string =
@@ -422,7 +450,7 @@ export class LocalDocumentProvider implements ILocalDocumentProvider {
             contents: {
                 kind: MarkupKind.PlainText,
                 language: "powerquery",
-                value: `[${scopeItemText}] ${identifierLiteral}: ${scopeItemTypeText}`,
+                value: `[${scopeItemText}] ${context.referenceSpelling}: ${scopeItemTypeText}`,
             },
             range: undefined,
         };

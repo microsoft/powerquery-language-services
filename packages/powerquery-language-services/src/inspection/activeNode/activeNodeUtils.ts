@@ -11,7 +11,13 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { ArrayUtils, Assert, CommonError } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, Constant, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    Constant,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position } from "vscode-languageserver-types";
 
 import {
@@ -412,46 +418,43 @@ function findLeafIdentifier(
         return undefined;
     }
 
-    let result: TActiveLeafIdentifier;
+    const parsed: ParsedIdentifier.TParsedIdentifier =
+        identifier.kind === Ast.NodeKind.IdentifierExpression
+            ? IdentifierUtils.parseIdentifier(identifier.identifier.literal, {
+                  context: ParsedIdentifier.IdentifierContext.Reference,
+              })
+            : IdentifierUtils.parseIdentifier(identifier.literal, { context: activeIdentifierContext(identifier) });
 
-    switch (identifier.kind) {
-        case Ast.NodeKind.Identifier:
-        case Ast.NodeKind.GeneralizedIdentifier:
-            result = {
-                node: identifier,
-                isRecursive: false,
-                normalizedLiteral: IdentifierUtils.assertNormalizedIdentifier(identifier.literal, {
-                    allowGeneralizedIdentifier: identifier.kind === Ast.NodeKind.GeneralizedIdentifier,
-                    allowTrailingPeriod: true,
-                }),
-                normalizedRecursiveLiteral: undefined,
-            };
+    const normalizedLiteral: string = Assert.asDefined(IdentifierUtils.getNormalizedSourceSpelling(parsed));
 
-            break;
-
-        case Ast.NodeKind.IdentifierExpression: {
-            const normalizedLiteral: string = IdentifierUtils.assertNormalizedIdentifier(
-                identifier.identifier.literal,
-                {
-                    allowGeneralizedIdentifier: false,
-                    allowTrailingPeriod: true,
-                },
-            );
-
-            result = {
-                node: identifier,
-                normalizedLiteral,
-                normalizedRecursiveLiteral: identifier.inclusiveConstant ? `@${normalizedLiteral}` : undefined,
-            };
-
-            break;
-        }
-
-        default:
-            throw Assert.isNever(identifier);
+    if (identifier.kind === Ast.NodeKind.IdentifierExpression) {
+        return {
+            node: identifier,
+            normalizedLiteral,
+            normalizedRecursiveLiteral: identifier.inclusiveConstant ? `@${normalizedLiteral}` : undefined,
+        };
     }
 
-    return result;
+    return {
+        node: identifier,
+        isRecursive: false,
+        normalizedLiteral,
+        normalizedRecursiveLiteral: undefined,
+    };
+}
+
+function activeIdentifierContext(
+    identifier: Ast.Identifier | Ast.GeneralizedIdentifier,
+): ParsedIdentifier.IdentifierContext {
+    if (identifier.kind === Ast.NodeKind.GeneralizedIdentifier) {
+        return ParsedIdentifier.IdentifierContext.FieldName;
+    } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Parameter) {
+        return ParsedIdentifier.IdentifierContext.Parameter;
+    } else if (identifier.identifierContextKind === Ast.IdentifierContextKind.Key) {
+        return ParsedIdentifier.IdentifierContext.LetBinding;
+    }
+
+    return ParsedIdentifier.IdentifierContext.Reference;
 }
 
 function isInKey(ancestry: ReadonlyArray<TXorNode>): boolean {

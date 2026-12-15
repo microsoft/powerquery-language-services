@@ -39,6 +39,7 @@ export enum ExternalTypeRequestKind {
 
 export interface IExternalType {
     readonly kind: ExternalTypeRequestKind;
+    /** Decoded, case-sensitive host key; a bare hash intrinsic uses its keyword. */
     readonly identifierLiteral: string;
 }
 

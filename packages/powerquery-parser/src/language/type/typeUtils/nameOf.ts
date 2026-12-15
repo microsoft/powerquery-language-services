@@ -1,9 +1,9 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import { Constant, IdentifierUtils } from "../..";
 import { Trace, TraceManager } from "../../../common/trace";
 import { Assert } from "../../../common";
-import { Constant } from "../..";
 import { Type } from "..";
 import { TypeUtilsTraceConstant } from "./typeTraceConstant";
 
@@ -186,8 +186,10 @@ function nameOfFieldSpecificationList(
 
     const chunks: string[] = [];
 
-    for (const [key, value] of type.fields.entries()) {
-        chunks.push(`${key}: ${nameOf(value, traceManager, trace.id)}`);
+    for (const [key, field] of type.fields.entries()) {
+        chunks.push(
+            `${IdentifierUtils.formatFieldName(key, field.sourceSpelling)}: ${nameOf(field.type, traceManager, trace.id)}`,
+        );
     }
 
     if (type.isOpen) {

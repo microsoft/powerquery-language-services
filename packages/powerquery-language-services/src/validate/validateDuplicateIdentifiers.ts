@@ -2,6 +2,11 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DocumentUri } from "vscode-languageserver-types";
 import {
     NodeIdMap,
@@ -9,7 +14,6 @@ import {
     NodeIdMapUtils,
     TXorNode,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
-import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { ICancellationToken } from "@microsoft/powerquery-parser";
 import { TextDocument } from "vscode-languageserver-textdocument";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
@@ -245,11 +249,17 @@ function validateDuplicateIdentifiersForKeyValuePair(
             cancellationToken?.throwIfCancelled();
 
             const node: TXorNode = NodeIdMapUtils.assertXor(nodeIdMapCollection, nodeId);
-            const duplicateFieldsByKey: Map<string, NodeIdMapIterator.TKeyValuePair[]> = new Map();
-            const knownFieldByKey: Map<string, NodeIdMapIterator.TKeyValuePair> = new Map();
+            const duplicateFieldsByKey: Map<NormalizedIdentifier, NodeIdMapIterator.TKeyValuePair[]> = new Map();
+            const knownFieldByKey: Map<NormalizedIdentifier, NodeIdMapIterator.TKeyValuePair> = new Map();
 
             for (const field of iterNodeFactory(nodeIdMapCollection, node)) {
-                const keyLiteral: string = field.normalizedKeyLiteral;
+                const keyLiteral: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(
+                    field.parsedKey,
+                );
+
+                if (keyLiteral === undefined) {
+                    continue;
+                }
 
                 const duplicateFields: NodeIdMapIterator.TKeyValuePair[] | undefined =
                     duplicateFieldsByKey.get(keyLiteral);

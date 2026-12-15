@@ -2,19 +2,14 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import {
-    AstNodeById,
-    ChildIdsById,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/parser/nodeIdMap/nodeIdMap";
 import { NodeIdMap, TXorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import type { Position } from "vscode-languageserver-types";
 
 import { ActiveNodeUtils, TActiveNode } from "./activeNode";
-import { findDirectUpperScopeExpression, findScopeItemByLiteral, scopeCreatorIdentifier } from "./scope/scopeUtils";
 import { Inspection, InspectionTraceConstant } from "..";
-import { ScopeUtils, TriedNodeScope, tryNodeScope, TScopeItem } from "./scope";
+import { ScopeUtils, TriedNodeScope, tryNodeScope } from "./scope";
 import { TriedExpectedType, tryExpectedType } from "./expectedType";
 import { TriedScopeType, tryScopeType } from "./type";
 import { TypeCache, TypeCacheUtils } from "./typeCache";
@@ -63,99 +58,14 @@ export class InspectionInstance implements Inspected {
         return result;
     }
 
-    public async collectAllIdentifiersBeneath(
+    public collectAllIdentifiersBeneath(
         valueCreator: Ast.Identifier | Ast.GeneralizedIdentifier,
     ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
-        const astNodeById: AstNodeById = this.nodeIdMapCollection.astNodeById;
-        const childIdsById: ChildIdsById = this.nodeIdMapCollection.childIdsById;
-        const originLiteral: string = valueCreator.literal;
+        return ScopeUtils.collectAllIdentifiersBeneath(this.nodeIdMapCollection, valueCreator, async (id: number) => {
+            await this.tryNodeScope(id);
 
-        const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(this.nodeIdMapCollection, valueCreator.id);
-
-        if (entry) {
-            const allIdentifierIdSet: Set<number> =
-                this.nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.Identifier) ?? new Set();
-
-            const allGeneralizedIdentifierIdSet: Set<number> =
-                this.nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.GeneralizedIdentifier) ?? new Set();
-
-            const current: Ast.TNode = entry;
-            const idsByTiers: number[][] = [];
-            let currentTier: ReadonlyArray<number> = childIdsById.get(current.id) ?? [];
-
-            while (currentTier.length) {
-                const toBePushed: number[] = currentTier.filter(
-                    (one: number) => allIdentifierIdSet.has(one) || allGeneralizedIdentifierIdSet.has(one),
-                );
-
-                toBePushed.length && idsByTiers.push(toBePushed);
-                const nextTier: number[] = [];
-
-                for (let index: number = 0; index < currentTier.length; index += 1) {
-                    const childrenOfTheNode: ReadonlyArray<number> = childIdsById.get(currentTier[index]) ?? [];
-
-                    for (const childId of childrenOfTheNode) {
-                        nextTier.push(childId);
-                    }
-                }
-
-                currentTier = nextTier;
-            }
-
-            // filter literal names
-            const completeIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> = idsByTiers
-                .flat(1)
-                .map((one: number) => astNodeById.get(one))
-                .filter(Boolean) as Array<Ast.Identifier | Ast.GeneralizedIdentifier>;
-
-            let filteredIdentifierNodes: Array<Ast.Identifier | Ast.GeneralizedIdentifier> =
-                completeIdentifierNodes.filter(
-                    (one: Ast.Identifier | Ast.GeneralizedIdentifier) => one.literal === originLiteral,
-                );
-
-            // populate the scope items for each
-            await Promise.all(
-                filteredIdentifierNodes
-                    .filter(
-                        (oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                            oneIdentifier.kind === Ast.NodeKind.GeneralizedIdentifier ||
-                            oneIdentifier.identifierContextKind === Ast.IdentifierContextKind.Value,
-                    )
-                    .map((oneIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier) =>
-                        this.tryNodeScope(oneIdentifier.id),
-                    ),
-            );
-
-            filteredIdentifierNodes = filteredIdentifierNodes.filter(
-                (oneIdentifierNode: Ast.Identifier | Ast.GeneralizedIdentifier) => {
-                    if (oneIdentifierNode.kind === Ast.NodeKind.GeneralizedIdentifier) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    } else if (oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Value) {
-                        const theScope: Inspection.NodeScope | undefined = this.typeCache.scopeById.scopes.get(
-                            oneIdentifierNode.id,
-                        );
-
-                        const theScopeItem: TScopeItem | undefined = findScopeItemByLiteral(theScope, originLiteral);
-
-                        const theCreatorIdentifier: Ast.Identifier | Ast.GeneralizedIdentifier | undefined =
-                            scopeCreatorIdentifier(theScopeItem);
-
-                        return theCreatorIdentifier && theCreatorIdentifier.id === valueCreator.id;
-                    } else if (
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Key ||
-                        oneIdentifierNode.identifierContextKind === Ast.IdentifierContextKind.Parameter
-                    ) {
-                        return oneIdentifierNode.id === valueCreator.id;
-                    }
-
-                    return false;
-                },
-            );
-
-            return filteredIdentifierNodes;
-        }
-
-        return [];
+            return this.typeCache.scopeById.scopes.get(id);
+        });
     }
 }
 

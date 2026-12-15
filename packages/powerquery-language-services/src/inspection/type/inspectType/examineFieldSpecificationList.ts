@@ -1,7 +1,12 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Ast, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapIterator,
@@ -18,7 +23,7 @@ import { inspectTypeFieldSpecification } from "./inspectTypeFieldSpecification";
 import { InspectTypeState } from "./inspectTypeState";
 
 export interface ExaminedFieldSpecificationList {
-    readonly fields: Map<string, Type.TPowerQueryType>;
+    readonly fields: Type.UnorderedFields;
     readonly isOpen: boolean;
 }
 
@@ -40,23 +45,33 @@ export async function examineFieldSpecificationList(
 
     const nodeIdMapCollection: NodeIdMap.Collection = state.nodeIdMapCollection;
 
-    const fields: ReadonlyArray<[string, Type.TPowerQueryType]> = await ArrayUtils.mapAsync(
-        NodeIdMapIterator.iterFieldSpecificationList(nodeIdMapCollection, xorNode),
-        async (fieldSpecification: FieldSpecificationKeyValuePair) => [
-            fieldSpecification.normalizedKeyLiteral,
-            await inspectTypeFieldSpecification(state, fieldSpecification.source, trace.id),
-        ],
+    const specifications: ReadonlyArray<FieldSpecificationKeyValuePair> = NodeIdMapIterator.iterFieldSpecificationList(
+        nodeIdMapCollection,
+        xorNode,
     );
 
-    const isOpen: boolean =
+    const types: ReadonlyArray<Type.TPowerQueryType> = await ArrayUtils.mapAsync(
+        specifications,
+        (specification: FieldSpecificationKeyValuePair) =>
+            inspectTypeFieldSpecification(state, specification.source, trace.id),
+    );
+
+    const fields: Type.UnorderedFields = new Map();
+
+    let isOpen: boolean =
         NodeIdMapUtils.nthChildXorChecked(nodeIdMapCollection, xorNode.node.id, 3, Ast.NodeKind.Constant) !== undefined;
 
-    const result: ExaminedFieldSpecificationList = {
-        fields: new Map(fields),
-        isOpen,
-    };
+    for (const [index, { parsedKey }] of specifications.entries()) {
+        const key: NormalizedIdentifier | undefined = IdentifierUtils.getNormalizedIdentifier(parsedKey);
+
+        if (key === undefined) {
+            isOpen = true;
+        } else {
+            fields.set(key, { type: types[index], sourceSpelling: parsedKey.sourceSpelling });
+        }
+    }
 
     trace.exit();
 
-    return result;
+    return { fields, isOpen };
 }

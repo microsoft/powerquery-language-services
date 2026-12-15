@@ -2,7 +2,12 @@
 // Licensed under the MIT license.
 
 import { Assert, CommonSettings, ICancellationToken } from "@microsoft/powerquery-parser";
-import { Ast, AstUtils, IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Ast,
+    AstUtils,
+    IdentifierUtils,
+    ParsedIdentifier,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import {
     NodeIdMap,
     NodeIdMapUtils,
@@ -14,6 +19,7 @@ import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-lan
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { Inspection, InspectionSettings, Library, PositionUtils } from "../..";
+import { externalLookupKey } from "../../externalType/externalTypeUtils";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
@@ -365,7 +371,6 @@ async function getIdentifierExpressionTokens(
 
     // Classification needs bindings only, not the analysis cache's host-supplied each types.
     const scopeById: Inspection.ScopeById = Inspection.ScopeUtils.createScopeById();
-    let normalizedStaticLibraryIdentifiers: Set<string> | undefined;
 
     for (const identifierId of nodeIdMapCollection.idsByNodeKind.get(Ast.NodeKind.IdentifierExpression) ?? []) {
         cancellationToken?.throwIfCancelled();
@@ -398,25 +403,13 @@ async function getIdentifierExpressionTokens(
 
                 const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
 
-                // Build the canonical index only if a direct lookup misses, at most once per request.
-                if (
-                    !libraryDefinitions.staticLibraryDefinitions.has(identifier.literal) &&
-                    normalizedStaticLibraryIdentifiers === undefined
-                ) {
-                    normalizedStaticLibraryIdentifiers = new Set();
+                const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(literal, {
+                    context: ParsedIdentifier.IdentifierContext.Reference,
+                });
 
-                    for (const key of libraryDefinitions.staticLibraryDefinitions.keys()) {
-                        cancellationToken?.throwIfCancelled();
-                        normalizedStaticLibraryIdentifiers.add(IdentifierUtils.getNormalizedIdentifier(key) ?? key);
-                    }
-                }
+                const key: string | undefined = externalLookupKey(parsed);
 
-                if (
-                    libraryDefinitions.staticLibraryDefinitions.has(identifier.literal) ||
-                    normalizedStaticLibraryIdentifiers?.has(
-                        IdentifierUtils.getNormalizedIdentifier(identifier.literal) ?? identifier.literal,
-                    )
-                ) {
+                if (key !== undefined && libraryDefinitions.staticLibraryDefinitions.has(key)) {
                     const scope: Inspection.NodeScope =
                         // Scope inspection mutates this request's cache; resolve candidates serially.
                         // eslint-disable-next-line no-await-in-loop
@@ -428,7 +421,7 @@ async function getIdentifierExpressionTokens(
                             scopeById,
                         );
 
-                    if (Inspection.ScopeUtils.findScopeItemByLiteral(scope, literal) === undefined) {
+                    if (Inspection.ScopeUtils.findScopeItemByIdentifier(scope, parsed) === undefined) {
                         tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
                     }
                 }

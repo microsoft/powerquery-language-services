@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import * as PQP from "@microsoft/powerquery-parser";
-import { Ast, Constant, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Ast, Constant, NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { TXorNode, XorNode } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 
 import { BindingScopeMap, MergedScopeMap } from "./scopeBindings";
@@ -11,18 +11,18 @@ export type ScopeItemTypeResolver = (scopeItem: TScopeItem) => Promise<Type.TPow
 
 export interface ScopeItemTypeGroup {
     readonly scopeItem: TScopeItem;
-    readonly keys: string[];
+    readonly keys: NormalizedIdentifier[];
 }
 
 // State for lazy scope-item type resolution; successful results are cached by scopeUtils.
 export interface ScopeTypeByKey {
     readonly nodeScope: NodeScope;
     readonly resolver: ScopeItemTypeResolver;
-    readonly resolved: Map<string, Type.TPowerQueryType>;
+    readonly resolved: Map<NormalizedIdentifier, Type.TPowerQueryType>;
 }
 
 // Shared scope data; scopeBindingsUtils provides lookup and iteration over each representation.
-export type ScopeMap<T extends object> = ReadonlyMap<string, T> | BindingScopeMap<T> | MergedScopeMap<T>;
+export type ScopeMap<T extends object> = ReadonlyMap<NormalizedIdentifier, T> | BindingScopeMap<T> | MergedScopeMap<T>;
 
 export type TriedNodeScope = PQP.Result<NodeScope, PQP.CommonError.CommonError>;
 

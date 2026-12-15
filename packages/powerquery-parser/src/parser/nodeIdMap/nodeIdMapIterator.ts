@@ -2,9 +2,8 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, Assert } from "../../common";
-import { Ast, Constant, IdentifierUtils } from "../../language";
+import { Ast, Constant, IdentifierUtils, ParsedIdentifier } from "../../language";
 import { NodeIdMap, NodeIdMapUtils, TXorNode, XorNodeKind, XorNodeUtils } from ".";
-import { parameterIdentifier } from "./nodeIdMapUtils";
 import { XorNode } from "./xorNode";
 
 export type TKeyValuePair = FieldSpecificationKeyValuePair | LetKeyValuePair | RecordKeyValuePair | SectionKeyValuePair;
@@ -14,7 +13,7 @@ export interface IKeyValuePair<Key extends Ast.GeneralizedIdentifier | Ast.Ident
     readonly key: Key;
     readonly pairKind: PairKind;
     readonly keyLiteral: string;
-    readonly normalizedKeyLiteral: string;
+    readonly parsedKey: ParsedIdentifier.TParsedIdentifier;
     readonly value: TXorNode | undefined;
 }
 
@@ -205,7 +204,7 @@ export function iterFieldProjection(
     return result;
 }
 
-// Return normalized FieldSelector names, using the same keys as record/table declarations.
+// Return source spellings for the FieldSelectors under the FieldProjection.
 export function iterFieldProjectionFieldLiterals(
     nodeIdMapCollection: NodeIdMap.Collection,
     fieldProjection: TXorNode,
@@ -221,11 +220,7 @@ export function iterFieldProjectionFieldLiterals(
             );
 
         if (identifier && XorNodeUtils.isAst(identifier)) {
-            result.push(
-                IdentifierUtils.assertNormalizedIdentifier(identifier.node.literal, {
-                    allowGeneralizedIdentifier: true,
-                }),
-            );
+            result.push(identifier.node.literal);
         }
     }
 
@@ -278,7 +273,7 @@ export function iterFunctionExpressionParameterNames(
     const result: Ast.Identifier[] = [];
 
     for (const parameter of iterFunctionExpressionParameters(nodeIdMapCollection, functionExpression)) {
-        const name: Ast.Identifier | undefined = parameterIdentifier(nodeIdMapCollection, parameter);
+        const name: Ast.Identifier | undefined = NodeIdMapUtils.parameterIdentifier(nodeIdMapCollection, parameter);
 
         if (name === undefined) {
             break;
@@ -346,10 +341,9 @@ export function iterFieldSpecificationList(
             keyLiteral,
             optional,
             value,
-            normalizedKeyLiteral: Assert.asDefined(
-                IdentifierUtils.getNormalizedIdentifier(keyLiteral, { allowGeneralizedIdentifier: true }),
-                `Expected key "${keyLiteral}" to be a valid identifier.`,
-            ),
+            parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
+                context: ParsedIdentifier.IdentifierContext.FieldSpecification,
+            }),
             pairKind: PairKind.FieldSpecification,
             source: fieldSpecification,
         });
@@ -387,7 +381,6 @@ export function iterLetExpression(
         nodeIdMapCollection,
         arrayWrapper,
         PairKind.LetExpression,
-        { allowGeneralizedIdentifier: false },
     );
 }
 
@@ -418,7 +411,6 @@ export function iterRecord(
         nodeIdMapCollection,
         arrayWrapper,
         PairKind.Record,
-        { allowGeneralizedIdentifier: true },
     );
 }
 
@@ -459,10 +451,9 @@ export function iterSection(
                 source: XorNodeUtils.boxAst(namePairedExpression),
                 key: namePairedExpression.key,
                 keyLiteral,
-                normalizedKeyLiteral: Assert.asDefined(
-                    IdentifierUtils.getNormalizedIdentifier(keyLiteral, { allowGeneralizedIdentifier: true }),
-                    `Expected key "${keyLiteral}" to be a valid identifier.`,
-                ),
+                parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
+                    context: ParsedIdentifier.IdentifierContext.SectionMember,
+                }),
                 value: XorNodeUtils.boxAst(namePairedExpression.value),
                 pairKind: PairKind.SectionMember,
             };
@@ -516,10 +507,9 @@ export function iterSection(
             source: keyValuePair,
             key,
             keyLiteral,
-            normalizedKeyLiteral: Assert.asDefined(
-                IdentifierUtils.getNormalizedIdentifier(keyLiteral, { allowGeneralizedIdentifier: true }),
-                `Expected key "${keyLiteral}" to be a valid identifier.`,
-            ),
+            parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
+                context: ParsedIdentifier.IdentifierContext.SectionMember,
+            }),
             value: NodeIdMapUtils.nthChildXor(nodeIdMapCollection, keyValuePairNodeId, 2),
             pairKind: PairKind.SectionMember,
         });
@@ -535,7 +525,6 @@ function iterKeyValuePairs<
     nodeIdMapCollection: NodeIdMap.Collection,
     arrayWrapper: TXorNode,
     pairKind: TKeyValuePair["pairKind"],
-    identifierUtilsOptions: IdentifierUtils.CommonIdentifierUtilsOptions,
 ): ReadonlyArray<KVP> {
     const partial: KVP[] = [];
 
@@ -555,10 +544,12 @@ function iterKeyValuePairs<
             source: keyValuePair,
             key,
             keyLiteral,
-            normalizedKeyLiteral: Assert.asDefined(
-                IdentifierUtils.getNormalizedIdentifier(keyLiteral, identifierUtilsOptions),
-                `Expected key "${keyLiteral}" to be a valid identifier.`,
-            ),
+            parsedKey: IdentifierUtils.parseIdentifier(keyLiteral, {
+                context:
+                    pairKind === PairKind.Record
+                        ? ParsedIdentifier.IdentifierContext.FieldName
+                        : ParsedIdentifier.IdentifierContext.LetBinding,
+            }),
             value: NodeIdMapUtils.nthChildXor(nodeIdMapCollection, keyValuePair.node.id, 2),
             pairKind,
         } as KVP);
