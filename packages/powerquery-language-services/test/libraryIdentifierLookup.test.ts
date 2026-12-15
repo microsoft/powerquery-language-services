@@ -108,6 +108,18 @@ describe("Library identifier lookup", () => {
         await TestUtils.assertEqualRootType({ text: '#"#""Query1"""', expected: Type.TextInstance, settings });
     });
 
+    it("preserves a literal escape sequence when an alias falls back to the library", async () => {
+        const library: Library.ILibrary = createLibrary(
+            definitionMap(["A#(0042)", textDefinition], ["AB", numberDefinition]),
+        );
+
+        await TestUtils.assertEqualRootType({
+            text: 'let alias = @#"A#(#)(0042)", next = alias in next',
+            expected: Type.TextInstance,
+            settings: analysisSettings(library).inspectionSettings,
+        });
+    });
+
     it("sends the decoded keyword to a direct resolver for values, calls, and validation", async () => {
         const library: Library.ILibrary = {
             ...TestConstants.EmptyLibrary,

@@ -289,6 +289,9 @@ Key rules implemented here:
 follows aliases until it reaches a value, parameter, external identifier, recursive reference, or
 undefined endpoint. It tracks visited node IDs to stop mutual-recursion cycles and preserves the
 distinction between `name` and `@name` when resolving shadowed bindings.
+Dereferencing, unknown-name validation, and semantic tokens each prepare a reference once per
+lookup. They reuse its decoded key for scope and library queries, except that a bare hash intrinsic
+has only a library key. The original spelling remains available for diagnostics and alias paths.
 
 Rename uses these creator relationships rather than replacing every equal string. It finds the
 selected declaration, then uses the same identifier walk as `InspectionInstance` to check scope only

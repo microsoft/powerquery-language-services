@@ -4,13 +4,6 @@
 import * as PQP from "@microsoft/powerquery-parser";
 import { Assert, ResultUtils } from "@microsoft/powerquery-parser";
 import {
-    Ast,
-    AstUtils,
-    IdentifierUtils,
-    NormalizedIdentifier,
-    ParsedIdentifier,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import {
     AstXorNode,
     NodeIdMap,
     NodeIdMapUtils,
@@ -18,22 +11,18 @@ import {
     XorNodeUtils,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Trace, TraceConstant } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
+import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { TPowerQueryType } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 
 import { assertGetOrCreateNodeScope, NodeScope, ScopeById, ScopeItemKind, ScopeUtils, TScopeItem } from "../scope";
-import {
-    DefaultInspectionMaxDepthThreshold,
-    ExternalTypeUtils,
-    InspectionSettings,
-    LibraryKeyUtils,
-    TraceUtils,
-} from "../..";
+import { DefaultInspectionMaxDepthThreshold, ExternalTypeUtils, InspectionSettings, TraceUtils } from "../..";
 import {
     DereferencedIdentifierExternal,
     DereferencedIdentifierKind,
     DereferencedIdentifierUndefined,
     TDereferencedIdentifier,
 } from "././dereferencedIdentifier";
+import { IdentifierReference, identifierReference, referenceScopeItem } from "../identifierReference";
 import { InspectionTraceConstant } from "../../trace";
 
 // Recursively dereference the identifier until it reaches either:
@@ -91,7 +80,7 @@ export async function tryBuildDereferencedIdentifierPath(
         const dereferenceResult: PQP.Result<
             ReadonlyArray<TDereferencedIdentifier>,
             PQP.CommonError.CommonError
-        > = await dereferenceScopeItem(updatedSettings, nodeIdMapCollection, xorNode, scopeById, xorNode);
+        > = await dereferenceScopeItem(updatedSettings, nodeIdMapCollection, xorNode, scopeById);
 
         trace.exit();
 
@@ -110,7 +99,6 @@ async function dereferenceScopeItem(
     nodeIdMapCollection: NodeIdMap.Collection,
     identifierAstXorNode: AstXorNode<Ast.Identifier | Ast.IdentifierExpression>,
     scopeById: ScopeById,
-    initialIdentifierXorNode: AstXorNode<Ast.Identifier | Ast.IdentifierExpression>,
 ): Promise<PQP.Result<ReadonlyArray<TDereferencedIdentifier>, PQP.CommonError.CommonError>> {
     const trace: Trace = inspectionSettings.traceManager.entry(
         InspectionTraceConstant.InspectScope,
@@ -130,25 +118,15 @@ async function dereferenceScopeItem(
         updatedSettings,
         nodeIdMapCollection,
         updatedSettings.eachScopeById,
-        initialIdentifierXorNode.node.id,
+        identifierAstXorNode.node.id,
         scopeById,
     );
 
-    let currentScopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-        initialNodeScope,
-        AstUtils.getIdentifierLiteral(initialIdentifierXorNode.node),
-    );
-
-    let currentIdentifierLiteral: string = AstUtils.getIdentifierLiteral(initialIdentifierXorNode.node);
+    let reference: IdentifierReference = identifierReference(identifierAstXorNode.node);
+    let currentScopeItem: TScopeItem | undefined = referenceScopeItem(initialNodeScope, reference);
 
     if (currentScopeItem === undefined) {
-        return onIdentifierNotInScope(
-            dereferencedPath,
-            identifierAstXorNode,
-            trace,
-            updatedSettings,
-            currentIdentifierLiteral,
-        );
+        return onIdentifierNotInScope(dereferencedPath, identifierAstXorNode, trace, updatedSettings, reference);
     }
 
     const threshold: number =
@@ -162,7 +140,7 @@ async function dereferenceScopeItem(
         // Detect mutual recursion cycles (e.g. `let a = @b, b = @a`).
         // If we've already visited this scope item, treat it as a recursive reference.
         if (visitedNodeIds.has(currentScopeItem.nodeId)) {
-            return onRecursiveIdentifierLiteral(dereferencedPath, currentXorNode, trace, currentIdentifierLiteral);
+            return onRecursiveIdentifierLiteral(dereferencedPath, currentXorNode, trace, reference.sourceSpelling);
         }
 
         if (visitedNodeIds.size >= threshold) {
@@ -187,19 +165,18 @@ async function dereferenceScopeItem(
                             currentXorNode,
                             trace,
                             updatedSettings,
-                            currentIdentifierLiteral,
+                            reference,
                         );
                     }
 
                     // It's referencing another identifier
                     if (
-                        potentialDereference !== undefined &&
                         XorNodeUtils.isAstChecked<Ast.Identifier | Ast.IdentifierExpression>(potentialDereference, [
                             Ast.NodeKind.Identifier,
                             Ast.NodeKind.IdentifierExpression,
                         ])
                     ) {
-                        currentIdentifierLiteral = AstUtils.getIdentifierLiteral(potentialDereference.node);
+                        reference = identifierReference(potentialDereference.node);
 
                         // If it's a non-recursive dereference
                         if (!currentScopeItem.isRecursive) {
@@ -213,10 +190,7 @@ async function dereferenceScopeItem(
                                 scopeById,
                             );
 
-                            const nextScopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-                                nodeScope,
-                                currentIdentifierLiteral,
-                            );
+                            const nextScopeItem: TScopeItem | undefined = referenceScopeItem(nodeScope, reference);
 
                             if (nextScopeItem === undefined) {
                                 return onIdentifierNotInScope(
@@ -224,14 +198,14 @@ async function dereferenceScopeItem(
                                     currentXorNode,
                                     trace,
                                     updatedSettings,
-                                    currentIdentifierLiteral,
+                                    reference,
                                 );
                             }
 
                             dereferencedPath.push({
                                 kind: DereferencedIdentifierKind.InScopeDereference,
                                 xorNode: currentXorNode,
-                                identifierLiteral: currentIdentifierLiteral,
+                                identifierLiteral: reference.sourceSpelling,
                                 nextScopeItem,
                             });
 
@@ -239,16 +213,12 @@ async function dereferenceScopeItem(
                         }
                         // Else if it's a recursive scopeItem and we ARE looking for a recursive scopeItem,
                         // then we're done.
-                        else if (
-                            IdentifierUtils.parseIdentifier(currentIdentifierLiteral, {
-                                context: ParsedIdentifier.IdentifierContext.Reference,
-                            }).isInclusive
-                        ) {
+                        else if (reference.isInclusive) {
                             return onRecursiveIdentifierLiteral(
                                 dereferencedPath,
                                 currentXorNode,
                                 trace,
-                                currentIdentifierLiteral,
+                                reference.sourceSpelling,
                             );
                         }
                         // Else it's a recursive scopeItem and we ARE NOT looking for a recursive scopeItem,
@@ -257,7 +227,7 @@ async function dereferenceScopeItem(
                             const ancestoryScopeItem: TScopeItem | undefined = findNonRecursiveScopeItemInAncestors(
                                 nodeIdMapCollection,
                                 scopeById,
-                                currentIdentifierLiteral,
+                                reference,
                                 currentXorNode.node.id,
                             );
 
@@ -267,7 +237,7 @@ async function dereferenceScopeItem(
                                     currentXorNode,
                                     trace,
                                     updatedSettings,
-                                    currentIdentifierLiteral,
+                                    reference,
                                 );
                             }
 
@@ -289,7 +259,7 @@ async function dereferenceScopeItem(
             case ScopeItemKind.Undefined:
                 dereferencedPath.push({
                     kind: DereferencedIdentifierKind.Undefined,
-                    identifierLiteral: currentIdentifierLiteral,
+                    identifierLiteral: reference.sourceSpelling,
                     xorNode: currentXorNode,
                 });
 
@@ -313,16 +283,13 @@ async function dereferenceScopeItem(
 function findNonRecursiveScopeItemInAncestors(
     nodeIdMapCollection: NodeIdMap.Collection,
     scopeById: ScopeById,
-    identifierLiteral: string,
+    reference: IdentifierReference,
     initialNodeId: number,
 ): TScopeItem | undefined {
     let currentNodeId: number | undefined = nodeIdMapCollection.parentIdById.get(initialNodeId);
 
     while (currentNodeId) {
-        const scopeItem: TScopeItem | undefined = ScopeUtils.findScopeItemByLiteral(
-            scopeById.scopes.get(currentNodeId),
-            identifierLiteral,
-        );
+        const scopeItem: TScopeItem | undefined = referenceScopeItem(scopeById.scopes.get(currentNodeId), reference);
 
         if (scopeItem && !scopeItem.isRecursive) {
             return scopeItem;
@@ -340,9 +307,9 @@ function onIdentifierNotInScope(
     xorNode: TXorNode,
     trace: Trace,
     inspectionSettings: InspectionSettings,
-    identifierLiteral: string,
+    reference: IdentifierReference,
 ): PQP.Result<TDereferencedIdentifier[], PQP.CommonError.CommonError> {
-    const lookupKey: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(identifierLiteral);
+    const { sourceSpelling: identifierLiteral, libraryKey: lookupKey }: IdentifierReference = reference;
 
     const externalType: TPowerQueryType | undefined =
         lookupKey === undefined
