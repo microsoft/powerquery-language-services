@@ -24,6 +24,7 @@ import {
     TypeStrategy,
     ValidationSettings,
 } from "../src";
+import { definitionMap } from "./testUtils/testUtils";
 import { noOpExternalTypeResolver } from "../src/externalType/externalType";
 
 export enum TestLibraryName {
@@ -105,9 +106,9 @@ export const DuplicateTextDefinedFunction: Type.DefinedFunction = TypeUtils.defi
 
 export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
     dynamicLibraryDefinitions: () =>
-        new Map<NormalizedIdentifier, Library.TLibraryDefinition>([
+        definitionMap(
             [
-                IdentifierUtils.fromDecodedName(TestLibraryName.DynamicFunction),
+                TestLibraryName.DynamicFunction,
                 LibraryDefinitionUtils.functionDefinition(
                     TestLibraryName.DynamicFunction,
                     `The name is ${TestLibraryName.DynamicFunction}`,
@@ -117,7 +118,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                 ),
             ],
             [
-                IdentifierUtils.fromDecodedName(TestLibraryName.DynamicValue),
+                TestLibraryName.DynamicValue,
                 LibraryDefinitionUtils.constantDefinition(
                     TestLibraryName.DynamicValue,
                     `The name is ${TestLibraryName.DynamicValue}`,
@@ -125,10 +126,10 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                     CompletionItemKind.Value,
                 ),
             ],
-        ]),
-    staticLibraryDefinitions: new Map<NormalizedIdentifier, Library.TLibraryDefinition>([
+        ),
+    staticLibraryDefinitions: definitionMap(
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.CreateFooAndBarRecord),
+            TestLibraryName.CreateFooAndBarRecord,
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.CreateFooAndBarRecord,
                 `The name is ${TestLibraryName.CreateFooAndBarRecord}`,
@@ -138,7 +139,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.Number),
+            TestLibraryName.Number,
             LibraryDefinitionUtils.constantDefinition(
                 TestLibraryName.Number,
                 `The name is ${TestLibraryName.Number}`,
@@ -147,7 +148,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.CombineNumberAndOptionalText),
+            TestLibraryName.CombineNumberAndOptionalText,
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.CombineNumberAndOptionalText,
                 `The name is ${TestLibraryName.CombineNumberAndOptionalText}`,
@@ -172,7 +173,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.NumberOne),
+            TestLibraryName.NumberOne,
             LibraryDefinitionUtils.constantDefinition(
                 TestLibraryName.NumberOne,
                 `The name is ${TestLibraryName.NumberOne}`,
@@ -181,7 +182,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.SquareIfNumber),
+            TestLibraryName.SquareIfNumber,
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.SquareIfNumber,
                 `The name is ${TestLibraryName.SquareIfNumber}`,
@@ -200,7 +201,7 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
             ),
         ],
         [
-            IdentifierUtils.fromDecodedName(TestLibraryName.DuplicateText),
+            TestLibraryName.DuplicateText,
             LibraryDefinitionUtils.functionDefinition(
                 TestLibraryName.DuplicateText,
                 `The name is ${TestLibraryName.DuplicateText}`,
@@ -217,11 +218,11 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                 ],
             ),
         ],
-    ]),
+    ),
 };
 
 export const StandardLibraryDefinitions: Library.LibraryDefinitions = {
-    dynamicLibraryDefinitions: () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
+    dynamicLibraryDefinitions: definitionMap,
     staticLibraryDefinitions: PQP.ResultUtils.assertOk(
         LibrarySymbolUtils.createLibraryDefinitions(StandardLibrarySymbols),
     ),
@@ -294,18 +295,14 @@ export const SimpleLibrary: Library.ILibrary = {
 };
 
 export const StandardLibrary: Library.ILibrary = PQP.ResultUtils.assertOk(
-    LibrarySymbolUtils.createLibrary(
-        StandardLibrarySymbols,
-        () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
-        noOpExternalTypeResolver,
-    ),
+    LibrarySymbolUtils.createLibrary(StandardLibrarySymbols, definitionMap, noOpExternalTypeResolver),
 );
 
 export const EmptyLibrary: Library.ILibrary = {
     externalTypeResolver: (_request: ExternalType.TExternalTypeRequest) => undefined,
     libraryDefinitions: {
-        dynamicLibraryDefinitions: () => new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
-        staticLibraryDefinitions: new Map<NormalizedIdentifier, Library.TLibraryDefinition>(),
+        dynamicLibraryDefinitions: definitionMap,
+        staticLibraryDefinitions: definitionMap(),
     },
 };
 

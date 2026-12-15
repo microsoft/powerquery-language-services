@@ -20,6 +20,7 @@ import {
     SignatureHelp,
 } from "../src";
 import { TestConstants, TestUtils } from ".";
+import { definitionMap } from "./testUtils";
 import { LibraryProvider } from "../src/providers/libraryProvider";
 
 // [Owner("amv146")]
@@ -46,12 +47,12 @@ describe("Library identifier lookup", () => {
 
     for (const source of ["static", "dynamic"]) {
         it(`looks up decoded names in the ${source} library`, () => {
-            const definitions: Library.LibraryDefinitionMap = new Map([
-                [fromDecodedName("Query1"), numberDefinition],
-                [fromDecodedName('#"Query1"'), textDefinition],
-                [fromDecodedName("let"), numberDefinition],
-                [fromDecodedName('#"Literal"'), textDefinition],
-            ]);
+            const definitions: Library.LibraryDefinitionMap = definitionMap(
+                ["Query1", numberDefinition],
+                ['#"Query1"', textDefinition],
+                ["let", numberDefinition],
+                ['#"Literal"', textDefinition],
+            );
 
             const library: Library.ILibrary = createLibrary(source === "static" ? definitions : new Map(), () =>
                 source === "dynamic" ? definitions : new Map(),
@@ -78,32 +79,28 @@ describe("Library identifier lookup", () => {
     }
 
     it("prefers a static definition over a dynamic definition with the same key", () => {
-        const library: Library.ILibrary = createLibrary(
-            new Map([[fromDecodedName("Query1"), numberDefinition]]),
-            () => new Map([[fromDecodedName("Query1"), textDefinition]]),
+        const library: Library.ILibrary = createLibrary(definitionMap(["Query1", numberDefinition]), () =>
+            definitionMap(["Query1", textDefinition]),
         );
 
         expect(lookup(library, "Query1")).to.equal(numberDefinition);
     });
 
     it("observes updated dynamic definitions when resolving an alias", () => {
-        let definitions: Library.LibraryDefinitionMap = new Map([[fromDecodedName("Query1"), numberDefinition]]);
+        let definitions: Library.LibraryDefinitionMap = definitionMap(["Query1", numberDefinition]);
 
         const library: Library.ILibrary = createLibrary(new Map(), () => definitions);
 
         expect(lookup(library, "Query1")).to.equal(numberDefinition);
 
-        definitions = new Map([[fromDecodedName("Query1"), textDefinition]]);
+        definitions = definitionMap(["Query1", textDefinition]);
 
         expect(lookup(library, "Query1")).to.equal(textDefinition);
     });
 
     it("infers distinct types for an ordinary name and a quoted-looking raw name", async () => {
         const library: Library.ILibrary = createLibrary(
-            new Map([
-                [fromDecodedName("Query1"), numberDefinition],
-                [fromDecodedName('#"Query1"'), textDefinition],
-            ]),
+            definitionMap(["Query1", numberDefinition], ['#"Query1"', textDefinition]),
         );
 
         const settings: InspectionSettings = analysisSettings(library).inspectionSettings;
@@ -144,13 +141,8 @@ describe("Library identifier lookup", () => {
     });
 
     it("accepts known bare hash keywords and respects case", () => {
-        const library: Library.ILibrary = createLibrary(
-            new Map([[fromDecodedName("#date"), numberDefinition]]),
-            () =>
-                new Map([
-                    [fromDecodedName("#unknown"), textDefinition],
-                    [fromDecodedName("Query1"), textDefinition],
-                ]),
+        const library: Library.ILibrary = createLibrary(definitionMap(["#date", numberDefinition]), () =>
+            definitionMap(["#unknown", textDefinition], ["Query1", textDefinition]),
         );
 
         expect(lookup(library, "#date")).to.equal(numberDefinition);
@@ -170,10 +162,7 @@ describe("Library identifier lookup", () => {
         ["#date", '#"#date"'],
     ]) {
         it(`infers and hovers ${key} referenced as ${reference}`, async () => {
-            const library: Library.ILibrary = createLibrary(
-                new Map(),
-                () => new Map([[fromDecodedName(key), numberDefinition]]),
-            );
+            const library: Library.ILibrary = createLibrary(new Map(), () => definitionMap([key, numberDefinition]));
 
             const settings: AnalysisSettings = analysisSettings(library);
 
@@ -199,7 +188,7 @@ describe("Library identifier lookup", () => {
             CompletionItemKind.Constant,
         );
 
-        const library: Library.ILibrary = createLibrary(new Map([[fromDecodedName("ExternalRecord"), record]]));
+        const library: Library.ILibrary = createLibrary(definitionMap(["ExternalRecord", record]));
 
         const settings: AnalysisSettings = analysisSettings(library);
 
@@ -232,7 +221,7 @@ describe("Library identifier lookup", () => {
             CompletionItemKind.Constant,
         );
 
-        const library: Library.ILibrary = createLibrary(new Map([[fromDecodedName("ExternalRecord"), record]]));
+        const library: Library.ILibrary = createLibrary(definitionMap(["ExternalRecord", record]));
 
         const completions: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
             textWithPipe: "ExternalRecord[z|]",
@@ -345,7 +334,7 @@ describe("Library identifier lookup", () => {
             createLibrary(new Map(), () => {
                 reads += 1;
 
-                return new Map([[fromDecodedName("let"), reads === 1 ? definition : replacement]]);
+                return definitionMap(["let", reads === 1 ? definition : replacement]);
             }),
             "en-US",
         );
@@ -380,10 +369,7 @@ describe("Library identifier lookup", () => {
             ),
         );
 
-        const library: Library.ILibrary = createLibrary(
-            new Map(),
-            () => new Map([[fromDecodedName("let"), definition]]),
-        );
+        const library: Library.ILibrary = createLibrary(new Map(), () => definitionMap(["let", definition]));
 
         const settings: AnalysisSettings = analysisSettings(library);
 
@@ -411,7 +397,7 @@ describe("Library identifier lookup", () => {
     });
 
     it("suggests a valid M reference for a misspelled library name", async () => {
-        const library: Library.ILibrary = createLibrary(new Map([[fromDecodedName("Sales Report"), numberDefinition]]));
+        const library: Library.ILibrary = createLibrary(definitionMap(["Sales Report", numberDefinition]));
 
         const diagnostics: Diagnostic[] = await TestUtils.assertValidateDiagnostics({
             text: '#"Sales Repor"',
@@ -448,13 +434,8 @@ describe("Library identifier lookup", () => {
     });
 
     it("renders normalized library keys as M references in completions", async () => {
-        const library: Library.ILibrary = createLibrary(
-            new Map([[fromDecodedName("Sales Report"), numberDefinition]]),
-            () =>
-                new Map([
-                    [fromDecodedName("#date"), numberDefinition],
-                    [fromDecodedName("@Sales"), numberDefinition],
-                ]),
+        const library: Library.ILibrary = createLibrary(definitionMap(["Sales Report", numberDefinition]), () =>
+            definitionMap(["#date", numberDefinition], ["@Sales", numberDefinition]),
         );
 
         const items: Inspection.AutocompleteItem[] | undefined = await TestUtils.assertAutocompleteAnalysis({
@@ -470,7 +451,7 @@ describe("Library identifier lookup", () => {
     });
 
     it("does not duplicate completions after resolving an alias", async () => {
-        const definitions: Library.LibraryDefinitionMap = new Map([[fromDecodedName("Query1"), numberDefinition]]);
+        const definitions: Library.LibraryDefinitionMap = definitionMap(["Query1", numberDefinition]);
 
         const library: Library.ILibrary = createLibrary(new Map(), () => definitions);
 
@@ -499,7 +480,7 @@ function lookup(library: Library.ILibrary, source: string): Library.TLibraryDefi
 
 function createLibrary(
     staticLibraryDefinitions: Library.LibraryDefinitionMap,
-    dynamicLibraryDefinitions: () => Library.LibraryDefinitionMap = () => new Map(),
+    dynamicLibraryDefinitions: () => Library.LibraryDefinitionMap = definitionMap,
 ): Library.ILibrary {
     const libraryDefinitions: Library.LibraryDefinitions = {
         staticLibraryDefinitions,

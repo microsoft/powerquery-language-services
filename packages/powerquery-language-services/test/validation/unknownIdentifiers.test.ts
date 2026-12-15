@@ -211,14 +211,12 @@ describe("Validation - UnknownIdentifier", () => {
                 ...TestConstants.EmptyLibrary,
                 libraryDefinitions: {
                     ...TestConstants.EmptyLibrary.libraryDefinitions,
-                    staticLibraryDefinitions: new Map([
-                        [
-                            IdentifierUtils.fromDecodedName("aaaaaaaaaaaa"),
-                            MapUtils.assertGet(
-                                TestConstants.SimpleLibrary.libraryDefinitions.staticLibraryDefinitions,
-                                IdentifierUtils.fromDecodedName(TestLibraryName.Number),
-                            ),
-                        ],
+                    staticLibraryDefinitions: TestUtils.definitionMap([
+                        "aaaaaaaaaaaa",
+                        MapUtils.assertGet(
+                            TestConstants.SimpleLibrary.libraryDefinitions.staticLibraryDefinitions,
+                            IdentifierUtils.fromDecodedName(TestLibraryName.Number),
+                        ),
                     ]),
                 },
             };

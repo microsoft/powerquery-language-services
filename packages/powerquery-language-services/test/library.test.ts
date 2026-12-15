@@ -1,7 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { IdentifierUtils, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
 
 import { CompletionItemKind, Library, LibraryDefinitionUtils, LibrarySymbolUtils } from "../src";
@@ -9,8 +13,8 @@ import { ExtendedTypeKind, TypeKind } from "@microsoft/powerquery-parser/lib/pow
 import { FailedLibrarySymbolConversion, FailedLibrarySymbolConversionKind } from "../src/library/librarySymbolUtils";
 import { LibraryDefinitionKind, TLibraryDefinition } from "../src/library/library";
 import { Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { TestConstants, TestUtils } from ".";
 import { LibrarySymbol } from "../src/library/librarySymbol";
-import { TestConstants } from ".";
 
 describe("Library", () => {
     function createLibrary(params: {
@@ -41,14 +45,12 @@ describe("Library", () => {
                 readonly key: string;
                 readonly isExpected: boolean;
             }): void {
-                const hasResult: boolean = LibraryDefinitionUtils.hasDefinition(
-                    params.library.libraryDefinitions,
-                    IdentifierUtils.fromDecodedName(params.key),
-                );
+                const key: NormalizedIdentifier = IdentifierUtils.fromDecodedName(params.key);
+                const hasResult: boolean = LibraryDefinitionUtils.hasDefinition(params.library.libraryDefinitions, key);
 
                 const getResult: Library.TLibraryDefinition | undefined = LibraryDefinitionUtils.getDefinition(
                     params.library.libraryDefinitions,
-                    IdentifierUtils.fromDecodedName(params.key),
+                    key,
                 );
 
                 if (params.isExpected) {
@@ -69,8 +71,9 @@ describe("Library", () => {
 
             it("static ", () => {
                 const library: Library.ILibrary = createLibrary({
-                    staticLibraryDefinitions: new Map([
-                        [IdentifierUtils.fromDecodedName(TestConstants.TestLibraryName.Number), numberDefinition],
+                    staticLibraryDefinitions: TestUtils.definitionMap([
+                        TestConstants.TestLibraryName.Number,
+                        numberDefinition,
                     ]),
                 });
 
@@ -81,9 +84,7 @@ describe("Library", () => {
             it("dynamic ", () => {
                 const library: Library.ILibrary = createLibrary({
                     dynamicLibraryDefinitions: () =>
-                        new Map([
-                            [IdentifierUtils.fromDecodedName(TestConstants.TestLibraryName.Number), numberDefinition],
-                        ]),
+                        TestUtils.definitionMap([TestConstants.TestLibraryName.Number, numberDefinition]),
                 });
 
                 runTest({ library, key: TestConstants.TestLibraryName.Number, isExpected: true });

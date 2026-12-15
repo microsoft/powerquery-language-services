@@ -794,10 +794,10 @@ describe(`SimpleLocalDocumentSymbolProvider`, () => {
                                 library: {
                                     ...library,
                                     libraryDefinitions: {
-                                        staticLibraryDefinitions: new Map([
-                                            [fromDecodedName("Query1"), definition],
-                                            [fromDecodedName('#"Query2"'), definition],
-                                        ]),
+                                        staticLibraryDefinitions: TestUtils.definitionMap(
+                                            ["Query1", definition],
+                                            ['#"Query2"', definition],
+                                        ),
                                         dynamicLibraryDefinitions: () => {
                                             throw new Error("Semantic tokens must not query dynamic definitions");
                                         },
