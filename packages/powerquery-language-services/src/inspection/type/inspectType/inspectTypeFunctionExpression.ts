@@ -48,12 +48,6 @@ export async function inspectTypeFunctionExpression(
                 trace.id,
             );
 
-            if (returnType.kind === Type.TypeKind.None && pseudoReturnType.kind !== Type.TypeKind.Any) {
-                trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(Type.NoneInstance) });
-
-                return Type.NoneInstance;
-            }
-
             const parameters: Type.FunctionParameter[] = [];
 
             for (const pseudoParameter of pseudoType.parameters) {
@@ -83,7 +77,8 @@ export async function inspectTypeFunctionExpression(
         }
 
         case TypeStrategy.Primitive:
-            result = pseudoReturnType;
+            // Primitive inference describes the callable value, not what invoking it might return.
+            result = Type.FunctionInstance;
             break;
 
         default:
