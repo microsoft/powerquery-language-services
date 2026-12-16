@@ -7,7 +7,8 @@ import {
     ParameterInformation,
     SignatureInformation,
 } from "vscode-languageserver-types";
-import { IdentifierUtils, ParsedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { NormalizedIdentifier, Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import { Assert } from "@microsoft/powerquery-parser";
 
 import { ExternalTypeRequestKind, TExternalTypeRequest, TExternalTypeResolverFn } from "../externalType/externalType";
 import {
@@ -19,7 +20,6 @@ import {
     LibraryType,
     TLibraryDefinition,
 } from "./library";
-import { externalLookupKey } from "../externalType/externalTypeUtils";
 
 export function assertAsConstant(definition: TLibraryDefinition | undefined): LibraryConstant {
     assertIsConstant(definition);
@@ -74,10 +74,7 @@ export function constantDefinition(
 
 export function externalTypeResolver(libraryDefinitions: LibraryDefinitions): TExternalTypeResolverFn {
     return (request: TExternalTypeRequest): Type.TPowerQueryType | undefined => {
-        const definition: TLibraryDefinition | undefined = getDefinitionByKey(
-            libraryDefinitions,
-            request.identifierLiteral,
-        );
+        const definition: TLibraryDefinition | undefined = getDefinition(libraryDefinitions, request.identifierKey);
 
         if (definition === undefined) {
             return undefined;
@@ -121,35 +118,22 @@ export function functionDefinition(
 
 export function getDefinition(
     libraryDefinitions: LibraryDefinitions,
-    identifierLiteral: string,
-): TLibraryDefinition | undefined {
-    const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(identifierLiteral, {
-        context: ParsedIdentifier.IdentifierContext.Reference,
-    });
-
-    const key: string | undefined = externalLookupKey(parsed);
-
-    return key === undefined ? undefined : getDefinitionByKey(libraryDefinitions, key);
-}
-
-export function getDefinitionByKey(
-    libraryDefinitions: LibraryDefinitions,
-    key: string,
+    key: NormalizedIdentifier,
 ): TLibraryDefinition | undefined {
     return (
         libraryDefinitions.staticLibraryDefinitions.get(key) ?? libraryDefinitions.dynamicLibraryDefinitions().get(key)
     );
 }
 
-export function getKeys(libraryDefinitions: LibraryDefinitions): ReadonlyArray<string> {
+export function getKeys(libraryDefinitions: LibraryDefinitions): ReadonlyArray<NormalizedIdentifier> {
     return [
         ...libraryDefinitions.staticLibraryDefinitions.keys(),
         ...libraryDefinitions.dynamicLibraryDefinitions().keys(),
     ];
 }
 
-export function hasDefinition(libraryDefinitions: LibraryDefinitions, normalizedKey: string): boolean {
-    return getDefinitionByKey(libraryDefinitions, normalizedKey) !== undefined;
+export function hasDefinition(libraryDefinitions: LibraryDefinitions, key: NormalizedIdentifier): boolean {
+    return getDefinition(libraryDefinitions, key) !== undefined;
 }
 
 export function isConstant(definition: TLibraryDefinition | undefined): definition is LibraryConstant {
@@ -162,6 +146,22 @@ export function isFunction(definition: TLibraryDefinition | undefined): definiti
 
 export function isType(definition: TLibraryDefinition | undefined): definition is LibraryType {
     return definition?.kind === LibraryDefinitionKind.Type;
+}
+
+export function nameOf(kind: LibraryDefinitionKind): string {
+    switch (kind) {
+        case LibraryDefinitionKind.Function:
+            return "library function";
+
+        case LibraryDefinitionKind.Constant:
+            return "library constant";
+
+        case LibraryDefinitionKind.Type:
+            return "library type";
+
+        default:
+            throw Assert.isNever(kind);
+    }
 }
 
 export function signatureInformation(libraryFunctionSignature: LibraryFunction): SignatureInformation {

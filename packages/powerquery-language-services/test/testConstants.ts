@@ -24,6 +24,7 @@ import {
     TypeStrategy,
     ValidationSettings,
 } from "../src";
+import { definitionMap } from "./testUtils/testUtils";
 import { noOpExternalTypeResolver } from "../src/externalType/externalType";
 
 export enum TestLibraryName {
@@ -105,7 +106,7 @@ export const DuplicateTextDefinedFunction: Type.DefinedFunction = TypeUtils.defi
 
 export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
     dynamicLibraryDefinitions: () =>
-        new Map<string, Library.TLibraryDefinition>([
+        definitionMap(
             [
                 TestLibraryName.DynamicFunction,
                 LibraryDefinitionUtils.functionDefinition(
@@ -125,8 +126,8 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                     CompletionItemKind.Value,
                 ),
             ],
-        ]),
-    staticLibraryDefinitions: new Map<string, Library.TLibraryDefinition>([
+        ),
+    staticLibraryDefinitions: definitionMap(
         [
             TestLibraryName.CreateFooAndBarRecord,
             LibraryDefinitionUtils.functionDefinition(
@@ -217,11 +218,11 @@ export const SimpleLibraryDefinitions: Library.LibraryDefinitions = {
                 ],
             ),
         ],
-    ]),
+    ),
 };
 
 export const StandardLibraryDefinitions: Library.LibraryDefinitions = {
-    dynamicLibraryDefinitions: () => new Map<string, Library.TLibraryDefinition>(),
+    dynamicLibraryDefinitions: definitionMap,
     staticLibraryDefinitions: PQP.ResultUtils.assertOk(
         LibrarySymbolUtils.createLibraryDefinitions(StandardLibrarySymbols),
     ),
@@ -232,7 +233,7 @@ export const SimpleExternalTypeResolver: ExternalType.TExternalTypeResolverFn = 
 ) => {
     switch (request.kind) {
         case ExternalType.ExternalTypeRequestKind.Invocation:
-            switch (request.identifierLiteral) {
+            switch (request.identifierKey) {
                 case TestLibraryName.SquareIfNumber: {
                     if (request.args.length !== 1) {
                         return Type.NoneInstance;
@@ -260,7 +261,7 @@ export const SimpleExternalTypeResolver: ExternalType.TExternalTypeResolverFn = 
             }
 
         case ExternalType.ExternalTypeRequestKind.Value:
-            switch (request.identifierLiteral) {
+            switch (request.identifierKey) {
                 case TestLibraryName.CreateFooAndBarRecord:
                     return CreateFooAndBarRecordDefinedFunction;
 
@@ -294,18 +295,14 @@ export const SimpleLibrary: Library.ILibrary = {
 };
 
 export const StandardLibrary: Library.ILibrary = PQP.ResultUtils.assertOk(
-    LibrarySymbolUtils.createLibrary(
-        StandardLibrarySymbols,
-        () => new Map<string, Library.TLibraryDefinition>(),
-        noOpExternalTypeResolver,
-    ),
+    LibrarySymbolUtils.createLibrary(StandardLibrarySymbols, definitionMap, noOpExternalTypeResolver),
 );
 
 export const EmptyLibrary: Library.ILibrary = {
     externalTypeResolver: (_request: ExternalType.TExternalTypeRequest) => undefined,
     libraryDefinitions: {
-        dynamicLibraryDefinitions: () => new Map<string, Library.TLibraryDefinition>(),
-        staticLibraryDefinitions: new Map<string, Library.TLibraryDefinition>(),
+        dynamicLibraryDefinitions: definitionMap,
+        staticLibraryDefinitions: definitionMap(),
     },
 };
 

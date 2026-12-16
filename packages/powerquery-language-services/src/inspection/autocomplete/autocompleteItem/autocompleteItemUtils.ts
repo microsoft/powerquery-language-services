@@ -5,6 +5,7 @@ import { CompletionItemKind, InsertTextFormat, MarkupKind, Range, TextEdit } fro
 import {
     IdentifierUtils,
     Keyword,
+    NormalizedIdentifier,
     ParsedIdentifier,
     Type,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
@@ -38,7 +39,7 @@ export function fromKeywordKind(label: Keyword.KeywordKind, other?: string): Aut
 }
 
 export function fromLibraryDefinition(
-    normalizedKey: string,
+    normalizedKey: NormalizedIdentifier,
     libraryDefinition: Library.TLibraryDefinition,
     other?: string,
 ): Inspection.AutocompleteItem {

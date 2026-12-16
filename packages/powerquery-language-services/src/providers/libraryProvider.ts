@@ -1,9 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { Assert, CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { CommonError, Result, ResultUtils } from "@microsoft/powerquery-parser";
 import { Hover, MarkupKind, SignatureHelp, SignatureInformation } from "vscode-languageserver-types";
-import { ParsedIdentifier, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    NormalizedIdentifier,
+    ParsedIdentifier,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Trace } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import {
@@ -12,7 +16,7 @@ import {
     ILibraryProvider,
     SignatureProviderContext,
 } from "./commonTypes";
-import { Library, LibraryDefinitionUtils, LibraryUtils } from "../library";
+import { Library, LibraryDefinitionUtils, LibraryKeyUtils } from "../library";
 import { AutocompleteItemUtils } from "../inspection";
 import { Inspection } from "..";
 import { ProviderTraceConstant } from "../trace";
@@ -20,12 +24,11 @@ import { ProviderTraceConstant } from "../trace";
 export class LibraryProvider implements ILibraryProvider {
     public readonly library: Library.ILibrary;
     protected readonly locale: string;
-    protected readonly signatureInformationByLabel: Map<string, SignatureInformation>;
+    private readonly signatureByDefinition: WeakMap<Library.LibraryFunction, SignatureInformation> = new WeakMap();
 
     constructor(library: Library.ILibrary, locale: string) {
         this.library = library;
         this.locale = locale;
-        this.signatureInformationByLabel = new Map();
     }
 
     public async getAutocompleteItems(
@@ -85,10 +88,7 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const identifierLiteral: string = context.identifier.literal;
-
-            const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
-                this.library,
+            const definition: Library.TLibraryDefinition | undefined = this.definitionForReference(
                 context.referenceSpelling,
             );
 
@@ -98,7 +98,7 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const definitionText: string = LibraryProvider.getDefinitionKindText(definition.kind);
+            const definitionText: string = LibraryDefinitionUtils.nameOf(definition.kind);
 
             const definitionTypeText: string = TypeUtils.nameOf(
                 definition.asPowerQueryType,
@@ -112,7 +112,7 @@ export class LibraryProvider implements ILibraryProvider {
                 contents: {
                     kind: MarkupKind.PlainText,
                     language: "powerquery",
-                    value: `[${definitionText}] ${identifierLiteral}: ${definitionTypeText}`,
+                    value: `[${definitionText}] ${context.identifier.literal}: ${definitionTypeText}`,
                 },
                 range: undefined,
             };
@@ -142,11 +142,8 @@ export class LibraryProvider implements ILibraryProvider {
                 return undefined;
             }
 
-            const identifierLiteral: string = context.functionName;
-
-            const definition: Library.TLibraryDefinition | undefined = LibraryUtils.getDefinition(
-                this.library,
-                identifierLiteral,
+            const definition: Library.TLibraryDefinition | undefined = this.definitionForReference(
+                context.functionName,
             );
 
             if (!LibraryDefinitionUtils.isFunction(definition)) {
@@ -158,7 +155,7 @@ export class LibraryProvider implements ILibraryProvider {
             const result: SignatureHelp = {
                 activeParameter: context.argumentOrdinal ?? 0,
                 activeSignature: 0,
-                signatures: [this.getOrCreateSignatureInformation(identifierLiteral, definition)],
+                signatures: [this.getOrCreateSignatureInformation(definition)],
             };
 
             trace.exit();
@@ -167,31 +164,23 @@ export class LibraryProvider implements ILibraryProvider {
         }, this.locale);
     }
 
-    private static getDefinitionKindText(kind: Library.LibraryDefinitionKind): string {
-        switch (kind) {
-            case Library.LibraryDefinitionKind.Function:
-                return "library function";
+    private definitionForReference(spelling: string): Library.TLibraryDefinition | undefined {
+        const key: NormalizedIdentifier | undefined = LibraryKeyUtils.fromSource(spelling);
 
-            case Library.LibraryDefinitionKind.Constant:
-                return "library constant";
-
-            case Library.LibraryDefinitionKind.Type:
-                return "library type";
-
-            default:
-                throw Assert.isNever(kind);
-        }
+        return key === undefined
+            ? undefined
+            : LibraryDefinitionUtils.getDefinition(this.library.libraryDefinitions, key);
     }
 
-    private getOrCreateSignatureInformation(key: string, definition: Library.LibraryFunction): SignatureInformation {
-        const cached: SignatureInformation | undefined = this.signatureInformationByLabel.get(key);
+    private getOrCreateSignatureInformation(definition: Library.LibraryFunction): SignatureInformation {
+        const cached: SignatureInformation | undefined = this.signatureByDefinition.get(definition);
 
         if (cached !== undefined) {
             return cached;
         }
 
-        const signature: SignatureInformation = LibraryUtils.signatureInformation(definition);
-        this.signatureInformationByLabel.set(key, signature);
+        const signature: SignatureInformation = LibraryDefinitionUtils.signatureInformation(definition);
+        this.signatureByDefinition.set(definition, signature);
 
         return signature;
     }

@@ -6,6 +6,7 @@ import * as JaroWinkler from "../../src/jaroWinkler";
 import { Assert, CommonError, MapUtils, ResultUtils } from "@microsoft/powerquery-parser";
 import { Mock, mock } from "node:test";
 import { expect } from "chai";
+import { IdentifierUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { Diagnostic, DiagnosticErrorCode, Library, Position, validate, ValidationSettings } from "../../src";
 import { SimpleValidateNoneSettings, TestLibraryName } from "../testConstants";
@@ -210,14 +211,12 @@ describe("Validation - UnknownIdentifier", () => {
                 ...TestConstants.EmptyLibrary,
                 libraryDefinitions: {
                     ...TestConstants.EmptyLibrary.libraryDefinitions,
-                    staticLibraryDefinitions: new Map([
-                        [
-                            "aaaaaaaaaaaa",
-                            MapUtils.assertGet(
-                                TestConstants.SimpleLibrary.libraryDefinitions.staticLibraryDefinitions,
-                                TestLibraryName.Number,
-                            ),
-                        ],
+                    staticLibraryDefinitions: TestUtils.definitionMap([
+                        "aaaaaaaaaaaa",
+                        MapUtils.assertGet(
+                            TestConstants.SimpleLibrary.libraryDefinitions.staticLibraryDefinitions,
+                            IdentifierUtils.fromDecodedName(TestLibraryName.Number),
+                        ),
                     ]),
                 },
             };

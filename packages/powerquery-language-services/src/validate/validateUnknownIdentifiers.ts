@@ -4,10 +4,8 @@
 import { ArrayUtils, Assert, CommonError, ResultUtils } from "@microsoft/powerquery-parser";
 import {
     Ast,
-    AstUtils,
     IdentifierUtils,
     NormalizedIdentifier,
-    ParsedIdentifier,
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { Diagnostic, DiagnosticSeverity } from "vscode-languageserver-types";
 import { NodeIdMap, NodeIdMapUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
@@ -20,7 +18,8 @@ import {
     PreparedJaroWinklerOption,
     prepareJaroWinklerOptions,
 } from "../jaroWinkler";
-import { ExternalTypeUtils, Inspection, LibraryUtils, PositionUtils } from "..";
+import { ExternalTypeUtils, Inspection, Library, LibraryDefinitionUtils, PositionUtils } from "..";
+import { IdentifierReference, identifierReference, referenceScopeItem } from "../inspection/identifierReference";
 import { Localization, LocalizationUtils } from "../localization";
 import { DiagnosticErrorCode } from "../diagnosticErrorCode";
 import { ILocalizationTemplates } from "../localization/templates";
@@ -61,11 +60,6 @@ export async function validateUnknownIdentifiers(
                 Ast.NodeKind.IdentifierExpression,
             );
 
-        const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(
-            AstUtils.getIdentifierLiteral(identifierExpression ?? identifier),
-            { context: ParsedIdentifier.IdentifierContext.Reference },
-        );
-
         const triedNodeScope: TriedNodeScope = await Inspection.tryNodeScope(
             updatedSettings,
             nodeIdMapCollection,
@@ -80,7 +74,6 @@ export async function validateUnknownIdentifiers(
 
         return {
             identifier: identifierExpression ?? identifier,
-            parsed,
             triedNodeScope,
         };
     });
@@ -102,13 +95,12 @@ const JaroWinklerSuggestionThreshold: number = 0.9;
 
 interface IdentifierWithNodeScope {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly parsed: ParsedIdentifier.TParsedIdentifier;
     readonly triedNodeScope: TriedNodeScope;
 }
 
 interface UnknownIdentifier {
     readonly identifier: Ast.Identifier | Ast.IdentifierExpression;
-    readonly parsed: ParsedIdentifier.TParsedIdentifier;
+    readonly literal: string;
     readonly suggestion: string | undefined;
 }
 
@@ -147,7 +139,8 @@ function findUnknownIdentifiers(
     const unknownIdentifiers: UnknownIdentifier[] = [];
 
     // Snapshot keys once, but normalize candidates only when a suggestion is needed.
-    const libraryKeys: ReadonlyArray<string> = LibraryUtils.getDefinitionKeys(validationSettings.library);
+    const definitions: Library.LibraryDefinitions = validationSettings.library.libraryDefinitions;
+    const libraryKeys: ReadonlyArray<NormalizedIdentifier> = LibraryDefinitionUtils.getKeys(definitions);
     let libraryOptions: ReadonlyArray<PreparedJaroWinklerOption> | undefined;
 
     // Local names vary by scope, but the library is shared by every identifier in this validation.
@@ -168,14 +161,13 @@ function findUnknownIdentifiers(
 
         const identifier: Ast.Identifier | Ast.IdentifierExpression = identifierWithNodeScope.identifier;
         const nodeScope: Inspection.NodeScope = identifierWithNodeScope.triedNodeScope.value;
-        const parsed: ParsedIdentifier.TParsedIdentifier = identifierWithNodeScope.parsed;
-        const literal: string = parsed.sourceSpelling;
-        const key: string | undefined = ExternalTypeUtils.externalLookupKey(parsed);
+        const reference: IdentifierReference = identifierReference(identifier);
+        const { sourceSpelling: literal, libraryKey: key, isInclusive }: IdentifierReference = reference;
 
         if (
-            Inspection.ScopeUtils.findScopeItemByIdentifier(nodeScope, parsed) === undefined &&
+            referenceScopeItem(nodeScope, reference) === undefined &&
             (key === undefined ||
-                (!LibraryUtils.hasDefinition(validationSettings.library, key) &&
+                (!LibraryDefinitionUtils.hasDefinition(definitions, key) &&
                     !validationSettings.library.externalTypeResolver(ExternalTypeUtils.valueTypeRequest(key))))
         ) {
             const scopeItemByKey: Inspection.ScopeMap<Inspection.TScopeItem> = nodeScope.scopeItemByKey;
@@ -210,8 +202,8 @@ function findUnknownIdentifiers(
                 const [libraryScore, libraryKey]: [number, string] = libraryResult;
 
                 const match: string | undefined = findJaroWinklerSuggestionWithBaseline(
-                    key !== undefined && parsed.isInclusive ? `@${key}` : libraryMatchText,
-                    scopeSuggestionOptions(scopeItemByKey, parsed.isInclusive),
+                    key !== undefined && isInclusive ? `@${key}` : libraryMatchText,
+                    scopeSuggestionOptions(scopeItemByKey, isInclusive),
                     normalizedLocalIdentifierByValue,
                     libraryScore,
                     JaroWinklerSuggestionThreshold,
@@ -219,7 +211,7 @@ function findUnknownIdentifiers(
                 );
 
                 if (match !== undefined) {
-                    suggestion = formatScopeSuggestion(scopeItemByKey, match, parsed.isInclusive);
+                    suggestion = formatScopeSuggestion(scopeItemByKey, match, isInclusive);
                 } else if (libraryScore > JaroWinklerSuggestionThreshold) {
                     suggestion = IdentifierUtils.formatReference(libraryKey);
                 }
@@ -229,7 +221,7 @@ function findUnknownIdentifiers(
 
             unknownIdentifiers.push({
                 identifier,
-                parsed,
+                literal,
                 suggestion,
             });
         }
@@ -276,7 +268,7 @@ function unknownIdentifiersToDiagnostics(
         code: DiagnosticErrorCode.UnknownIdentifier,
         message: Localization.error_validation_unknownIdentifier(
             templates,
-            unknownIdentifier.parsed.sourceSpelling,
+            unknownIdentifier.literal,
             unknownIdentifier.suggestion,
         ),
         range: PositionUtils.rangeFromTokenRange(unknownIdentifier.identifier.tokenRange),

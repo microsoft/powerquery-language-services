@@ -2,7 +2,14 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, ErrorResult, Result, ResultUtils } from "@microsoft/powerquery-parser";
-import { Constant, ConstantUtils, Type, TypeUtils } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
+import {
+    Constant,
+    ConstantUtils,
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+    TypeUtils,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { NoOpTraceManagerInstance } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
 
 import { DefaultTemplates, ILocalizationTemplates } from "../localization/templates";
@@ -19,7 +26,7 @@ export interface IncompleteLibrary {
 }
 
 export interface IncompleteLibraryDefinitions {
-    readonly libraryDefinitions: ReadonlyMap<string, Library.TLibraryDefinition>;
+    readonly libraryDefinitions: Library.LibraryDefinitionMap;
     readonly failedLibrarySymbolConversions: ReadonlyArray<FailedLibrarySymbolConversion>;
 }
 
@@ -47,16 +54,14 @@ export enum FailedLibrarySymbolConversionKind {
 */
 export function createLibrary(
     librarySymbols: ReadonlyArray<LibrarySymbol>,
-    dynamicLibraryDefinitions: () => ReadonlyMap<string, Library.TLibraryDefinition>,
+    dynamicLibraryDefinitions: () => Library.LibraryDefinitionMap,
     externalTypeResolverFn: ExternalType.TExternalTypeResolverFn | undefined,
     templates: ILocalizationTemplates = DefaultTemplates,
 ): Result<Library.ILibrary, IncompleteLibrary> {
-    const libraryDefinitionsResult: Result<
-        ReadonlyMap<string, Library.TLibraryDefinition>,
-        IncompleteLibraryDefinitions
-    > = createLibraryDefinitions(librarySymbols, templates);
+    const libraryDefinitionsResult: Result<Library.LibraryDefinitionMap, IncompleteLibraryDefinitions> =
+        createLibraryDefinitions(librarySymbols, templates);
 
-    let staticLibraryDefinitions: ReadonlyMap<string, Library.TLibraryDefinition>;
+    let staticLibraryDefinitions: Library.LibraryDefinitionMap;
     let failedLibrarySymbolConversions: ReadonlyArray<FailedLibrarySymbolConversion>;
 
     if (ResultUtils.isOk(libraryDefinitionsResult)) {
@@ -166,8 +171,8 @@ export function createLibraryDefinition(
 export function createLibraryDefinitions(
     librarySymbols: ReadonlyArray<LibrarySymbol>,
     templates: ILocalizationTemplates = DefaultTemplates,
-): Result<ReadonlyMap<string, Library.TLibraryDefinition>, IncompleteLibraryDefinitions> {
-    const libraryDefinitions: Map<string, Library.TLibraryDefinition> = new Map<string, Library.TLibraryDefinition>();
+): Result<Library.LibraryDefinitionMap, IncompleteLibraryDefinitions> {
+    const libraryDefinitions: Map<NormalizedIdentifier, Library.TLibraryDefinition> = new Map();
     const failedLibrarySymbolConversions: FailedLibrarySymbolConversion[] = [];
 
     for (const librarySymbol of librarySymbols) {
@@ -175,7 +180,7 @@ export function createLibraryDefinitions(
             createLibraryDefinition(librarySymbol, templates);
 
         if (ResultUtils.isOk(libraryDefinitionResult)) {
-            libraryDefinitions.set(librarySymbol.name, libraryDefinitionResult.value);
+            libraryDefinitions.set(IdentifierUtils.fromDecodedName(librarySymbol.name), libraryDefinitionResult.value);
         } else {
             failedLibrarySymbolConversions.push(libraryDefinitionResult.error);
         }
@@ -248,7 +253,7 @@ function librarySymbolFunctionParameterToLibraryParameter(
 
     return {
         isNullable: primitiveType.isNullable,
-        isOptional: false,
+        isOptional: !parameter.isRequired,
         label: parameter.name,
         documentation: buildParameterDocumentation(parameter, templates),
         typeKind: primitiveType.kind,

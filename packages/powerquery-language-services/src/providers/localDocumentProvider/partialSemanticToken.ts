@@ -3,12 +3,6 @@
 
 import { Assert, CommonSettings, ICancellationToken } from "@microsoft/powerquery-parser";
 import {
-    Ast,
-    AstUtils,
-    IdentifierUtils,
-    ParsedIdentifier,
-} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
-import {
     NodeIdMap,
     NodeIdMapUtils,
     TXorNode,
@@ -17,9 +11,10 @@ import {
 } from "@microsoft/powerquery-parser/lib/powerquery-parser/parser";
 import { Position, SemanticTokenModifiers, SemanticTokenTypes } from "vscode-languageserver-types";
 import { Trace, TraceManager } from "@microsoft/powerquery-parser/lib/powerquery-parser/common/trace";
+import { Ast } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
+import { IdentifierReference, identifierReference, referenceScopeItem } from "../../inspection/identifierReference";
 import { Inspection, InspectionSettings, Library, PositionUtils } from "../..";
-import { externalLookupKey } from "../../externalType/externalTypeUtils";
 import { PartialSemanticToken } from "../commonTypes";
 import { ProviderTraceConstant } from "../../trace";
 
@@ -401,15 +396,12 @@ async function getIdentifierExpressionTokens(
             case Ast.IdentifierContextKind.Value: {
                 tokenType = SemanticTokenTypes.variable;
 
-                const literal: string = AstUtils.getIdentifierLiteral(identifierExpr);
+                const reference: IdentifierReference = identifierReference(identifierExpr);
 
-                const parsed: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(literal, {
-                    context: ParsedIdentifier.IdentifierContext.Reference,
-                });
-
-                const key: string | undefined = externalLookupKey(parsed);
-
-                if (key !== undefined && libraryDefinitions.staticLibraryDefinitions.has(key)) {
+                if (
+                    reference.libraryKey !== undefined &&
+                    libraryDefinitions.staticLibraryDefinitions.has(reference.libraryKey)
+                ) {
                     const scope: Inspection.NodeScope =
                         // Scope inspection mutates this request's cache; resolve candidates serially.
                         // eslint-disable-next-line no-await-in-loop
@@ -421,7 +413,7 @@ async function getIdentifierExpressionTokens(
                             scopeById,
                         );
 
-                    if (Inspection.ScopeUtils.findScopeItemByIdentifier(scope, parsed) === undefined) {
+                    if (referenceScopeItem(scope, reference) === undefined) {
                         tokenModifiers = [SemanticTokenModifiers.defaultLibrary];
                     }
                 }

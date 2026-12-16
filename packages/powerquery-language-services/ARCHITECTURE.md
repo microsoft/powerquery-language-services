@@ -289,6 +289,9 @@ Key rules implemented here:
 follows aliases until it reaches a value, parameter, external identifier, recursive reference, or
 undefined endpoint. It tracks visited node IDs to stop mutual-recursion cycles and preserves the
 distinction between `name` and `@name` when resolving shadowed bindings.
+Dereferencing, unknown-name validation, and semantic tokens each prepare a reference once per
+lookup. They reuse its decoded key for scope and library queries, except that a bare hash intrinsic
+has only a library key. The original spelling remains available for diagnostics and alias paths.
 
 Rename uses these creator relationships rather than replacing every equal string. It finds the
 selected declaration, then uses the same identifier walk as `InspectionInstance` to check scope only
@@ -391,6 +394,18 @@ entries. Key enumeration and completion enumerate both collections, so duplicate
 automatically deduplicated. The callback may run repeatedly; avoid expensive recomputation if the
 host can provide a stable snapshot.
 
+Both maps use `Library.LibraryDefinitionMap`. Construct a `NormalizedIdentifier` with
+`IdentifierUtils.fromDecodedName(name)` for decoded host names (including serialized `LibrarySymbol.name`),
+or `LibraryKeyUtils.fromSource(spelling)` for M references. For example, `fromSource('#"Foo"')`
+matches `fromDecodedName("Foo")`, not `fromDecodedName('#"Foo"')`. Invalid source returns `undefined`; do not
+fall back to treating it as a host name. Use `fromParsedReference` when the reference is already parsed.
+`getDefinition` and `hasDefinition` accept keys only; replace `getDefinitionByKey` with `getDefinition`.
+Replace `LibraryUtils` with `LibraryDefinitionUtils`. Pass `library.libraryDefinitions` instead of
+`library` to lookups and use `getKeys` instead of `getDefinitionKeys`. The signature, parameter,
+and `nameOf` helpers keep their names.
+External resolvers receive `request.identifierKey` instead of `request.identifierLiteral`.
+Definition labels are for presentation, not lookup.
+
 [External type requests](src/externalType/externalType.ts) distinguish:
 
 - `Value`: the type of the external identifier itself, such as a function signature.
@@ -483,7 +498,7 @@ There are several distinct cache lifetimes, not one global type cache:
 | `MemoizedAnalysis.nodeScopeCache` / `scopeTypeCache` | Selected leaf node ID, or `undefined` | Scope and lazy scope-type inspection promises. |
 | `AnalysisBase.typeCache` | Parser node ID | `NodeScope` objects and inferred Power Query types shared by that analysis's requests and validation. |
 | `ScopeTypeByKey` | Identifier key | Successfully resolved scope types within that resolver object. |
-| `LibraryProvider` | Signature label | Generated signature information for that provider instance. |
+| `LibraryProvider` | Function definition object | Generated signature information for that provider instance. |
 
 ### Invalidation constraints
 
@@ -507,8 +522,9 @@ repeat inspection under the newest request's token. Node-ID caches must stay pai
 state that created those IDs; they are not cross-document or cross-version caches.
 
 Signature help uses the function definition from the request's lookup on a cache miss.
-Dynamic library lookup is not full cache invalidation. Types and signature information already
-computed in an existing analysis/provider can still reflect older metadata.
+Dynamic library lookup is not full cache invalidation. Types already computed in an existing
+analysis can still reflect older metadata. Signature help caches by definition object, so return
+a new definition when a dynamic signature changes.
 
 ### Disposal is cache clearing, not registry eviction
 
@@ -718,8 +734,8 @@ prefer the original spelling when it names the same field, and otherwise format 
 name. Type comparisons ignore spelling.
 An unidentifiable field makes the inferred shape
 open rather than falsely complete. Host library maps and external resolver requests use decoded,
-case-sensitive keys, not M source spellings. `hasDefinition` takes that exact key; `getDefinition`
-takes M reference spelling. For example, `@#"let"` requests `let`, and a key
+case-sensitive keys, not M source spellings. Both `hasDefinition` and `getDefinition` take that
+exact key. For example, `@#"let"` requests `let`, and a key
 literally containing `#"Foo"` is not an alias for `Foo`. A bare hash intrinsic uses its keyword
 when a host lookup is needed. Library completions and typo suggestions score decoded names
 and render keys as M references:

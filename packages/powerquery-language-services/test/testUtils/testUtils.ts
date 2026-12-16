@@ -3,10 +3,22 @@
 
 import * as File from "fs";
 import * as Path from "path";
+import { IdentifierUtils, NormalizedIdentifier } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { assert } from "chai";
 import { Position } from "vscode-languageserver-types";
 
+import type { Library } from "../../src";
 import { MockDocument } from "../mockDocument";
+
+export function definitionMap(...entries: [string, Library.TLibraryDefinition][]): Library.LibraryDefinitionMap {
+    const definitions: Map<NormalizedIdentifier, Library.TLibraryDefinition> = new Map();
+
+    for (const [name, definition] of entries) {
+        definitions.set(IdentifierUtils.fromDecodedName(name), definition);
+    }
+
+    return definitions;
+}
 
 export function extractPosition(textWithPipe: string): [string, Position] {
     assert.isTrue((textWithPipe.match(/\|/g) ?? []).length == 1, `textWithPipe must contain exactly pipe character`);

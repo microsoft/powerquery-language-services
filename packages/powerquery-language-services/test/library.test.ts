@@ -1,26 +1,30 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
+import {
+    IdentifierUtils,
+    NormalizedIdentifier,
+    Type,
+} from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 import { expect } from "chai";
-import { Type } from "@microsoft/powerquery-parser/lib/powerquery-parser/language";
 
 import { CompletionItemKind, Library, LibraryDefinitionUtils, LibrarySymbolUtils } from "../src";
 import { ExtendedTypeKind, TypeKind } from "@microsoft/powerquery-parser/lib/powerquery-parser/language/type/type";
 import { FailedLibrarySymbolConversion, FailedLibrarySymbolConversionKind } from "../src/library/librarySymbolUtils";
 import { LibraryDefinitionKind, TLibraryDefinition } from "../src/library/library";
 import { Result, ResultUtils } from "@microsoft/powerquery-parser";
+import { TestConstants, TestUtils } from ".";
 import { LibrarySymbol } from "../src/library/librarySymbol";
-import { TestConstants } from ".";
 
 describe("Library", () => {
     function createLibrary(params: {
-        readonly staticLibraryDefinitions?: ReadonlyMap<string, Library.TLibraryDefinition>;
-        readonly dynamicLibraryDefinitions?: () => ReadonlyMap<string, Library.TLibraryDefinition>;
+        readonly staticLibraryDefinitions?: Library.LibraryDefinitionMap;
+        readonly dynamicLibraryDefinitions?: () => Library.LibraryDefinitionMap;
     }): Library.ILibrary {
-        const dynamicLibraryDefinitions: () => ReadonlyMap<string, Library.TLibraryDefinition> =
+        const dynamicLibraryDefinitions: () => Library.LibraryDefinitionMap =
             params.dynamicLibraryDefinitions ?? TestConstants.EmptyLibrary.libraryDefinitions.dynamicLibraryDefinitions;
 
-        const staticLibraryDefinitions: ReadonlyMap<string, Library.TLibraryDefinition> =
+        const staticLibraryDefinitions: Library.LibraryDefinitionMap =
             params.staticLibraryDefinitions ?? TestConstants.EmptyLibrary.libraryDefinitions.staticLibraryDefinitions;
 
         return {
@@ -41,14 +45,12 @@ describe("Library", () => {
                 readonly key: string;
                 readonly isExpected: boolean;
             }): void {
-                const hasResult: boolean = LibraryDefinitionUtils.hasDefinition(
-                    params.library.libraryDefinitions,
-                    params.key,
-                );
+                const key: NormalizedIdentifier = IdentifierUtils.fromDecodedName(params.key);
+                const hasResult: boolean = LibraryDefinitionUtils.hasDefinition(params.library.libraryDefinitions, key);
 
                 const getResult: Library.TLibraryDefinition | undefined = LibraryDefinitionUtils.getDefinition(
                     params.library.libraryDefinitions,
-                    params.key,
+                    key,
                 );
 
                 if (params.isExpected) {
@@ -69,7 +71,10 @@ describe("Library", () => {
 
             it("static ", () => {
                 const library: Library.ILibrary = createLibrary({
-                    staticLibraryDefinitions: new Map([[TestConstants.TestLibraryName.Number, numberDefinition]]),
+                    staticLibraryDefinitions: TestUtils.definitionMap([
+                        TestConstants.TestLibraryName.Number,
+                        numberDefinition,
+                    ]),
                 });
 
                 runTest({ library, key: TestConstants.TestLibraryName.Number, isExpected: true });
@@ -79,7 +84,7 @@ describe("Library", () => {
             it("dynamic ", () => {
                 const library: Library.ILibrary = createLibrary({
                     dynamicLibraryDefinitions: () =>
-                        new Map([[TestConstants.TestLibraryName.Number, numberDefinition]]),
+                        TestUtils.definitionMap([TestConstants.TestLibraryName.Number, numberDefinition]),
                 });
 
                 runTest({ library, key: TestConstants.TestLibraryName.Number, isExpected: true });
@@ -164,7 +169,7 @@ describe("Library", () => {
                         {
                             documentation: undefined,
                             isNullable: false,
-                            isOptional: false,
+                            isOptional: true,
                             label: "parameterName",
                             typeKind: TypeKind.Any,
                         },
@@ -172,6 +177,17 @@ describe("Library", () => {
                     ...overrides,
                 };
             }
+
+            it("keeps quoted-looking host names distinct when importing symbols", () => {
+                const definitions: Library.LibraryDefinitionMap = ResultUtils.assertOk(
+                    LibrarySymbolUtils.createLibraryDefinitions([
+                        createValidLibrarySymbol({ name: "Foo" }),
+                        createValidLibrarySymbol({ name: '#"Foo"' }),
+                    ]),
+                );
+
+                expect([...definitions.keys()]).to.have.members(["Foo", '#"Foo"']);
+            });
 
             it("happy path", () => {
                 runTest({
