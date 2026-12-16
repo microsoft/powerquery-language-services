@@ -1265,6 +1265,24 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldProjection}`, () => {
+            it("rejects duplicate table columns before projecting rows", async () =>
+                await assertEqualRootType({
+                    text: `#table({"A"}, {{1}})[[A], [A]]`,
+                    expected: Type.NoneInstance,
+                }));
+
+            it("returns null for an optional projection with equivalent field spellings", async () =>
+                await assertEqualRootType({
+                    text: `[A = 1][[A], [#"#(0041)"]]?`,
+                    expected: Type.NullInstance,
+                }));
+
+            it("projects the explicit record inside each", async () =>
+                await assertFunctionReturnType({
+                    text: `each [A = 1, B = 2][[A]]`,
+                    expected: definedRecord([["A", TypeUtils.numberLiteral(false, 1)]]),
+                }));
+
             for (const [declaration, projection] of [
                 ['#"A#(002D)B"', '#"A#(002D)B"'],
                 ['#"A#(002D)B"', '#"A-B"'],
@@ -1397,6 +1415,12 @@ describe(`Inspection - Type`, () => {
         });
 
         describe(`${Ast.NodeKind.FieldSelector}`, () => {
+            it("selects an explicit table column when a local binding shadows the each parameter", async () =>
+                await assertFunctionReturnType({
+                    text: `each let _ = 1 in #table({"A"}, {{1}})[A]`,
+                    expected: TypeUtils.definedList(false, [TypeUtils.numberLiteral(false, 1)]),
+                }));
+
             for (const [selector, value] of [
                 ["a", 1],
                 ['#"a"', 1],

@@ -40,6 +40,14 @@ export async function inspectTypeFieldProjection(
     const fieldType: Type.TPowerQueryType = await inspectFieldType(state, xorNode, trace.id);
     const projectedFields: Type.UnorderedFields = new Map();
 
+    const isOptional: boolean =
+        NodeIdMapUtils.nthChildAstChecked<Ast.TConstant>(
+            state.nodeIdMapCollection,
+            xorNode.node.id,
+            3,
+            Ast.NodeKind.Constant,
+        ) !== undefined;
+
     for (const spelling of NodeIdMapIterator.iterFieldProjectionFieldLiterals(state.nodeIdMapCollection, xorNode)) {
         const identifier: ParsedIdentifier.TParsedIdentifier = IdentifierUtils.parseIdentifier(spelling, {
             context: ParsedIdentifier.IdentifierContext.FieldName,
@@ -53,16 +61,16 @@ export async function inspectTypeFieldProjection(
             return Type.UnknownInstance;
         }
 
+        if (projectedFields.has(key)) {
+            const duplicateResult: Type.None | Type.Null = isOptional ? Type.NullInstance : Type.NoneInstance;
+
+            trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(duplicateResult) });
+
+            return duplicateResult;
+        }
+
         projectedFields.set(key, { type: Type.AnyInstance, sourceSpelling: spelling });
     }
-
-    const isOptional: boolean =
-        NodeIdMapUtils.nthChildAstChecked<Ast.TConstant>(
-            state.nodeIdMapCollection,
-            xorNode.node.id,
-            3,
-            Ast.NodeKind.Constant,
-        ) !== undefined;
 
     let result: Type.TPowerQueryType;
 

@@ -301,7 +301,16 @@ export async function collectAllIdentifiersBeneath(
     declaration: Ast.Identifier | Ast.GeneralizedIdentifier,
     resolveScope: (id: number) => Promise<NodeScope | undefined>,
 ): Promise<Array<Ast.Identifier | Ast.GeneralizedIdentifier>> {
-    const entry: Ast.TNode | undefined = findDirectUpperScopeExpression(collection, declaration.id);
+    const scopeExpression: Ast.TNode | undefined = findDirectUpperScopeExpression(collection, declaration.id);
+
+    // Section members are visible from every member of the section, not only from the declaring member.
+    let entry: Ast.TNode | undefined = scopeExpression;
+
+    if (entry?.kind === Ast.NodeKind.SectionMember) {
+        while (entry !== undefined && entry.kind !== Ast.NodeKind.Section) {
+            entry = NodeIdMapUtils.parentAst(collection, entry.id);
+        }
+    }
 
     if (entry === undefined) {
         return [];

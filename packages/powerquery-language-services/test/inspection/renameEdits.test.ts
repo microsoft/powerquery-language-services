@@ -24,6 +24,41 @@ describe(`Inspection - RenameEdits - Identifiers`, () => {
     }
 
     describe("Rename identifiers", () => {
+        for (const textWithPipe of [
+            'section S; a| = 1; b = #"a"; c = let d = a in d;',
+            'section S; a = 1; b = #"a"|; c = let d = a in d;',
+        ]) {
+            it(`renames every section member reference from ${textWithPipe}`, async () => {
+                const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                    textWithPipe,
+                    newName: "x",
+                    analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+                });
+
+                const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+                expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                    "section S; x = 1; b = x; c = let d = x in d;",
+                );
+            });
+        }
+
+        it("leaves a let binding that shadows a section member alone", async () => {
+            const textWithPipe: string = "section S; a| = 1; b = let a = 2 in a; c = a;";
+
+            const edits: TextEdit[] | undefined = await TestUtils.assertRenameEdits({
+                textWithPipe,
+                newName: "x",
+                analysisSettings: TestConstants.SimpleLibraryAnalysisSettings,
+            });
+
+            const [text]: [string, Position] = TestUtils.extractPosition(textWithPipe);
+
+            expect(TextDocument.applyEdits(TestUtils.mockDocument(text), edits ?? [])).to.equal(
+                "section S; x = 1; b = let a = 2 in a; c = x;",
+            );
+        });
+
         it("leaves the inclusive each parameter alone when renaming an outer underscore", async () =>
             await runTest({
                 textWithPipe: "(_| as number) => each @_",

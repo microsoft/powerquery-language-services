@@ -42,30 +42,19 @@ export async function inspectFieldType(
         Ast.NodeKind.FieldSelector,
     ]);
 
-    // travels up the AST to see if we're in an EachExpression or RecursivePrimaryExpression.
-    const eachScopeItem: EachScopeItem | undefined = await findEachScopeItem(state, xorNode, trace.correlationId);
-
     let fieldType: Type.TPowerQueryType;
 
-    // if the scope is an EachExpression
-    if (eachScopeItem) {
-        fieldType = eachScopeItem.implicitParameterType;
-    }
-    // Check if we're inside a RecursivePrimaryExpression (e.g. record[Column1])
-    // before trying to grab the previous sibling.
-    // This should be the only expected scenario, but we add this check to prevent an exception from being thrown.
-    else if (isInRecursivePrimaryExpression(state.nodeIdMapCollection, xorNode)) {
+    if (isInRecursivePrimaryExpression(state.nodeIdMapCollection, xorNode)) {
         const previousSibling: TXorNode = NodeIdMapUtils.assertRecursiveExpressionPreviousSibling(
             state.nodeIdMapCollection,
             xorNode.node.id,
         );
 
         fieldType = await inspectXor(state, previousSibling, trace.id);
-    }
-    // The FieldSelector/FieldProjection is a standalone implicit target field access
-    // (e.g. [Column1] used as a function argument) without an explicit target scope.
-    else {
-        fieldType = Type.UnknownInstance;
+    } else {
+        const eachScopeItem: EachScopeItem | undefined = await findEachScopeItem(state, xorNode, trace.correlationId);
+
+        fieldType = eachScopeItem?.implicitParameterType ?? Type.UnknownInstance;
     }
 
     trace.exit({ [TraceConstant.Result]: TraceUtils.typeDetails(fieldType) });
