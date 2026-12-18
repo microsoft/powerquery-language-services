@@ -4,9 +4,9 @@
 import "mocha";
 import { expect } from "chai";
 
-import { Assert, DefaultSettings, Task } from "../../../src";
+import { Assert, DefaultSettings, Settings, Task } from "../../../src";
+import { AssertTestUtils, TestConstants } from "../../testUtils";
 import { Ast, AstUtils, Constant } from "../../../src/language";
-import { AssertTestUtils } from "../../testUtils";
 import { ParseOk } from "../../../src/parser";
 
 describe(`AstUtils`, () => {
@@ -226,5 +226,55 @@ describe(`AstUtils`, () => {
                 "isTEqualityExpression should accept left operand of EqualityExpression",
             );
         });
+
+        for (const [parserName, parser] of TestConstants.ParserByParserName.entries()) {
+            it(`isTMetadataExpression should accept chained MetadataExpression left operands (${parserName})`, async () => {
+                const settings: Settings = {
+                    ...DefaultSettings,
+                    parser,
+                };
+
+                const chainedTask: Task.ParseTaskOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `1 meta [a = 1] meta [b = 2]`,
+                );
+
+                expect(chainedTask.ast.kind).to.equal(Ast.NodeKind.MetadataExpression);
+
+                const outerMeta: Ast.MetadataExpression = chainedTask.ast as Ast.MetadataExpression;
+                expect(outerMeta.left.kind).to.equal(Ast.NodeKind.MetadataExpression);
+                expect(outerMeta.right.kind).to.equal(Ast.NodeKind.RecordExpression);
+
+                expect(AstUtils.isTMetadataExpression(outerMeta.left)).to.equal(
+                    true,
+                    "isTMetadataExpression should accept MetadataExpression nodes",
+                );
+
+                expect(AstUtils.isTUnaryExpression(outerMeta.left)).to.equal(
+                    false,
+                    "The left operand is a MetadataExpression, in TMetadataExpression but not TUnaryExpression",
+                );
+
+                const innerMeta: Ast.MetadataExpression = outerMeta.left as Ast.MetadataExpression;
+                expect(innerMeta.left.kind).to.equal(Ast.NodeKind.LiteralExpression);
+                expect(innerMeta.right.kind).to.equal(Ast.NodeKind.RecordExpression);
+
+                const innerRecord: Ast.RecordExpression = innerMeta.right as Ast.RecordExpression;
+                const outerRecord: Ast.RecordExpression = outerMeta.right as Ast.RecordExpression;
+                expect(Assert.asDefined(innerRecord.content.elements[0]).node.key.literal).to.equal("a");
+                expect(Assert.asDefined(outerRecord.content.elements[0]).node.key.literal).to.equal("b");
+
+                const parenthesizedTask: Task.ParseTaskOk = await AssertTestUtils.assertGetLexParseOk(
+                    settings,
+                    `(1 meta [a = 1]) meta [b = 2]`,
+                );
+
+                expect(parenthesizedTask.ast.kind).to.equal(Ast.NodeKind.MetadataExpression);
+                const parenthesizedMeta: Ast.MetadataExpression = parenthesizedTask.ast as Ast.MetadataExpression;
+                expect(parenthesizedMeta.left.kind).to.equal(Ast.NodeKind.ParenthesizedExpression);
+                expect(parenthesizedMeta.right.kind).to.equal(Ast.NodeKind.RecordExpression);
+                expect(AstUtils.isTMetadataExpression(parenthesizedMeta.left)).to.equal(true);
+            });
+        }
     });
 });
