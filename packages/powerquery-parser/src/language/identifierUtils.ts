@@ -277,8 +277,12 @@ export function quoteIdentifier(lookupKey: string): string {
 }
 
 export function formatReference(normalizedKey: string, spelling: string = normalizedKey): string {
-    if (spelling === normalizedKey && AllowedHashKeywords.has(spelling)) {
-        return spelling;
+    if (spelling === normalizedKey) {
+        if (AllowedHashKeywords.has(spelling) || bareKind(spelling, IdentifierContext.Reference) !== undefined) {
+            return spelling;
+        }
+
+        return quoteIdentifier(normalizedKey);
     }
 
     const parsed: TParsedIdentifier = parseIdentifier(spelling, { context: IdentifierContext.Reference });
@@ -291,6 +295,7 @@ export function formatFieldName(normalizedName: string, sourceSpelling?: string)
 
     if (
         sourceSpelling !== undefined &&
+        sourceSpelling !== normalizedName &&
         getNormalizedIdentifier(parseIdentifier(sourceSpelling, { context })) === normalizedName
     ) {
         return sourceSpelling;
