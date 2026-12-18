@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, Assert, MapUtils, SetUtils } from "../../../common";
-import { Ast, Constant, Token } from "../../../language";
+import { Ast, Constant, ConstantUtils, Token } from "../../../language";
 import { CombinatorialParserV2TraceConstant, OperatorsAndOperands } from "./commonTypes";
 import { NodeIdMap, ParseContext } from "../..";
 import { ParseState, ParseStateUtils } from "../../parseState";
@@ -22,6 +22,7 @@ import { Trace } from "../../../common/trace";
 export async function readOperatorsAndOperands(
     state: ParseState,
     parser: Parser,
+    minPrecedence: number,
     correlationId: number | undefined,
 ): Promise<OperatorsAndOperands> {
     const trace: Trace = state.traceManager.entry(
@@ -41,9 +42,13 @@ export async function readOperatorsAndOperands(
         await parser.readUnaryExpression(state, parser, trace.id),
     ];
 
-    let nextRead: NextOperatorAndOperandRead | undefined = state.currentTokenKind
-        ? nextOperatorAndOperandRead(state.currentTokenKind)
-        : undefined;
+    let previousOperator: Constant.TBinOpExpressionOperator | undefined;
+
+    let nextRead: NextOperatorAndOperandRead | undefined = nextValidOperatorAndOperandRead(
+        state.currentTokenKind,
+        previousOperator,
+        minPrecedence,
+    );
 
     while (nextRead) {
         const iterativeParseContext: ParseContext.Node<Ast.TNode> = ParseStateUtils.startContext(
@@ -126,7 +131,8 @@ export async function readOperatorsAndOperands(
 
         // eslint-disable-next-line require-atomic-updates
         state.currentContextNode = initialCurrentContextNode;
-        nextRead = state.currentTokenKind ? nextOperatorAndOperandRead(state.currentTokenKind) : undefined;
+        previousOperator = nextRead.operatorConstantKind;
+        nextRead = nextValidOperatorAndOperandRead(state.currentTokenKind, previousOperator, minPrecedence);
     }
 
     Assert.isTrue(
@@ -161,6 +167,60 @@ interface NextOperatorAndOperandRead {
         Ast.NodeKind.UnaryExpression | Ast.NodeKind.NullablePrimitiveType | Ast.NodeKind.LogicalExpression;
     readonly operatorTokenKind: Token.TokenKind;
     readonly operatorConstantKind: Constant.TBinOpExpressionOperator;
+}
+
+function nextValidOperatorAndOperandRead(
+    tokenKind: Token.TokenKind | undefined,
+    previousOperator: Constant.TBinOpExpressionOperator | undefined,
+    minPrecedence: number,
+): NextOperatorAndOperandRead | undefined {
+    if (tokenKind === undefined) {
+        return undefined;
+    }
+
+    const nextRead: NextOperatorAndOperandRead | undefined = nextOperatorAndOperandRead(tokenKind);
+
+    if (
+        nextRead === undefined ||
+        !canReadNextOperator(previousOperator, nextRead.operatorConstantKind, minPrecedence)
+    ) {
+        return undefined;
+    }
+
+    return nextRead;
+}
+
+function canReadNextOperator(
+    previousOperator: Constant.TBinOpExpressionOperator | undefined,
+    nextOperator: Constant.TBinOpExpressionOperator,
+    minPrecedence: number,
+): boolean {
+    const nextPrecedence: number = ConstantUtils.binOpExpressionOperatorPrecedence(nextOperator);
+
+    if (nextPrecedence < minPrecedence) {
+        return false;
+    }
+
+    switch (previousOperator) {
+        case undefined:
+            return true;
+
+        case Constant.MiscConstant.NullCoalescingOperator:
+            // readLogicalExpression already consumed any valid trailing operators for the right operand.
+            return false;
+
+        case Constant.KeywordConstant.Meta:
+            // Metadata expressions are non-associative, though lower-precedence operators can follow.
+            return nextOperator !== Constant.KeywordConstant.Meta;
+
+        case Constant.KeywordConstant.As:
+        case Constant.KeywordConstant.Is:
+            // `as` and `is` end with NullablePrimitiveType, which cannot feed higher-precedence operators.
+            return nextPrecedence <= ConstantUtils.binOpExpressionOperatorPrecedence(previousOperator);
+
+        default:
+            return true;
+    }
 }
 
 function nextOperatorAndOperandRead(tokenKind: Token.TokenKind): NextOperatorAndOperandRead | undefined {

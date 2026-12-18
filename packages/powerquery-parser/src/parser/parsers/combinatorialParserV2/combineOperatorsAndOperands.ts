@@ -20,7 +20,7 @@ export function combineOperatorsAndOperands(
     placeholderContextNodeId: number,
     operatorsAndOperands: OperatorsAndOperands,
     correlationId: number,
-): TOperand {
+): Promise<TOperand> {
     let { operatorConstants, operands }: OperatorsAndOperands = operatorsAndOperands;
 
     Assert.isTrue(
@@ -81,8 +81,9 @@ export function combineOperatorsAndOperands(
 
         if (!validator.validateLeftOperand(left)) {
             setParseStateToNodeStart(state, left);
-            validator.fallbackLeftOperand(state, parser, trace.id);
-            throw new CommonError.InvariantError(
+
+            return runFallbackAndThrow(
+                () => validator.fallbackLeftOperand(state, parser, trace.id),
                 `validateLeftOperand failed and then fallbackLeftOperand did not throw.`,
             );
         }
@@ -92,8 +93,9 @@ export function combineOperatorsAndOperands(
 
         if (!validator.validateRightOperand(right)) {
             setParseStateToAfterNodeEnd(state, operatorConstant);
-            validator.fallbackRightOperand(state, parser, trace.id);
-            throw new CommonError.InvariantError(
+
+            return runFallbackAndThrow(
+                () => validator.fallbackRightOperand(state, parser, trace.id),
                 `validateRightOperand failed and then fallbackRightOperand did not throw.`,
             );
         }
@@ -159,7 +161,7 @@ export function combineOperatorsAndOperands(
 
     trace.exit();
 
-    return result;
+    return Promise.resolve(result);
 }
 
 type TEqualityExpressionAndBelow = Ast.ArithmeticExpression | Ast.EqualityExpression | Ast.RelationalExpression;
@@ -194,8 +196,8 @@ interface Validator<Node extends Ast.TBinOpExpression> {
     readonly validateRightOperand: (node: Ast.TNode) => node is Node["right"];
     // If left/right operand is the wrong type, then it should fallback to a call to NaiveParseStep,
     // which in turn should throw some sort of exception.
-    readonly fallbackLeftOperand: (state: ParseState, parser: Parser, correlationId: number) => void;
-    readonly fallbackRightOperand: (state: ParseState, parser: Parser, correlationId: number) => void;
+    readonly fallbackLeftOperand: (state: ParseState, parser: Parser, correlationId: number) => Promise<Ast.TNode>;
+    readonly fallbackRightOperand: (state: ParseState, parser: Parser, correlationId: number) => Promise<Ast.TNode>;
 }
 
 const ValidatorForAsExpression: Validator<Ast.AsExpression> = {
@@ -324,6 +326,11 @@ function placeParseContextUnderPlaceholderContext(
 
 function setParseStateToNodeStart(state: ParseState, node: Ast.TNode): void {
     setParseStateToTokenIndex(state, node.tokenRange.tokenIndexStart);
+}
+
+async function runFallbackAndThrow(fallback: () => Promise<Ast.TNode>, invariantMessage: string): Promise<never> {
+    await fallback();
+    throw new CommonError.InvariantError(invariantMessage);
 }
 
 function setParseStateToAfterNodeEnd(state: ParseState, node: Ast.TNode): void {
