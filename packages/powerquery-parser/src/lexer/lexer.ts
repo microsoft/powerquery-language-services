@@ -139,6 +139,8 @@ function graphemePositionFrom(text: string, lineNumber: number, position: number
             ? 0
             : Math.max(
                   text.lastIndexOf("\n", position - 1),
+                  text.lastIndexOf("\r", position - 1),
+                  text.lastIndexOf("\u0085", position - 1),
                   text.lastIndexOf("\u2028", position - 1),
                   text.lastIndexOf("\u2029", position - 1),
               ) + 1;
@@ -462,7 +464,13 @@ function lineTerminatorLength(text: string, position: number): number {
 
     if (character === "\r" && text[position + 1] === "\n") {
         return 2;
-    } else if (character === "\n" || character === "\u2028" || character === "\u2029") {
+    } else if (
+        character === "\r" ||
+        character === "\n" ||
+        character === "\u0085" ||
+        character === "\u2028" ||
+        character === "\u2029"
+    ) {
         return 1;
     } else {
         return 0;

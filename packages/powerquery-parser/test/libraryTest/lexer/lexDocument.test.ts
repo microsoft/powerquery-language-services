@@ -14,7 +14,7 @@ function assertPositions(snapshot: Lexer.LexerSnapshot): void {
         for (const position of [item.positionStart, item.positionEnd]) {
             const lines: ReadonlyArray<string> = snapshot.text
                 .slice(0, position.codeUnit)
-                .split(/\r\n|\n|\u2028|\u2029/);
+                .split(/\r\n|[\r\n\u0085]|\u2028|\u2029/);
 
             expect(position.lineNumber).to.equal(lines.length - 1);
             expect(position.lineCodeUnit).to.equal(lines[lines.length - 1]?.length);
@@ -33,7 +33,7 @@ describe("Lexer whole-document scanning", () => {
         });
     }
 
-    for (const newline of ["\r\n", "\n", "\u2028", "\u2029"]) {
+    for (const newline of ["\r\n", "\n", "\r", "\u0085", "\u2028", "\u2029"]) {
         it(`emits complete multiline tokens and preserves ${JSON.stringify(newline)} positions`, () => {
             const text: string = `/*a${newline}b*/ "c${newline}d" #"e${newline}f" //tail${newline}value`;
             const snapshot: Lexer.LexerSnapshot = assertGetLexerSnapshot(text);
@@ -78,7 +78,7 @@ describe("Lexer whole-document scanning", () => {
         ['#"a""\n""b"', 1, 0],
         ["/*a*\n/b*/", 0, 1],
         ["// end of document", 0, 1],
-        ["// bare\rcarriage\nvalue", 1, 1],
+        ["// bare\rcarriage\nvalue", 2, 1],
     ] as const) {
         it(`preserves token and comment counts for ${JSON.stringify(text)}`, () => {
             const snapshot: Lexer.LexerSnapshot = assertGetLexerSnapshot(text);

@@ -123,7 +123,7 @@ describe("Lexer.Error", () => {
         expect(polls).to.equal(2);
     });
 
-    for (const newline of ["\n", "\r\n", "\u2028", "\u2029"]) {
+    for (const newline of ["\n", "\r\n", "\r", "\u0085", "\u2028", "\u2029"]) {
         it(`reports UTF-16 offsets and grapheme columns after ${JSON.stringify(newline)}`, () => {
             const prefix: string = `/*a${newline}b*/${newline}\u{10400} A\u0301 `;
             const error: Lexer.LexError.TInnerLexError = assertGetLexError(`${prefix}^`);
