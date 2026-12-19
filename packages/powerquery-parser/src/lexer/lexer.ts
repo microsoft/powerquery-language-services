@@ -224,7 +224,7 @@ function tokenize(
 
         if (chr2 === undefined || lineTerminatorLength(text, positionStart + 1) !== 0) {
             throw new LexError.UnexpectedEofError(graphemePositionFrom(text, lineNumber, positionStart), locale);
-        } else if ("1" <= chr2 && chr2 <= "9") {
+        } else if ("0" <= chr2 && chr2 <= "9") {
             token = readNumericLiteral(text, lineNumber, positionStart, locale);
         } else if (chr2 === ".") {
             const chr3: string | undefined = text[positionStart + 2];
