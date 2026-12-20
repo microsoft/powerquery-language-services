@@ -460,21 +460,13 @@ function indexOfRegexEnd(pattern: RegExp, text: string, positionStart: number): 
 }
 
 function lineTerminatorLength(text: string, position: number): number {
-    const character: string | undefined = text[position];
+    const kind: StringUtils.NewlineKind | undefined = StringUtils.newlineKindAt(text, position);
 
-    if (character === "\r" && text[position + 1] === "\n") {
-        return 2;
-    } else if (
-        character === "\r" ||
-        character === "\n" ||
-        character === "\u0085" ||
-        character === "\u2028" ||
-        character === "\u2029"
-    ) {
-        return 1;
-    } else {
+    if (kind === undefined) {
         return 0;
     }
+
+    return kind === StringUtils.NewlineKind.DoubleCharacter ? 2 : 1;
 }
 
 function indexOfLineEnd(text: string, position: number): number {

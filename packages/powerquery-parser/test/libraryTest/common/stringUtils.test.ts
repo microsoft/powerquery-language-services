@@ -7,6 +7,10 @@ import { expect } from "chai";
 import { StringUtils } from "../../../src";
 
 describe("StringUtils", () => {
+    it("recognizes a paragraph separator as a single-character newline", () => {
+        expect(StringUtils.newlineKindAt("a\u2029b", 1)).to.equal(StringUtils.NewlineKind.SingleCharacter);
+    });
+
     describe(`ensureQuoted`, () => {
         it(``, () => expect(StringUtils.ensureQuoted(``)).to.equal(`""`));
         it(`a`, () => expect(StringUtils.ensureQuoted(`a`)).to.equal(`"a"`));
