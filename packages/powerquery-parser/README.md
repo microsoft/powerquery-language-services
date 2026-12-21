@@ -49,6 +49,10 @@ The parser implements recursive-descent and combinatorial parsing strategies for
 [Power Query M language specification](https://docs.microsoft.com/en-us/powerquery-m/power-query-m-language-specification).
 Document deviations from the language specification in [specification.md](specification.md).
 
+`DefaultSettings` uses `Parser.CombinatorialParserV3`, which builds binary expressions as it reads
+operators in precedence order. To use the previous two-phase reader, pass
+`{ ...DefaultSettings, parser: Parser.CombinatorialParserV2 }`.
+
 `maxDepthThreshold.parsing` limits nesting during parsing, including temporary parser contexts and descendants
 that are moved deeper when operators are combined. Exceeding it returns a `CommonError` wrapping a
 `MaxDepthReachedError`. Parser settings accept independent overrides for `parsing` (default 650)

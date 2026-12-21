@@ -243,6 +243,24 @@ describe("Parser.Error", () => {
     });
 
     describe(`UnusedTokensRemainError`, () => {
+        it("stops at the precedence boundary of a custom arithmetic entry point", async () => {
+            const settings: Settings = {
+                ...DefaultSettings,
+                parserEntryPoint: DefaultSettings.parser.readArithmeticExpression,
+            };
+
+            const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                settings,
+                "1 + 2 * 3 = 7",
+            );
+
+            if (!(innerError instanceof ParseError.UnusedTokensRemainError)) {
+                expect.fail(innerError.message);
+            }
+
+            expect(innerError.firstUnusedToken.data).to.equal("=");
+        });
+
         it("default parser", async () => {
             const text: string = "1 1";
 

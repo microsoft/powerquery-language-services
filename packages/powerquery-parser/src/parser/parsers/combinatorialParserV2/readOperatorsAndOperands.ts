@@ -2,7 +2,7 @@
 // Licensed under the MIT license.
 
 import { ArrayUtils, Assert, MapUtils, SetUtils } from "../../../common";
-import { Ast, Constant, ConstantUtils, Token } from "../../../language";
+import { Ast, Constant, Token } from "../../../language";
 import { CombinatorialParserV2TraceConstant, OperatorsAndOperands } from "./commonTypes";
 import { NodeIdMap, ParseContext } from "../..";
 import { ParseState, ParseStateUtils } from "../../parseState";
@@ -126,23 +126,7 @@ export async function readOperatorsAndOperands(
 
         // eslint-disable-next-line require-atomic-updates
         state.currentContextNode = initialCurrentContextNode;
-
-        const nextOperator: NextOperatorAndOperandRead | undefined = state.currentTokenKind
-            ? nextOperatorAndOperandRead(state.currentTokenKind)
-            : undefined;
-
-        // A tighter operator would bind to the type itself, not to the completed as/is expression.
-        // Leave it for the enclosing parser to report at its original position.
-        if (
-            nextRead.operandNodeKind === Ast.NodeKind.NullablePrimitiveType &&
-            nextOperator &&
-            ConstantUtils.binOpExpressionOperatorPrecedence(nextOperator.operatorConstantKind) >
-                ConstantUtils.binOpExpressionOperatorPrecedence(operatorConstant.constantKind)
-        ) {
-            break;
-        }
-
-        nextRead = nextOperator;
+        nextRead = state.currentTokenKind ? nextOperatorAndOperandRead(state.currentTokenKind) : undefined;
     }
 
     Assert.isTrue(

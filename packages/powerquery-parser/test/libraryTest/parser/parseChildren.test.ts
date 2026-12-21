@@ -62,13 +62,13 @@ describe("Parser.Children", () => {
 
         const expected: ReadonlyArray<ChildIdsByIdEntry> = [
             {
-                childNodeIds: [6, 8, 10],
-                id: 11,
+                childNodeIds: [2, 4, 6],
+                id: 3,
                 kind: Language.Ast.NodeKind.NullCoalescingExpression,
             },
             {
-                childNodeIds: [2, 4, 11],
-                id: 12,
+                childNodeIds: [5, 7, 8],
+                id: 6,
                 kind: Language.Ast.NodeKind.NullCoalescingExpression,
             },
         ];

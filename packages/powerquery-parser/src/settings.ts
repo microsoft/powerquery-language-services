@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { CombinatorialParserV2, ParseSettings, ParseState, ParseStateUtils } from "./parser";
+import { CombinatorialParserV3, ParseSettings, ParseState, ParseStateUtils } from "./parser";
 import { LexerSnapshot, LexSettings } from "./lexer";
 import { DefaultLocale } from "./localization";
 import { DefaultParseMaxDepthThreshold } from "./parser/parseSettings";
@@ -21,6 +21,6 @@ export const DefaultSettings: Settings = {
     maxDepthThreshold: DefaultParseMaxDepthThreshold,
     parserEntryPoint: undefined,
     parseBehavior: ParseBehavior.ParseEitherExpressionOrSection,
-    parser: CombinatorialParserV2,
+    parser: CombinatorialParserV3,
     traceManager: NoOpTraceManagerInstance,
 };
