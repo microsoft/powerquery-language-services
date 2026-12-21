@@ -113,6 +113,9 @@ type
 .1e1
 .1e-1
 .1e+1
+.05
+.0
+.0e1
 0.1
 0.1e1
 0.1e-1
@@ -127,6 +130,9 @@ type
             [Language.Token.TokenKind.NumericLiteral, `.1e1`],
             [Language.Token.TokenKind.NumericLiteral, `.1e-1`],
             [Language.Token.TokenKind.NumericLiteral, `.1e+1`],
+            [Language.Token.TokenKind.NumericLiteral, `.05`],
+            [Language.Token.TokenKind.NumericLiteral, `.0`],
+            [Language.Token.TokenKind.NumericLiteral, `.0e1`],
             [Language.Token.TokenKind.NumericLiteral, `0.1`],
             [Language.Token.TokenKind.NumericLiteral, `0.1e1`],
             [Language.Token.TokenKind.NumericLiteral, `0.1e-1`],
