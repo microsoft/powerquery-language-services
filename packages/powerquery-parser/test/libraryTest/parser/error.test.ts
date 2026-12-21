@@ -214,6 +214,34 @@ describe("Parser.Error", () => {
         );
     });
 
+    describe("Operator precedence after as and is", () => {
+        for (const [text, operator] of [
+            ["a as number = b", "="],
+            ["1 as number + 1", "+"],
+            ["1 is number as number", "as"],
+            ["1 is number = true", "="],
+            ["1 as nullable number + 1", "+"],
+        ] as const) {
+            it(text, async () => {
+                const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                    DefaultSettings,
+                    text,
+                );
+
+                if (!(innerError instanceof ParseError.UnusedTokensRemainError)) {
+                    expect.fail(innerError.message);
+                }
+
+                expect(innerError.firstUnusedToken.data).to.equal(operator);
+            });
+        }
+
+        it("allows arithmetic on a parenthesized as expression", async () => {
+            const root: Ast.TNode = (await AssertTestUtils.assertGetParseOk(DefaultSettings, "(1 as number) + 1")).root;
+            expect(root.kind).to.equal(Ast.NodeKind.ArithmeticExpression);
+        });
+    });
+
     describe(`UnusedTokensRemainError`, () => {
         it("default parser", async () => {
             const text: string = "1 1";
