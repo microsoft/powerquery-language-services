@@ -54,6 +54,11 @@ function createExpressionReader<T extends Ast.TNullCoalescingExpression>(
     };
 }
 
+interface RightOperand {
+    readonly right: Ast.TNullCoalescingExpression | Ast.TNullablePrimitiveType;
+    readonly nextMaxPrecedence: number;
+}
+
 async function readBinOpExpression(
     state: ParseState,
     parser: Parser,
@@ -62,12 +67,14 @@ async function readBinOpExpression(
 ): Promise<Ast.TNullCoalescingExpression> {
     const first: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, correlationId);
 
-    return readTail(first, Infinity);
+    return readTail(first, Infinity, () =>
+        ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, first.id),
+    );
 
     async function readTail(
         left: Ast.TNullCoalescingExpression,
         maxPrecedence: number,
-        leftSubtreeHeight?: number,
+        getLeftHeight: () => number,
     ): Promise<Ast.TNullCoalescingExpression> {
         const tokenKind: Token.TokenKind | undefined = state.currentTokenKind;
 
@@ -80,8 +87,7 @@ async function readBinOpExpression(
 
         const precedence: number = ConstantUtils.binOpExpressionOperatorPrecedence(operator);
 
-        // The minimum decides whether equal precedence binds on the right or returns to the caller.
-        // The maximum keeps tighter operators from binding after a completed operand such as `1 as number`.
+        // Tighter operators must bind inside the right operand, never after a type such as `1 as number`.
         if (precedence < minPrecedence || precedence > maxPrecedence) {
             return left;
         }
@@ -89,9 +95,7 @@ async function readBinOpExpression(
         state.cancellationToken?.throwIfCancelled();
 
         const kind: Ast.TBinOpExpressionNodeKind = AstUtils.nodeKindFromTBinOpExpressionOperator(operator);
-
-        const leftHeight: number =
-            leftSubtreeHeight ?? ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, left.id);
+        const leftHeight: number = getLeftHeight();
 
         state.currentContextNode = ParseStateUtils.startContextAsParent(
             state,
@@ -108,7 +112,7 @@ async function readBinOpExpression(
             correlationId,
         );
 
-        const right: Ast.TNullCoalescingExpression | Ast.TNullablePrimitiveType = await readRight(kind, precedence);
+        const { right, nextMaxPrecedence }: RightOperand = await readRight(kind, precedence);
 
         const expression: Ast.TNullCoalescingExpression = {
             ...ParseStateUtils.assertGetContextNodeMetadata(state),
@@ -121,14 +125,7 @@ async function readBinOpExpression(
 
         ParseStateUtils.endContext(state, expression);
 
-        if (kind === Ast.NodeKind.NullCoalescingExpression) {
-            return expression;
-        }
-
-        // Unlike other left operands, a metadata expression cannot take another meta.
-        const nextMaxPrecedence: number = kind === Ast.NodeKind.MetadataExpression ? precedence - 1 : precedence;
-
-        return readTail(expression, nextMaxPrecedence, combinedHeight(leftHeight, right.id));
+        return readTail(expression, nextMaxPrecedence, () => combinedHeight(leftHeight, right.id));
     }
 
     function combinedHeight(leftHeight: number, rightId: number): number {
@@ -138,24 +135,34 @@ async function readBinOpExpression(
         return 1 + Math.max(leftHeight, rightHeight);
     }
 
-    function readRight(
-        kind: Ast.TBinOpExpressionNodeKind,
-        precedence: number,
-    ): Promise<Ast.TNullCoalescingExpression | Ast.TNullablePrimitiveType> {
+    async function readRight(kind: Ast.TBinOpExpressionNodeKind, precedence: number): Promise<RightOperand> {
         switch (kind) {
             case Ast.NodeKind.AsExpression:
             case Ast.NodeKind.IsExpression:
-                return parser.readNullablePrimitiveType(state, parser, correlationId);
+                return {
+                    right: await parser.readNullablePrimitiveType(state, parser, correlationId),
+                    nextMaxPrecedence: precedence,
+                };
 
             case Ast.NodeKind.MetadataExpression:
-                return parser.readUnaryExpression(state, parser, correlationId);
+                // meta cannot chain on either side.
+                return {
+                    right: await parser.readUnaryExpression(state, parser, correlationId),
+                    nextMaxPrecedence: precedence - 1,
+                };
 
             case Ast.NodeKind.NullCoalescingExpression:
                 // Only ?? binds an operator of equal precedence on its right.
-                return readBinOpExpression(state, parser, precedence, correlationId);
+                return {
+                    right: await readBinOpExpression(state, parser, precedence, correlationId),
+                    nextMaxPrecedence: precedence - 1,
+                };
 
             default:
-                return readBinOpExpression(state, parser, precedence + 1, correlationId);
+                return {
+                    right: await readBinOpExpression(state, parser, precedence + 1, correlationId),
+                    nextMaxPrecedence: precedence,
+                };
         }
     }
 }

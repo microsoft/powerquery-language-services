@@ -3,7 +3,6 @@
 
 import * as NaiveParseSteps from "./naiveParseSteps";
 
-export * from "./combinatorialParserV2";
 export { NaiveParseSteps };
 export { CombinatorialParserV2 } from "./combinatorialParserV2";
 export { CombinatorialParserV3 } from "./combinatorialParserV3";
