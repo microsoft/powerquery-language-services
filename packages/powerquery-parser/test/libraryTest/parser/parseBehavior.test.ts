@@ -25,6 +25,40 @@ import { ParseBehavior } from "../../../src/parser/parseBehavior";
 import { ParseError } from "../../../src/parser";
 
 describe("ParseBehavior", () => {
+    for (const [name, parser] of [
+        ["CombinatorialParserV3", Parser.CombinatorialParserV3],
+        ["CombinatorialParserV2", Parser.CombinatorialParserV2],
+        ["RecursiveDescentParser", Parser.RecursiveDescentParser],
+    ] as const) {
+        it(`${name} groups chained meta left-to-right between unary and arithmetic operators`, async () => {
+            const { root }: Parser.ParseOk = await AssertTestUtils.assertGetParseOk(
+                { ...DefaultSettings, parser },
+                "-1 meta [a = 1] meta [b = 2] + 3",
+            );
+
+            if (
+                root.kind !== NodeKind.ArithmeticExpression ||
+                root.left.kind !== NodeKind.MetadataExpression ||
+                root.left.left.kind !== NodeKind.MetadataExpression
+            ) {
+                expect.fail("Expected ((-1 meta [a = 1]) meta [b = 2]) + 3");
+            }
+
+            expect(root.left.left.left.kind).to.equal(NodeKind.UnaryExpression);
+            expect(root.left.left.right.kind).to.equal(NodeKind.RecordExpression);
+            expect(root.left.right.kind).to.equal(NodeKind.RecordExpression);
+        });
+
+        it(`${name} requires a right operand after the second meta`, async () => {
+            const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                { ...DefaultSettings, parser },
+                "1 meta [] meta",
+            );
+
+            expect(innerError).to.be.instanceOf(ParseError.ExpectedAnyTokenKindError);
+        });
+    }
+
     async function runParseBehaviorTest(params: {
         readonly parseBehavior: ParseBehavior;
         readonly text: string;

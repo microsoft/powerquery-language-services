@@ -145,10 +145,9 @@ async function readBinOpExpression(
                 };
 
             case Ast.NodeKind.MetadataExpression:
-                // meta cannot chain on either side.
                 return {
                     right: await parser.readUnaryExpression(state, parser, correlationId),
-                    nextMaxPrecedence: precedence - 1,
+                    nextMaxPrecedence: precedence,
                 };
 
             case Ast.NodeKind.NullCoalescingExpression:
