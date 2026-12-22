@@ -14,6 +14,15 @@ describe("StringUtils", () => {
         it(`""`, () => expect(StringUtils.ensureQuoted(`""`)).to.equal(`""`));
         it(`"a"`, () => expect(StringUtils.ensureQuoted(`"a"`)).to.equal(`"a"`));
         it(`a"b"c`, () => expect(StringUtils.ensureQuoted(`a"b"c`)).to.equal(`"a""b""c"`));
+
+        it("quotes the entire value when a quoted prefix has trailing text", () => {
+            expect(StringUtils.ensureQuoted('"a" tail')).to.equal('"""a"" tail"');
+            expect(StringUtils.ensureQuoted('"a" & "b"')).to.equal('"""a"" & ""b"""');
+        });
+
+        it("preserves a complete literal containing a doubled quote", () => {
+            expect(StringUtils.ensureQuoted('"a""b"')).to.equal('"a""b"');
+        });
     });
 
     describe(`findQuote`, () => {
