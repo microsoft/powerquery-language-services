@@ -50,7 +50,9 @@ const TypeDirectiveKeyword: string = "@type";
 // A failed whitespace match must not search the rest of the document at every token.
 const WhitespacePattern: RegExp = new RegExp(Pattern.Whitespace.source, "y");
 
-function lex(settings: LexSettings, text: string): LexerSnapshot {
+function lex(settings: LexSettings, source: string): LexerSnapshot {
+    // M removes one final Control-Z before tokenization. Keep the original source for editor offsets.
+    const text: string = source.endsWith("\u001a") ? source.slice(0, -1) : source;
     const tokens: Token.Token[] = [];
     const comments: Comment.TComment[] = [];
     const lineTerminators: LineTerminator[] = [];
@@ -128,9 +130,9 @@ function lex(settings: LexSettings, text: string): LexerSnapshot {
         }
     }
 
-    lineTerminators.push({ codeUnit: text.length, text: "" });
+    lineTerminators.push({ codeUnit: source.length, text: "" });
 
-    return new LexerSnapshot(text, tokens, comments, lineTerminators);
+    return new LexerSnapshot(source, tokens, comments, lineTerminators);
 }
 
 function graphemePositionFrom(text: string, lineNumber: number, position: number): StringUtils.GraphemePosition {
