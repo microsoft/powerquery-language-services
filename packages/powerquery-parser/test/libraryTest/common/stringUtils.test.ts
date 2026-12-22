@@ -65,6 +65,12 @@ describe("StringUtils", () => {
             expect(actual).to.deep.equal(expected);
         });
 
+        it("requires a closing delimiter after a final escaped quote", () => {
+            expect(StringUtils.findQuotes('"""', 0)).to.be.undefined;
+            expect(StringUtils.findQuotes('_"a""', 1)).to.be.undefined;
+            expect(StringUtils.ensureQuoted('"a""')).to.equal('"""a"""""');
+        });
+
         it(`"`, () => expect(StringUtils.findQuotes(`"`, 0)).to.be.undefined);
         it(`"abc`, () => expect(StringUtils.findQuotes(`"abc`, 0)).to.be.undefined);
 
