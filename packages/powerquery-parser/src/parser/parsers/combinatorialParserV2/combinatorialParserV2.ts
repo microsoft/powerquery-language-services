@@ -241,9 +241,8 @@ async function readUnaryExpression(
         case Token.TokenKind.NumericLiteral:
         case Token.TokenKind.NullLiteral:
         case Token.TokenKind.TextLiteral:
-            trace.exit();
-
-            return NaiveParseSteps.readLiteralExpression(state, parser, trace.id);
+            primaryExpression = NaiveParseSteps.readLiteralExpression(state, parser, trace.id);
+            break;
 
         // TypeExpression
         case Token.TokenKind.KeywordType:
