@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Fixed: Standalone carriage returns and next line characters (U+0085) now end single-line comments and advance lexer line positions. ([#428](https://github.com/microsoft/powerquery-language-services/issues/428))
-
 ## 6.1.0
 
 - Changed: Parsing and speculative disambiguation enforce configurable depth limits (650 and 20 by default). Exceeding either returns a `CommonError` wrapping a `MaxDepthReachedError`. ([#399](https://github.com/microsoft/powerquery-language-services/pull/399))
