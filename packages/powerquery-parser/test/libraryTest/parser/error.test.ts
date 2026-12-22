@@ -16,6 +16,7 @@ import {
     Templates,
 } from "../../../src";
 import {
+    CombinatorialParserV2,
     Disambiguation,
     ParseError,
     Parser,
@@ -434,5 +435,98 @@ describe("Parser.Error", () => {
         ).innerError;
 
         expect(innerError instanceof ParseError.InvalidCatchFunctionError).to.equal(true, innerError.message);
+    });
+
+    describe(`Invalid binary operator sequences`, () => {
+        for (const [parserName, parser] of [
+            ["CombinatorialParserV2", CombinatorialParserV2],
+            ["RecursiveDescentParser", RecursiveDescentParser],
+        ] as const) {
+            describe(parserName, () => {
+                const parserSettings: Settings = {
+                    ...DefaultSettings,
+                    parser,
+                };
+
+                for (const [text, expectedTokenData] of [
+                    ["a as number = b", "="],
+                    ["1 as number + 1", "+"],
+                    ["1 is number as number", "as"],
+                    ["1 is number = true", "="],
+                    ["1 as nullable number + 1", "+"],
+                    ["1 is nullable number as number", "as"],
+                    ["1 as type + 1", "+"],
+                    ["1 meta [] meta []", "meta"],
+                    ["1 as number meta []", "meta"],
+                    ["1 is number meta []", "meta"],
+                    ["1 ?? 2 as number + 3", "+"],
+                    ["1 + 2 as number + 3", "+"],
+                ] as const) {
+                    it(`reports UnusedTokensRemainError for: ${text}`, async () => {
+                        const innerError: ParseError.TInnerParseError = (
+                            await AssertTestUtils.assertGetParseError(parserSettings, text)
+                        ).innerError;
+
+                        expect(innerError).to.be.instanceOf(ParseError.UnusedTokensRemainError, innerError.message);
+
+                        expect((innerError as ParseError.UnusedTokensRemainError).firstUnusedToken.data).to.equal(
+                            expectedTokenData,
+                        );
+                    });
+                }
+
+                it(`reports ExpectedTokenKindError for: (1 as number + 1)`, async () => {
+                    const innerError: ParseError.TInnerParseError = (
+                        await AssertTestUtils.assertGetParseError(parserSettings, "(1 as number + 1)")
+                    ).innerError;
+
+                    expect(innerError).to.be.instanceOf(ParseError.ExpectedTokenKindError, innerError.message);
+                    expect((innerError as ParseError.ExpectedTokenKindError).foundToken?.token.data).to.equal("+");
+                });
+
+                for (const text of ["let x = 1 as number + 1 in x", "{1 as number + 1}"]) {
+                    it(`reports ExpectedClosingTokenKind for: ${text}`, async () => {
+                        const innerError: ParseError.TInnerParseError = (
+                            await AssertTestUtils.assertGetParseError(parserSettings, text)
+                        ).innerError;
+
+                        expect(innerError).to.be.instanceOf(ParseError.ExpectedClosingTokenKind, innerError.message);
+
+                        expect((innerError as ParseError.ExpectedClosingTokenKind).foundToken?.token.data).to.equal(
+                            "+",
+                        );
+                    });
+                }
+
+                for (const [text, expectedKind] of [
+                    ["(1 as number) + 1", Ast.NodeKind.ArithmeticExpression],
+                    ["1 as number is number", Ast.NodeKind.IsExpression],
+                    ["1 as number and true", Ast.NodeKind.LogicalExpression],
+                    ["1 is number and true", Ast.NodeKind.LogicalExpression],
+                    ["1 + 2 meta []", Ast.NodeKind.ArithmeticExpression],
+                    ["1 ?? 2 as number", Ast.NodeKind.NullCoalescingExpression],
+                ] as const) {
+                    it(`parses valid contrast expression: ${text}`, async () => {
+                        const ok: Task.ParseTaskOk = await AssertTestUtils.assertGetLexParseOk(parserSettings, text);
+                        expect(ok.ast.kind).to.equal(expectedKind);
+                    });
+                }
+
+                it(`stops readEqualityExpression before lower-precedence operators`, async () => {
+                    const customSettings: Settings = {
+                        ...parserSettings,
+                        parserEntryPoint: (state: ParseState, p: Parser): Promise<Ast.TNode> =>
+                            p.readEqualityExpression(state, p, undefined),
+                    };
+
+                    const innerError: ParseError.TInnerParseError = (
+                        await AssertTestUtils.assertGetParseError(customSettings, "1 = 2 as logical")
+                    ).innerError;
+
+                    expect(innerError).to.be.instanceOf(ParseError.UnusedTokensRemainError, innerError.message);
+                    expect((innerError as ParseError.UnusedTokensRemainError).firstUnusedToken.data).to.equal("as");
+                });
+            });
+        }
     });
 });

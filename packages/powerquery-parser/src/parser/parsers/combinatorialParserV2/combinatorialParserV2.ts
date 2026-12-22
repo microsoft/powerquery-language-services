@@ -1,8 +1,8 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, Assert } from "../../../common";
-import { Ast, Token } from "../../../language";
+import { ArrayUtils, Assert, CommonError } from "../../../common";
+import { Ast, Constant, ConstantUtils, Token } from "../../../language";
 import { CombinatorialParserV2TraceConstant, OperatorsAndOperands } from "./commonTypes";
 import { Disambiguation, DisambiguationUtils } from "../../disambiguation";
 import { Parser, ParserUtils } from "../../parser";
@@ -162,14 +162,27 @@ async function readBinOpExpression(
 
     const placeholderContextNode: ParseContext.TNode = ParseStateUtils.startContext(state, nodeKind);
     const placeholderContextNodeId: number = placeholderContextNode.id;
-    const operatorsAndOperands: OperatorsAndOperands = await readOperatorsAndOperands(state, parser, trace.id);
+    const minPrecedence: number = minPrecedenceForNodeKind(nodeKind);
+
+    const operatorsAndOperands: OperatorsAndOperands = await readOperatorsAndOperands(
+        state,
+        parser,
+        minPrecedence,
+        trace.id,
+    );
 
     let result: Ast.TNode;
 
     if (operatorsAndOperands.operands.length === 1) {
         result = ArrayUtils.assertGet(operatorsAndOperands.operands, 0);
     } else {
-        result = combineOperatorsAndOperands(state, parser, placeholderContextNodeId, operatorsAndOperands, trace.id);
+        result = await combineOperatorsAndOperands(
+            state,
+            parser,
+            placeholderContextNodeId,
+            operatorsAndOperands,
+            trace.id,
+        );
     }
 
     ParseStateUtils.deleteContext(state, placeholderContextNode.id);
@@ -324,4 +337,27 @@ async function readUnaryExpression(
     trace.exit();
 
     return result;
+}
+
+function minPrecedenceForNodeKind(nodeKind: Ast.NodeKind): number {
+    switch (nodeKind) {
+        case Ast.NodeKind.LogicalExpression:
+            // LogicalExpression is the entry point used by readNullCoalescingExpression as well.
+            return ConstantUtils.binOpExpressionOperatorPrecedence(Constant.MiscConstant.NullCoalescingOperator);
+
+        case Ast.NodeKind.EqualityExpression:
+            return ConstantUtils.binOpExpressionOperatorPrecedence(Constant.EqualityOperator.EqualTo);
+
+        case Ast.NodeKind.RelationalExpression:
+            return ConstantUtils.binOpExpressionOperatorPrecedence(Constant.RelationalOperator.LessThan);
+
+        case Ast.NodeKind.ArithmeticExpression:
+            return ConstantUtils.binOpExpressionOperatorPrecedence(Constant.ArithmeticOperator.Addition);
+
+        case Ast.NodeKind.MetadataExpression:
+            return ConstantUtils.binOpExpressionOperatorPrecedence(Constant.KeywordConstant.Meta);
+
+        default:
+            throw new CommonError.InvariantError(`Unexpected nodeKind '${nodeKind}'`);
+    }
 }
