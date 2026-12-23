@@ -141,6 +141,8 @@ function graphemePositionFrom(text: string, lineNumber: number, position: number
             ? 0
             : Math.max(
                   text.lastIndexOf("\n", position - 1),
+                  text.lastIndexOf("\r", position - 1),
+                  text.lastIndexOf("\u0085", position - 1),
                   text.lastIndexOf("\u2028", position - 1),
                   text.lastIndexOf("\u2029", position - 1),
               ) + 1;
@@ -460,15 +462,13 @@ function indexOfRegexEnd(pattern: RegExp, text: string, positionStart: number): 
 }
 
 function lineTerminatorLength(text: string, position: number): number {
-    const character: string | undefined = text[position];
+    const kind: StringUtils.NewlineKind | undefined = StringUtils.newlineKindAt(text, position);
 
-    if (character === "\r" && text[position + 1] === "\n") {
-        return 2;
-    } else if (character === "\n" || character === "\u2028" || character === "\u2029") {
-        return 1;
-    } else {
+    if (kind === undefined) {
         return 0;
     }
+
+    return kind === StringUtils.NewlineKind.DoubleCharacter ? 2 : 1;
 }
 
 function indexOfLineEnd(text: string, position: number): number {

@@ -162,6 +162,7 @@ export function newlineKindAt(text: string, index: number): NewlineKind | undefi
         case `\u000a`:
         case `\u0085`:
         case `\u2028`:
+        case `\u2029`:
             return NewlineKind.SingleCharacter;
 
         case undefined:
