@@ -5,14 +5,16 @@ import * as NaiveParseSteps from "./naiveParseSteps";
 import { Ast, AstUtils } from "../../language/ast";
 import { Constant, ConstantUtils } from "../../language/constant";
 import { ParseState, ParseStateUtils } from "../parseState";
-import { CombinatorialParserV2 } from "./combinatorialParserV2";
 import { CommonError } from "../../common";
 import { Parser } from "../parser";
+import { readUnaryExpression } from "./combinatorialParseSteps";
+import { RecursiveDescentParser } from "./recursiveDescentParser";
 import { Token } from "../../language";
 import { Trace } from "../../common/trace";
 
 export const CombinatorialParserV3: Parser = {
-    ...CombinatorialParserV2,
+    ...RecursiveDescentParser,
+    readUnaryExpression,
     readNullCoalescingExpression: createExpressionReader(
         Constant.MiscConstant.NullCoalescingOperator,
         AstUtils.isTNullCoalescingExpression,
