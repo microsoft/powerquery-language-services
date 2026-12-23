@@ -3924,9 +3924,7 @@ function testCsvContinuationDanglingCommaForParenthesis(
     return ParseStateUtils.testCsvContinuationDanglingComma(state, TokenKind.RightParenthesis);
 }
 
-// It must:
-//  - have [0, 1] arguments
-//  - no typing for either the argument or return
+// A catch function accepts zero parameters or one bare name, with no return type.
 function testCatchFunction(
     state: ParseState,
     catchFunction: Ast.FunctionExpression,
@@ -3934,9 +3932,12 @@ function testCatchFunction(
     const parameters: ReadonlyArray<Ast.ICsv<Ast.IParameter<Ast.AsNullablePrimitiveType | undefined>>> =
         catchFunction.parameters.content.elements;
 
+    const parameter: Ast.IParameter<Ast.AsNullablePrimitiveType | undefined> | undefined = parameters[0]?.node;
+
     if (
         parameters.length > 1 ||
-        (parameters.length === 1 && ArrayUtils.assertGet(parameters, 0).node.parameterType) ||
+        parameter?.optionalConstant ||
+        parameter?.parameterType ||
         catchFunction.functionReturnType
     ) {
         const tokenStart: Token.Token = Assert.asDefined(

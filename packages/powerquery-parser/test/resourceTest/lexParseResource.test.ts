@@ -2,9 +2,10 @@
 // Licensed under the MIT license.
 
 import "mocha";
+import * as path from "path";
 import { expect } from "chai";
 
-import { ArrayUtils, DefaultSettings, Parser, Settings, TaskUtils } from "../../src";
+import { DefaultSettings, Parser, Settings, TaskUtils } from "../../src";
 import { NodeIdMap, NodeIdMapUtils } from "../../src/parser";
 import { ResourceTestUtils, TestConstants } from "../testUtils";
 
@@ -15,17 +16,15 @@ function createSettings(parser: Parser.Parser): Settings {
     };
 }
 
+const connectorsDirectory: string = path.join(__dirname, "..", "resources", "microsoft-DataConnectors");
+
 for (const [parserName, parser] of TestConstants.ParserByParserName.entries()) {
     const settings: Settings = createSettings(parser);
 
     ResourceTestUtils.runResourceTestSuite(
         settings,
         `Attempt lex and parse resources (${parserName})`,
-        (filePath: string) => {
-            const filePathSlice: string = ArrayUtils.assertGet(filePath.split("microsoft-DataConnectors\\"), 1);
-
-            return `${filePathSlice}`;
-        },
+        (filePath: string) => path.relative(connectorsDirectory, filePath),
         (testRun: ResourceTestUtils.ResourceTestRun) => {
             TaskUtils.assertIsParseStageOk(testRun.triedLexParse);
 
