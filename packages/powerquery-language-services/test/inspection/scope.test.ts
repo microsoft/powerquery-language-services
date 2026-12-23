@@ -308,9 +308,9 @@ describe(`Inspection - Scope - Identifier`, () => {
                         {
                             identifier: "bar",
                             isRecursive: false,
-                            keyNodeId: 55,
+                            keyNodeId: 53,
                             kind: Inspection.ScopeItemKind.RecordField,
-                            valueNodeId: 58,
+                            valueNodeId: 56,
                         },
                         {
                             identifier: "x",
@@ -687,9 +687,9 @@ describe(`Inspection - Scope - Identifier`, () => {
                         {
                             identifier: "bar",
                             isRecursive: false,
-                            keyNodeId: 54,
+                            keyNodeId: 52,
                             kind: Inspection.ScopeItemKind.LetVariable,
-                            valueNodeId: 57,
+                            valueNodeId: 55,
                         },
                         {
                             identifier: "x",
@@ -794,18 +794,18 @@ describe(`Inspection - Scope - Identifier`, () => {
                             kind: Inspection.ScopeItemKind.LetVariable,
                             isRecursive: false,
                             keyNodeId: 6,
-                            valueNodeId: 13,
+                            valueNodeId: 10,
                         },
                         {
                             identifier: "bar",
                             kind: Inspection.ScopeItemKind.LetVariable,
                             isRecursive: false,
-                            keyNodeId: 17,
-                            valueNodeId: 20,
+                            keyNodeId: 16,
+                            valueNodeId: 19,
                         },
 
                         {
-                            eachExpressionNodeId: 22,
+                            eachExpressionNodeId: 21,
                             identifier: "_",
                             isRecursive: false,
                             kind: Inspection.ScopeItemKind.Each,

@@ -454,14 +454,18 @@ async function readParenthesizedExpressionOrBinOpExpression(
     state: ParseState,
     parser: Parser,
     correlationId: number | undefined,
-): Promise<Ast.ParenthesizedExpression | Ast.TLogicalExpression> {
+): Promise<Ast.TNullCoalescingExpression> {
     const trace: Trace = state.traceManager.entry(
         DisambiguationTraceConstant.Disambiguation,
         readParenthesizedExpressionOrBinOpExpression.name,
         correlationId,
     );
 
-    const node: Ast.TNode = await parser.readLogicalExpression(state, parser, trace.id);
+    const node: Ast.TExpression = await parser.readNullCoalescingExpression(state, parser, trace.id);
+
+    if (!AstUtils.isTNullCoalescingExpression(node)) {
+        throw new CommonError.InvariantError("Expected a null-coalescing expression", { kind: node.kind });
+    }
 
     const leftMostNode: Ast.TNode = NodeIdMapUtils.assertLeftMostLeaf(state.contextState.nodeIdMapCollection, node.id);
 

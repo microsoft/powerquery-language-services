@@ -8,55 +8,19 @@ import { Ast, Constant } from "../../../src/language";
 
 describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.ArithmeticExpression}`, () => {
-        it(`1 &`, async () => {
-            await ParserTestUtils.runAbridgedNodeTest(`1 &`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
-                [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.ArithmeticExpression, 1],
-                [Ast.NodeKind.Constant, 1],
-                [Ast.NodeKind.LiteralExpression, 2],
-            ]);
-        });
+        for (const operator of Constant.ArithmeticOperators) {
+            const text: string = `1 ${operator}`;
 
-        it(`1 *`, async () => {
-            await ParserTestUtils.runAbridgedNodeTest(`1 *`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
-                [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.ArithmeticExpression, 1],
-                [Ast.NodeKind.Constant, 1],
-                [Ast.NodeKind.LiteralExpression, 2],
-            ]);
-        });
-
-        it(`1 /`, async () => {
-            await ParserTestUtils.runAbridgedNodeTest(`1 /`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
-                [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.ArithmeticExpression, 1],
-                [Ast.NodeKind.Constant, 1],
-                [Ast.NodeKind.LiteralExpression, 2],
-            ]);
-        });
-
-        it(`1 +`, async () => {
-            await ParserTestUtils.runAbridgedNodeTest(`1 +`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
-                [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.ArithmeticExpression, 1],
-                [Ast.NodeKind.Constant, 1],
-                [Ast.NodeKind.LiteralExpression, 2],
-            ]);
-        });
-
-        it(`1 -`, async () => {
-            await ParserTestUtils.runAbridgedNodeTest(`1 -`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
-                [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.ArithmeticExpression, 1],
-                [Ast.NodeKind.Constant, 1],
-                [Ast.NodeKind.LiteralExpression, 2],
-            ]);
-        });
+            it(text, async () => {
+                await ParserTestUtils.runAbridgedNodeTest(text, [
+                    [Ast.NodeKind.NullCoalescingExpression, undefined],
+                    [Ast.NodeKind.ArithmeticExpression, 0],
+                    [Ast.NodeKind.LiteralExpression, 0],
+                    [Ast.NodeKind.Constant, 1],
+                    [Ast.NodeKind.LiteralExpression, 2],
+                ]);
+            });
+        }
 
         it(`1 & 2`, async () => {
             await ParserTestUtils.runAbridgedNodeAndOperatorTest(`1 & 2`, Constant.ArithmeticOperator.And, [
@@ -122,9 +86,9 @@ describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.AsExpression}`, () => {
         it(`1 as`, async () => {
             await ParserTestUtils.runAbridgedNodeTest(`1 as`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
+                [Ast.NodeKind.NullCoalescingExpression, undefined],
+                [Ast.NodeKind.AsExpression, 0],
                 [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.AsExpression, 1],
                 [Ast.NodeKind.Constant, 1],
                 [Ast.NodeKind.PrimitiveType, 2],
             ]);
@@ -830,9 +794,9 @@ describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.IsExpression}`, () => {
         it(`1 is`, async () => {
             await ParserTestUtils.runAbridgedNodeTest(`1 is`, [
-                [Ast.NodeKind.LogicalExpression, undefined],
+                [Ast.NodeKind.NullCoalescingExpression, undefined],
+                [Ast.NodeKind.IsExpression, 0],
                 [Ast.NodeKind.LiteralExpression, 0],
-                [Ast.NodeKind.IsExpression, 1],
                 [Ast.NodeKind.Constant, 1],
                 [Ast.NodeKind.PrimitiveType, 2],
             ]);
@@ -1276,6 +1240,24 @@ describe("Parser.AbridgedNode", () => {
                 [Ast.NodeKind.Constant, 1],
                 [Ast.NodeKind.IdentifierExpression, 2],
                 [Ast.NodeKind.Identifier, 1],
+            ]);
+        });
+
+        it(`(1) ?? 2 + 3 * 4`, async () => {
+            await ParserTestUtils.runAbridgedNodeTest(`(1) ?? 2 + 3 * 4`, [
+                [Ast.NodeKind.NullCoalescingExpression, undefined],
+                [Ast.NodeKind.ParenthesizedExpression, 0],
+                [Ast.NodeKind.Constant, 0],
+                [Ast.NodeKind.LiteralExpression, 1],
+                [Ast.NodeKind.Constant, 2],
+                [Ast.NodeKind.Constant, 1],
+                [Ast.NodeKind.ArithmeticExpression, 2],
+                [Ast.NodeKind.LiteralExpression, 0],
+                [Ast.NodeKind.Constant, 1],
+                [Ast.NodeKind.ArithmeticExpression, 2],
+                [Ast.NodeKind.LiteralExpression, 0],
+                [Ast.NodeKind.Constant, 1],
+                [Ast.NodeKind.LiteralExpression, 2],
             ]);
         });
 
