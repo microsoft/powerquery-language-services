@@ -5,6 +5,8 @@ import "mocha";
 
 import * as ParserTestUtils from "./parserTestUtils";
 import { Ast, Constant } from "../../../src/language";
+import { DefaultSettings, Settings } from "../../../src";
+import { TestConstants } from "../../testUtils";
 
 describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.ArithmeticExpression}`, () => {
@@ -1231,13 +1233,111 @@ describe("Parser.AbridgedNode", () => {
         });
     });
 
-    it(`${Ast.NodeKind.MetadataExpression}`, async () => {
-        await ParserTestUtils.runAbridgedNodeTest(`1 meta 1`, [
-            [Ast.NodeKind.MetadataExpression, undefined],
-            [Ast.NodeKind.LiteralExpression, 0],
-            [Ast.NodeKind.Constant, 1],
-            [Ast.NodeKind.LiteralExpression, 2],
-        ]);
+    describe(`${Ast.NodeKind.MetadataExpression}`, () => {
+        for (const [parserName, parser] of TestConstants.ParserByParserName.entries()) {
+            describe(parserName, () => {
+                const settings: Settings = {
+                    ...DefaultSettings,
+                    parser,
+                };
+
+                it(`1 meta 1`, async () => {
+                    await ParserTestUtils.runAbridgedNodeTest(
+                        `1 meta 1`,
+                        [
+                            [Ast.NodeKind.MetadataExpression, undefined],
+                            [Ast.NodeKind.LiteralExpression, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                        ],
+                        { settings },
+                    );
+                });
+
+                it(`(1 meta [a = 1]) meta [b = 2]`, async () => {
+                    await ParserTestUtils.runAbridgedNodeTest(
+                        `(1 meta [a = 1]) meta [b = 2]`,
+                        [
+                            [Ast.NodeKind.MetadataExpression, undefined],
+                            [Ast.NodeKind.ParenthesizedExpression, 0],
+                            [Ast.NodeKind.Constant, 0],
+                            [Ast.NodeKind.MetadataExpression, 1],
+                            [Ast.NodeKind.LiteralExpression, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.RecordExpression, 2],
+                            [Ast.NodeKind.Constant, 0],
+                            [Ast.NodeKind.ArrayWrapper, 1],
+                            [Ast.NodeKind.Csv, 0],
+                            [Ast.NodeKind.GeneralizedIdentifierPairedExpression, 0],
+                            [Ast.NodeKind.GeneralizedIdentifier, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                            [Ast.NodeKind.Constant, 2],
+                            [Ast.NodeKind.Constant, 2],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.RecordExpression, 2],
+                            [Ast.NodeKind.Constant, 0],
+                            [Ast.NodeKind.ArrayWrapper, 1],
+                            [Ast.NodeKind.Csv, 0],
+                            [Ast.NodeKind.GeneralizedIdentifierPairedExpression, 0],
+                            [Ast.NodeKind.GeneralizedIdentifier, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                            [Ast.NodeKind.Constant, 2],
+                        ],
+                        { settings },
+                    );
+                });
+
+                it(`1 meta [a = 1] meta [b = 2]`, async () => {
+                    await ParserTestUtils.runAbridgedNodeTest(
+                        `1 meta [a = 1] meta [b = 2]`,
+                        [
+                            [Ast.NodeKind.MetadataExpression, undefined],
+                            [Ast.NodeKind.MetadataExpression, 0],
+                            [Ast.NodeKind.LiteralExpression, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.RecordExpression, 2],
+                            [Ast.NodeKind.Constant, 0],
+                            [Ast.NodeKind.ArrayWrapper, 1],
+                            [Ast.NodeKind.Csv, 0],
+                            [Ast.NodeKind.GeneralizedIdentifierPairedExpression, 0],
+                            [Ast.NodeKind.GeneralizedIdentifier, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                            [Ast.NodeKind.Constant, 2],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.RecordExpression, 2],
+                            [Ast.NodeKind.Constant, 0],
+                            [Ast.NodeKind.ArrayWrapper, 1],
+                            [Ast.NodeKind.Csv, 0],
+                            [Ast.NodeKind.GeneralizedIdentifierPairedExpression, 0],
+                            [Ast.NodeKind.GeneralizedIdentifier, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                            [Ast.NodeKind.Constant, 2],
+                        ],
+                        { settings },
+                    );
+                });
+
+                it(`1 meta 2 meta 3`, async () => {
+                    await ParserTestUtils.runAbridgedNodeTest(
+                        `1 meta 2 meta 3`,
+                        [
+                            [Ast.NodeKind.MetadataExpression, undefined],
+                            [Ast.NodeKind.MetadataExpression, 0],
+                            [Ast.NodeKind.LiteralExpression, 0],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                            [Ast.NodeKind.Constant, 1],
+                            [Ast.NodeKind.LiteralExpression, 2],
+                        ],
+                        { settings },
+                    );
+                });
+            });
+        }
     });
 
     it(`${Ast.NodeKind.NotImplementedExpression}`, async () => {
