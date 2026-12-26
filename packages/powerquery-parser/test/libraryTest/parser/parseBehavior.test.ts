@@ -17,9 +17,9 @@ import {
     Task,
     TaskUtils,
 } from "../../../src";
+import { Ast, AstUtils } from "../../../src/language";
 import { Trace, TraceConstant, TraceManager } from "../../../src/common/trace";
 import { AssertTestUtils } from "../../testUtils";
-import { Ast } from "../../../src/language";
 import { NodeKind } from "../../../src/language/ast/ast";
 import { ParseBehavior } from "../../../src/parser/parseBehavior";
 import { ParseError } from "../../../src/parser";
@@ -463,6 +463,86 @@ describe("Parser primary-type prediction", () => {
             await rejects(customParser.readType(state, customParser, undefined));
             expect(checkpoints).to.be.greaterThan(0);
             expect(state.currentToken).to.equal(undefined);
+        });
+    }
+});
+
+describe("Parser binary operator precedence and associativity", () => {
+    function formatGroupedBinOp(node: Ast.TNode): string {
+        if (AstUtils.isTBinOpExpression(node)) {
+            return `(${formatGroupedBinOp(node.left)} ${node.operatorConstant.constantKind} ${formatGroupedBinOp(node.right)})`;
+        }
+
+        if (AstUtils.isNodeKind<Ast.LiteralExpression>(node, Ast.NodeKind.LiteralExpression)) {
+            return node.literal;
+        }
+
+        throw new Error(`Unexpected node kind: ${node.kind}`);
+    }
+
+    for (const [text, expected] of [
+        ["10 - 3 + 1", "((10 - 3) + 1)"],
+        ["8 / 4 * 2", "((8 / 4) * 2)"],
+        ["1 + 3 * 10", "(1 + (3 * 10))"],
+        ["1 * 3 + 10", "((1 * 3) + 10)"],
+        [`"a" & "b" & "c"`, `(("a" & "b") & "c")`],
+        ["1 + 2 * 3 - 4 / 2", "((1 + (2 * 3)) - (4 / 2))"],
+        ["1 = 1 = true", "((1 = 1) = true)"],
+        ["1 <> 2 = false", "((1 <> 2) = false)"],
+        ["true < false < true", "((true < false) < true)"],
+        ["1 < 2 <= 3 > 0 >= 0", "((((1 < 2) <= 3) > 0) >= 0)"],
+        ["true or false and false", "(true or (false and false))"],
+        ["true and false or true", "((true and false) or true)"],
+        ["true and false and true", "((true and false) and true)"],
+        ["true or false or true", "((true or false) or true)"],
+        ["1 + 2 < 4 and 5 * 2 = 10 or false", "((((1 + 2) < 4) and ((5 * 2) = 10)) or false)"],
+    ] as const) {
+        it(`matches M operator precedence and left-associativity for: ${text}`, async () => {
+            await Promise.all(
+                [Parser.CombinatorialParserV2, Parser.RecursiveDescentParser].map(async (parser: Parser.Parser) => {
+                    const task: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+                        { ...DefaultSettings, parser, cancellationToken: NoOpCancellationToken },
+                        text,
+                    );
+
+                    TaskUtils.assertIsParseStageOk(task);
+                    expect(formatGroupedBinOp(task.ast)).to.equal(expected);
+                }),
+            );
+        });
+    }
+
+    it("reports a parse error on incomplete binary expressions in both parsers", async () => {
+        await Promise.all(
+            [Parser.CombinatorialParserV2, Parser.RecursiveDescentParser].map(async (parser: Parser.Parser) => {
+                const task: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+                    { ...DefaultSettings, parser, cancellationToken: NoOpCancellationToken },
+                    "1 + 2 * ",
+                );
+
+                TaskUtils.assertIsParseStageError(task);
+            }),
+        );
+    });
+
+    for (const [text, expectedKind] of [
+        ["1 +", NodeKind.ArithmeticExpression],
+        ["1 * 2 +", NodeKind.ArithmeticExpression],
+        ["1 + 2 *", NodeKind.ArithmeticExpression],
+        ["true and false or", NodeKind.LogicalExpression],
+        ["let x = 1 +", NodeKind.LetExpression],
+    ] as const) {
+        it(`keeps the partial tree rooted after recursive descent parses: ${text}`, async () => {
+            const task: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+                { ...DefaultSettings, parser: Parser.RecursiveDescentParser },
+                text,
+            );
+
+            TaskUtils.assertIsParseStageParseError(task);
+            const root: Parser.ParseContext.TNode = Assert.asDefined(task.parseState.contextState.root);
+
+            expect(task.nodeIdMapCollection.contextNodeById.get(root.id)?.kind).to.equal(expectedKind);
+            expect(task.nodeIdMapCollection.parentIdById.has(root.id)).to.equal(false);
         });
     }
 });
