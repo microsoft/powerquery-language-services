@@ -524,4 +524,25 @@ describe("Parser binary operator precedence and associativity", () => {
             }),
         );
     });
+
+    for (const [text, expectedKind] of [
+        ["1 +", NodeKind.ArithmeticExpression],
+        ["1 * 2 +", NodeKind.ArithmeticExpression],
+        ["1 + 2 *", NodeKind.ArithmeticExpression],
+        ["true and false or", NodeKind.LogicalExpression],
+        ["let x = 1 +", NodeKind.LetExpression],
+    ] as const) {
+        it(`keeps the partial tree rooted after recursive descent parses: ${text}`, async () => {
+            const task: Task.TriedLexParseTask = await TaskUtils.tryLexParse(
+                { ...DefaultSettings, parser: Parser.RecursiveDescentParser },
+                text,
+            );
+
+            TaskUtils.assertIsParseStageParseError(task);
+            const root: Parser.ParseContext.TNode = Assert.asDefined(task.parseState.contextState.root);
+
+            expect(task.nodeIdMapCollection.contextNodeById.get(root.id)?.kind).to.equal(expectedKind);
+            expect(task.nodeIdMapCollection.parentIdById.has(root.id)).to.equal(false);
+        });
+    }
 });

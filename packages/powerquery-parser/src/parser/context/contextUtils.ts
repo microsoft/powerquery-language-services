@@ -186,6 +186,8 @@ export function startContextAsParent<T extends Ast.TNode>(
     if (grandparentNodeId) {
         // Update `grandparent <-> existing` with `grandparent <-> new`
         removeOrReplaceChildId(nodeIdMapCollection, grandparentNodeId, existingNodeId, newNodeId);
+    } else {
+        state.root = insertedContext;
     }
 
     // Applicable to Scenario (1) and (2)
