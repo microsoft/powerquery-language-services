@@ -4,7 +4,7 @@
 import "mocha";
 import { expect } from "chai";
 
-import { DefaultSettings, Lexer, ResultUtils, TaskUtils } from "../../src";
+import { DefaultSettings, Lexer, NoOpCancellationToken, Parser, ResultUtils, Settings, TaskUtils } from "../../src";
 import { IdentifierUtils, ParsedIdentifier, Token } from "../../src/language";
 
 describe("IdentifierUtils", () => {
@@ -148,6 +148,23 @@ describe("IdentifierUtils", () => {
 
             expect(getNormalizedIdentifier(parseIdentifier('#"#date"', reference))).to.equal("#date");
         });
+
+        for (const parser of [Parser.CombinatorialParserV2, Parser.RecursiveDescentParser]) {
+            const settings: Settings = { ...DefaultSettings, parser, cancellationToken: NoOpCancellationToken };
+            const strategy: string = parser === Parser.CombinatorialParserV2 ? "combinatorial" : "recursive";
+
+            for (const text of ["let a. = 1 in a.", "[a. = 2]", "[.5 = 2]"]) {
+                it(`rejects an unquoted boundary period in ${text} (${strategy})`, async () => {
+                    expect(TaskUtils.isError(await TaskUtils.tryLexParse(settings, text))).to.equal(true);
+                });
+            }
+
+            for (const text of ["let a.b = .5 in a.b", '[#"a." = 2, #".5" = 3]', "{a..b}"]) {
+                it(`preserves valid periods in ${text} (${strategy})`, async () => {
+                    expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(settings, text))).to.equal(true);
+                });
+            }
+        }
 
         it("parses a generalized field name ending in a Unicode format character", async () => {
             const name: string = "A B\uFEFF";
