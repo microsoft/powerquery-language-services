@@ -94,7 +94,8 @@ describe("Parser.Error", () => {
     for (const [description, text, parser, limit] of [
         ["a flat binary operator chain", "1 + 1 + 1 + 1 + 1", DefaultSettings.parser, 6],
         ["a binary operator with a deep right operand", "1 + [a=1][a][a][a]", DefaultSettings.parser, 8],
-        ["a left-associative chain in recursive descent", `1${" as number".repeat(6)}`, RecursiveDescentParser, 8],
+        ["a left-associative chain in recursive descent", `1${" as number".repeat(6)}`, RecursiveDescentParser, 7],
+        ["a flat arithmetic chain in recursive descent", "1 + 1 + 1 + 1 + 1", RecursiveDescentParser, 5],
     ] as const) {
         it(`counts reparented descendants in ${description}`, async () => {
             function settings(parsing: number): Settings {
@@ -221,6 +222,7 @@ describe("Parser.Error", () => {
             ["1 is number as number", "as"],
             ["1 is number = true", "="],
             ["1 as nullable number + 1", "+"],
+            ["1 ?? 2 as number + 3", "+"],
         ] as const) {
             it(text, async () => {
                 const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
@@ -235,6 +237,19 @@ describe("Parser.Error", () => {
                 expect(innerError.firstUnusedToken.data).to.equal(operator);
             });
         }
+
+        it("leaves a tighter operator for the enclosing parenthesis to diagnose", async () => {
+            const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                DefaultSettings,
+                "(1 as number + 1)",
+            );
+
+            if (!(innerError instanceof ParseError.ExpectedTokenKindError)) {
+                expect.fail(innerError.message);
+            }
+
+            expect(innerError.foundToken?.token.data).to.equal("+");
+        });
 
         it("allows arithmetic on a parenthesized as expression", async () => {
             const root: Ast.TNode = (await AssertTestUtils.assertGetParseOk(DefaultSettings, "(1 as number) + 1")).root;

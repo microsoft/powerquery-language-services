@@ -59,24 +59,24 @@ describe("Parser.Children", () => {
 
     it(`null ?? 1 ?? 2`, async () => {
         const text: string = `null ?? 1 ?? 2`;
+        const task: Task.ParseTaskOk = await AssertTestUtils.assertGetLexParseOk(DefaultSettings, text);
+        const { ast, nodeIdMapCollection }: Task.ParseTaskOk = task;
 
-        const expected: ReadonlyArray<ChildIdsByIdEntry> = [
-            {
-                childNodeIds: [2, 4, 6],
-                id: 3,
-                kind: Language.Ast.NodeKind.NullCoalescingExpression,
-            },
-            {
-                childNodeIds: [5, 7, 8],
-                id: 6,
-                kind: Language.Ast.NodeKind.NullCoalescingExpression,
-            },
-        ];
+        if (
+            ast.kind !== Language.Ast.NodeKind.NullCoalescingExpression ||
+            ast.right.kind !== Language.Ast.NodeKind.NullCoalescingExpression
+        ) {
+            expect.fail("Expected null ?? (1 ?? 2)");
+        }
 
-        const actual: ReadonlyArray<ChildIdsByIdEntry> = createActual(
-            await AssertTestUtils.assertGetLexParseOk(DefaultSettings, text),
-        );
+        expect(nodeIdMapCollection.childIdsById.size).to.equal(2);
 
-        expect(actual).to.deep.equal(expected);
+        for (const node of [ast, ast.right]) {
+            expect(nodeIdMapCollection.childIdsById.get(node.id)).to.deep.equal([
+                node.left.id,
+                node.operatorConstant.id,
+                node.right.id,
+            ]);
+        }
     });
 });

@@ -5,5 +5,4 @@ import * as NaiveParseSteps from "./naiveParseSteps";
 
 export { NaiveParseSteps };
 export { CombinatorialParserV2 } from "./combinatorialParserV2";
-export { CombinatorialParserV3 } from "./combinatorialParserV3";
 export { RecursiveDescentParser } from "./recursiveDescentParser";

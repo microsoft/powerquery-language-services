@@ -15,7 +15,6 @@ export async function readUnaryExpression(
     parser: Parser,
     correlationId: number | undefined,
 ): Promise<Ast.TUnaryExpression> {
-    // Preserve the original trace category for both combinatorial parsers.
     const trace: Trace = state.traceManager.entry("CombinatorialParseV2", readUnaryExpression.name, correlationId);
 
     state.cancellationToken?.throwIfCancelled();

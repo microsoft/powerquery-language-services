@@ -17,19 +17,15 @@ import {
     Task,
     TaskUtils,
 } from "../../../src";
+import { AssertTestUtils, TestConstants } from "../../testUtils";
+import { Ast, AstUtils } from "../../../src/language";
 import { Trace, TraceConstant, TraceManager } from "../../../src/common/trace";
-import { AssertTestUtils } from "../../testUtils";
-import { Ast } from "../../../src/language";
 import { NodeKind } from "../../../src/language/ast/ast";
 import { ParseBehavior } from "../../../src/parser/parseBehavior";
 import { ParseError } from "../../../src/parser";
 
 describe("ParseBehavior", () => {
-    for (const [name, parser] of [
-        ["CombinatorialParserV3", Parser.CombinatorialParserV3],
-        ["CombinatorialParserV2", Parser.CombinatorialParserV2],
-        ["RecursiveDescentParser", Parser.RecursiveDescentParser],
-    ] as const) {
+    for (const [name, parser] of TestConstants.ParserByParserName) {
         it(`${name} groups chained meta left-to-right between unary and arithmetic operators`, async () => {
             const { root }: Parser.ParseOk = await AssertTestUtils.assertGetParseOk(
                 { ...DefaultSettings, parser },
@@ -497,6 +493,61 @@ describe("Parser primary-type prediction", () => {
             await rejects(customParser.readType(state, customParser, undefined));
             expect(checkpoints).to.be.greaterThan(0);
             expect(state.currentToken).to.equal(undefined);
+        });
+    }
+});
+
+describe("Parser binary operator precedence and associativity", () => {
+    function formatGroupedBinOp(node: Ast.TNode): string {
+        if (AstUtils.isTBinOpExpression(node)) {
+            return `(${formatGroupedBinOp(node.left)} ${node.operatorConstant.constantKind} ${formatGroupedBinOp(node.right)})`;
+        }
+
+        if (AstUtils.isNodeKind<Ast.LiteralExpression>(node, Ast.NodeKind.LiteralExpression)) {
+            return node.literal;
+        }
+
+        throw new Error(`Unexpected node kind: ${node.kind}`);
+    }
+
+    for (const [text, expected] of [
+        ["10 - 3 + 1", "((10 - 3) + 1)"],
+        ["1 ?? 2 ?? 3", "(1 ?? (2 ?? 3))"],
+        ["8 / 4 * 2", "((8 / 4) * 2)"],
+        ["1 + 3 * 10", "(1 + (3 * 10))"],
+        ["1 * 3 + 10", "((1 * 3) + 10)"],
+        [`"a" & "b" & "c"`, `(("a" & "b") & "c")`],
+        ["1 + 2 * 3 - 4 / 2", "((1 + (2 * 3)) - (4 / 2))"],
+        ["1 = 1 = true", "((1 = 1) = true)"],
+        ["1 <> 2 = false", "((1 <> 2) = false)"],
+        ["true < false < true", "((true < false) < true)"],
+        ["1 < 2 <= 3 > 0 >= 0", "((((1 < 2) <= 3) > 0) >= 0)"],
+        ["true or false and false", "(true or (false and false))"],
+        ["true and false or true", "((true and false) or true)"],
+        ["true and false and true", "((true and false) and true)"],
+        ["true or false or true", "((true or false) or true)"],
+        ["1 + 2 < 4 and 5 * 2 = 10 or false", "((((1 + 2) < 4) and ((5 * 2) = 10)) or false)"],
+    ] as const) {
+        for (const [name, parser] of TestConstants.ParserByParserName) {
+            it(`${name} groups ${text} as ${expected}`, async () => {
+                const { root }: Parser.ParseOk = await AssertTestUtils.assertGetParseOk(
+                    { ...DefaultSettings, parser },
+                    text,
+                );
+
+                expect(formatGroupedBinOp(root)).to.equal(expected);
+            });
+        }
+    }
+
+    for (const [name, parser] of TestConstants.ParserByParserName) {
+        it(`${name} reports a missing operand after a tighter operator`, async () => {
+            const { innerError }: ParseError.ParseError = await AssertTestUtils.assertGetParseError(
+                { ...DefaultSettings, parser },
+                "1 + 2 * ",
+            );
+
+            expect(innerError).to.be.instanceOf(ParseError.ExpectedAnyTokenKindError);
         });
     }
 });

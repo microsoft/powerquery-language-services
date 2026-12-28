@@ -13,7 +13,7 @@ describe("Parser.AbridgedNode", () => {
 
             it(text, async () => {
                 await ParserTestUtils.runAbridgedNodeTest(text, [
-                    [Ast.NodeKind.NullCoalescingExpression, undefined],
+                    [Ast.NodeKind.LogicalExpression, undefined],
                     [Ast.NodeKind.ArithmeticExpression, 0],
                     [Ast.NodeKind.LiteralExpression, 0],
                     [Ast.NodeKind.Constant, 1],
@@ -86,7 +86,7 @@ describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.AsExpression}`, () => {
         it(`1 as`, async () => {
             await ParserTestUtils.runAbridgedNodeTest(`1 as`, [
-                [Ast.NodeKind.NullCoalescingExpression, undefined],
+                [Ast.NodeKind.LogicalExpression, undefined],
                 [Ast.NodeKind.AsExpression, 0],
                 [Ast.NodeKind.LiteralExpression, 0],
                 [Ast.NodeKind.Constant, 1],
@@ -794,7 +794,7 @@ describe("Parser.AbridgedNode", () => {
     describe(`${Ast.NodeKind.IsExpression}`, () => {
         it(`1 is`, async () => {
             await ParserTestUtils.runAbridgedNodeTest(`1 is`, [
-                [Ast.NodeKind.NullCoalescingExpression, undefined],
+                [Ast.NodeKind.LogicalExpression, undefined],
                 [Ast.NodeKind.IsExpression, 0],
                 [Ast.NodeKind.LiteralExpression, 0],
                 [Ast.NodeKind.Constant, 1],
