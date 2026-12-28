@@ -512,7 +512,11 @@ describe("Parser binary operator precedence and associativity", () => {
 
     for (const [text, expected] of [
         ["10 - 3 + 1", "((10 - 3) + 1)"],
-        ["1 ?? 2 ?? 3", "(1 ?? (2 ?? 3))"],
+        ["1 ?? 2 ?? 3", "((1 ?? 2) ?? 3)"],
+        ["1 ?? 2 ?? 3 ?? 4 ?? 5", "(((1 ?? 2) ?? (3 ?? 4)) ?? 5)"],
+        ["true and false and true and false", "((true and false) and (true and false))"],
+        ["true or false or true or false", "((true or false) or (true or false))"],
+        ["1 ?? 2 or 3 and 4 ?? 5 ?? 6", "((1 ?? (2 or (3 and 4))) ?? (5 ?? 6))"],
         ["8 / 4 * 2", "((8 / 4) * 2)"],
         ["1 + 3 * 10", "(1 + (3 * 10))"],
         ["1 * 3 + 10", "((1 * 3) + 10)"],

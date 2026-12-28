@@ -842,9 +842,9 @@ export type TNullCoalescingExpression = NullCoalescingExpression | TLogicalExpre
 
 export type NullCoalescingExpression = IBinOpExpression<
     NodeKind.NullCoalescingExpression,
-    TLogicalExpression,
+    TNullCoalescingExpression,
     Constant.MiscConstant.NullCoalescingOperator,
-    TLogicalExpression
+    TNullCoalescingExpression
 >;
 
 // ----------------------------------------

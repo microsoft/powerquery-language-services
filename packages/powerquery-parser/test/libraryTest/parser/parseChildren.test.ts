@@ -64,14 +64,14 @@ describe("Parser.Children", () => {
 
         if (
             ast.kind !== Language.Ast.NodeKind.NullCoalescingExpression ||
-            ast.right.kind !== Language.Ast.NodeKind.NullCoalescingExpression
+            ast.left.kind !== Language.Ast.NodeKind.NullCoalescingExpression
         ) {
-            expect.fail("Expected null ?? (1 ?? 2)");
+            expect.fail("Expected (null ?? 1) ?? 2");
         }
 
         expect(nodeIdMapCollection.childIdsById.size).to.equal(2);
 
-        for (const node of [ast, ast.right]) {
+        for (const node of [ast, ast.left]) {
             expect(nodeIdMapCollection.childIdsById.get(node.id)).to.deep.equal([
                 node.left.id,
                 node.operatorConstant.id,

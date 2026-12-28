@@ -15,8 +15,12 @@ import { Trace } from "../../../common/trace";
 export const CombinatorialParserV2: Parser = {
     ...RecursiveDescentParser,
     readUnaryExpression,
-    readLogicalExpression: createExpressionReader(Constant.LogicalOperator.Or, AstUtils.isTLogicalExpression),
-    readIsExpression: createExpressionReader(Constant.KeywordConstant.Is, AstUtils.isTIsExpression),
+    // Keep incomplete logical operands transparent to type inspection until an actual `is` is read.
+    readIsExpression: createExpressionReader(
+        Constant.KeywordConstant.Is,
+        AstUtils.isTIsExpression,
+        Ast.NodeKind.LogicalExpression,
+    ),
     readAsExpression: createExpressionReader(Constant.KeywordConstant.As, AstUtils.isTAsExpression),
     readEqualityExpression: createExpressionReader(Constant.EqualityOperator.EqualTo, AstUtils.isTEqualityExpression),
     readRelationalExpression: createExpressionReader(
@@ -33,19 +37,22 @@ export const CombinatorialParserV2: Parser = {
 function createExpressionReader<T extends Ast.TLogicalExpression>(
     weakestOperator: Constant.TBinOpExpressionOperator,
     isResult: (node: Ast.TNode) => node is T,
+    contextKind: Ast.TBinOpExpressionNodeKind = AstUtils.nodeKindFromTBinOpExpressionOperator(weakestOperator),
 ): (state: ParseState, parser: Parser, correlationId: number | undefined) => Promise<T> {
-    const kind: Ast.TBinOpExpressionNodeKind = AstUtils.nodeKindFromTBinOpExpressionOperator(weakestOperator);
     const minPrecedence: number = ConstantUtils.binOpExpressionOperatorPrecedence(weakestOperator);
 
     return async (state: ParseState, parser: Parser, correlationId: number | undefined): Promise<T> => {
         const trace: Trace = state.traceManager.entry("CombinatorialParseV2", readBinOpExpression.name, correlationId);
-        const contextId: number = ParseStateUtils.startContext(state, kind).id;
+        const contextId: number = ParseStateUtils.startContext(state, contextKind).id;
         const result: Ast.TLogicalExpression = await readBinOpExpression(state, parser, minPrecedence, trace.id);
         ParseStateUtils.deleteContext(state, contextId);
         trace.exit();
 
         if (!isResult(result)) {
-            throw new CommonError.InvariantError("Unexpected binary expression kind", { kind, actual: result.kind });
+            throw new CommonError.InvariantError("Unexpected binary expression kind", {
+                kind: contextKind,
+                actual: result.kind,
+            });
         }
 
         return result;

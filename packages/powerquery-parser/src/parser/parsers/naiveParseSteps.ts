@@ -396,15 +396,13 @@ export async function readNullCoalescingExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    // Unlike the other binary operators, ?? groups to the right.
     const nullCoalescingExpression: Ast.TNullCoalescingExpression =
-        await readLeftBasedBinOpExpression<Ast.NullCoalescingExpression>(
+        await readBalancedBinOpExpression<Ast.NullCoalescingExpression>(
             state,
             Ast.NodeKind.NullCoalescingExpression,
-            await parser.readLogicalExpression(state, parser, correlationId),
             TokenKind.NullCoalescingOperator,
             Constant.MiscConstant.NullCoalescingOperator,
-            (correlationId: number) => readNullCoalescingExpression(state, parser, correlationId),
+            (innerCorrelationId: number) => parser.readLogicalExpression(state, parser, innerCorrelationId),
             trace.id,
         );
 
@@ -535,12 +533,11 @@ export async function readLogicalExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const logicalExpression: Ast.TLogicalExpression = await readLeftAssociativeBinOpExpression<Ast.LogicalExpression>(
+    const logicalExpression: Ast.TLogicalExpression = await readBalancedBinOpExpression<Ast.LogicalExpression>(
         state,
         Ast.NodeKind.LogicalExpression,
-        await readLogicalAndExpression(state, parser, trace.id),
-        (currentTokenKind: TokenKind | undefined) =>
-            currentTokenKind === TokenKind.KeywordOr ? Constant.LogicalOperator.Or : undefined,
+        TokenKind.KeywordOr,
+        Constant.LogicalOperator.Or,
         (innerCorrelationId: number) => readLogicalAndExpression(state, parser, innerCorrelationId),
         trace.id,
     );
@@ -550,20 +547,18 @@ export async function readLogicalExpression(
     return logicalExpression;
 }
 
-async function readLogicalAndExpression(
+function readLogicalAndExpression(
     state: ParseState,
     parser: Parser,
-    correlationId: number | undefined,
+    correlationId: number,
 ): Promise<Ast.TLogicalExpression> {
-    return readLeftAssociativeBinOpExpression<Ast.LogicalExpression>(
+    return readBalancedBinOpExpression<Ast.LogicalExpression>(
         state,
         Ast.NodeKind.LogicalExpression,
-        await parser.readIsExpression(state, parser, correlationId),
-        (currentTokenKind: TokenKind | undefined) =>
-            currentTokenKind === TokenKind.KeywordAnd ? Constant.LogicalOperator.And : undefined,
+        TokenKind.KeywordAnd,
+        Constant.LogicalOperator.And,
         (innerCorrelationId: number) => parser.readIsExpression(state, parser, innerCorrelationId),
         correlationId,
-        readLogicalAndExpression.name,
     );
 }
 
@@ -3116,6 +3111,43 @@ function multiplicativeOperatorKindFrom(tokenKind: TokenKind | undefined): Const
 
         default:
             return undefined;
+    }
+}
+
+function readBalancedBinOpExpression<Node extends Ast.LogicalExpression | Ast.NullCoalescingExpression>(
+    state: ParseState,
+    nodeKind: Node["kind"],
+    tokenKind: TokenKind,
+    operator: Node["operatorConstant"]["constantKind"],
+    readOperand: (correlationId: number) => Promise<Node["left"]>,
+    correlationId: number,
+): Promise<Node["left"]> {
+    return readGroup(Infinity, correlationId);
+
+    async function readGroup(limit: number, groupCorrelationId: number): Promise<Node["left"]> {
+        const first: Node["left"] = await readOperand(groupCorrelationId);
+
+        if (limit === 1 || state.currentTokenKind !== tokenKind) {
+            return first;
+        }
+
+        // Match the engine's pairwise reduction by growing the left group in powers of two.
+        // Each right group can be as wide as the left, or shorter at the end of the chain.
+        let width: number = 1;
+
+        return readLeftAssociativeBinOpExpression<Node>(
+            state,
+            nodeKind,
+            first,
+            (current: TokenKind | undefined) => (current === tokenKind && width < limit ? operator : undefined),
+            (innerCorrelationId: number) => {
+                const rightLimit: number = width;
+                width *= 2;
+
+                return readGroup(rightLimit, innerCorrelationId);
+            },
+            groupCorrelationId,
+        );
     }
 }
 
