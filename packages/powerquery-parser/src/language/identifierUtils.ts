@@ -75,6 +75,11 @@ export function parseIdentifier(sourceSpelling: string, options: ParseIdentifier
 }
 
 function bareKind(text: string, context: IdentifierContext): BareKind | undefined {
+    // Keep incomplete references such as Table. available for editor completion.
+    if (text.startsWith(".") || (text.endsWith(".") && context !== IdentifierContext.Reference)) {
+        return undefined;
+    }
+
     if (isRegularIdentifier(text) && !KeywordUtils.isKeyword(text) && text !== "null") {
         return ParsedIdentifierKind.Regular;
     }
@@ -88,7 +93,8 @@ function bareKind(text: string, context: IdentifierContext): BareKind | undefine
 
 // The generalized shape check alone also matches padding and unlexable words (e.g. `.a` or `0x`).
 function isWritableGeneralizedIdentifier(text: string): boolean {
-    if (text.startsWith(" ") || text.endsWith(" ")) {
+    // The parser checks each word separately, so a period before a space ends an identifier.
+    if (text.startsWith(" ") || text.endsWith(" ") || text.includes(". ")) {
         return false;
     }
 
@@ -226,23 +232,22 @@ export function getIdentifierLength(
 
                 break;
 
-            // We should allow a single period as part of the identifier,
-            // but only if it's not the last character and not followed by another period.
-            // Allow an exception for when it's the last character and allowTrailingPeriod is true.
+            // A period must introduce another identifier part unless completing a name at end of input.
             case IdentifierRegexpState.RegularIdentifier: {
                 const currentChr: string | undefined = text[index];
 
                 if (currentChr === undefined) {
                     state = IdentifierRegexpState.Done;
                 } else if (currentChr === ".") {
-                    const nextChr: string | undefined = text[index + 1];
+                    matchLength = StringUtils.regexMatchLength(IdentifierPartAtPosition, text, index + 1);
 
-                    // If we have a single period we might include it as part of the identifier when:
-                    // 1. It's not the last character and not followed by another period
-                    // 2. It's the last character and allowTrailingPeriod is true
-                    if ((nextChr && nextChr !== ".") || (nextChr === undefined && allowTrailingPeriod)) {
-                        index += 1;
+                    if (matchLength !== undefined) {
+                        index += 1 + matchLength;
                     } else {
+                        if (allowTrailingPeriod && index + 1 === textLength) {
+                            index += 1;
+                        }
+
                         state = IdentifierRegexpState.Done;
                     }
                 } else {
