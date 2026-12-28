@@ -93,7 +93,8 @@ function bareKind(text: string, context: IdentifierContext): BareKind | undefine
 
 // The generalized shape check alone also matches padding and unlexable words (e.g. `.a` or `0x`).
 function isWritableGeneralizedIdentifier(text: string): boolean {
-    if (text.startsWith(" ") || text.endsWith(" ")) {
+    // The parser checks each word separately, so a period before a space ends an identifier.
+    if (text.startsWith(" ") || text.endsWith(" ") || text.includes(". ")) {
         return false;
     }
 

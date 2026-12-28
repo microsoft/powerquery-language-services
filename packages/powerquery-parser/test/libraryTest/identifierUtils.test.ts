@@ -153,7 +153,7 @@ describe("IdentifierUtils", () => {
             const settings: Settings = { ...DefaultSettings, parser, cancellationToken: NoOpCancellationToken };
             const strategy: string = parser === Parser.CombinatorialParserV2 ? "combinatorial" : "recursive";
 
-            for (const text of ["let a. = 1 in a.", "[a. = 2]", "[.5 = 2]"]) {
+            for (const text of ["let a. = 1 in a.", "[a. = 2]", "[.5 = 2]", "[Order. Total = 1]"]) {
                 it(`rejects an unquoted boundary period in ${text} (${strategy})`, async () => {
                     expect(TaskUtils.isError(await TaskUtils.tryLexParse(settings, text))).to.equal(true);
                 });
@@ -164,6 +164,15 @@ describe("IdentifierUtils", () => {
                     expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(settings, text))).to.equal(true);
                 });
             }
+
+            it(`round trips a field name with a period before a space (${strategy})`, async () => {
+                const spelling: string = IdentifierUtils.formatFieldName("Order. Total");
+                expect(spelling).to.equal('#"Order. Total"');
+
+                expect(TaskUtils.isParseStageOk(await TaskUtils.tryLexParse(settings, `[${spelling} = 1]`))).to.equal(
+                    true,
+                );
+            });
         }
 
         it("parses a generalized field name ending in a Unicode format character", async () => {
@@ -267,6 +276,9 @@ describe("IdentifierUtils", () => {
             ['#"1"', "1", "1"],
             ['#"Name 1"', "Name 1", "Name 1"],
             ['#"A.B.C"', "A.B.C", "A.B.C"],
+            ['#"Order.  Total"', "Order.  Total", '#"Order.  Total"'],
+            ['#"Order.Total"', "Order.Total", "Order.Total"],
+            ['#"Order Total"', "Order Total", "Order Total"],
             ['#"Name#(lf)"', "Name\n", '#"Name#(lf)"'],
             ['#"A#(0042)"', "AB", "AB"],
             ['#"A-B"', "A-B", '#"A-B"'],
