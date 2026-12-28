@@ -386,7 +386,7 @@ export async function readNullCoalescingExpression(
     state: ParseState,
     parser: Parser,
     correlationId: number | undefined,
-): Promise<Ast.TExpression> {
+): Promise<Ast.TNullCoalescingExpression> {
     const trace: Trace = state.traceManager.entry(
         NaiveTraceConstant.Parse,
         readNullCoalescingExpression.name,
@@ -396,15 +396,15 @@ export async function readNullCoalescingExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const nullCoalescingExpression: Ast.TExpression = await readLeftBasedBinOpExpression<Ast.NullCoalescingExpression>(
-        state,
-        Ast.NodeKind.NullCoalescingExpression,
-        await parser.readLogicalExpression(state, parser, correlationId),
-        TokenKind.NullCoalescingOperator,
-        Constant.MiscConstant.NullCoalescingOperator,
-        (correlationId: number) => parser.readLogicalExpression(state, parser, correlationId),
-        trace.id,
-    );
+    const nullCoalescingExpression: Ast.TNullCoalescingExpression =
+        await readBalancedBinOpExpression<Ast.NullCoalescingExpression>(
+            state,
+            Ast.NodeKind.NullCoalescingExpression,
+            TokenKind.NullCoalescingOperator,
+            Constant.MiscConstant.NullCoalescingOperator,
+            (innerCorrelationId: number) => parser.readLogicalExpression(state, parser, innerCorrelationId),
+            trace.id,
+        );
 
     trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
@@ -533,23 +533,33 @@ export async function readLogicalExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const logicalExpression: Ast.TLogicalExpression = await recursiveReadBinOpExpression<
-        Ast.NodeKind.LogicalExpression,
-        Ast.TLogicalExpression,
-        Constant.LogicalOperator,
-        Ast.TLogicalExpression
-    >(
+    const logicalExpression: Ast.TLogicalExpression = await readBalancedBinOpExpression<Ast.LogicalExpression>(
         state,
         Ast.NodeKind.LogicalExpression,
-        () => parser.readIsExpression(state, parser, trace.id),
-        (currentTokenKind: TokenKind | undefined) => ConstantUtils.logicalOperatorKindFrom(currentTokenKind),
-        () => parser.readIsExpression(state, parser, trace.id),
+        TokenKind.KeywordOr,
+        Constant.LogicalOperator.Or,
+        (innerCorrelationId: number) => readLogicalAndExpression(state, parser, innerCorrelationId),
         trace.id,
     );
 
     trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
     return logicalExpression;
+}
+
+function readLogicalAndExpression(
+    state: ParseState,
+    parser: Parser,
+    correlationId: number,
+): Promise<Ast.TLogicalExpression> {
+    return readBalancedBinOpExpression<Ast.LogicalExpression>(
+        state,
+        Ast.NodeKind.LogicalExpression,
+        TokenKind.KeywordAnd,
+        Constant.LogicalOperator.And,
+        (innerCorrelationId: number) => parser.readIsExpression(state, parser, innerCorrelationId),
+        correlationId,
+    );
 }
 
 // --------------------------------------------
@@ -664,19 +674,15 @@ export async function readEqualityExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const equalityExpression: Ast.TEqualityExpression = await recursiveReadBinOpExpression<
-        Ast.NodeKind.EqualityExpression,
-        Ast.TEqualityExpression,
-        Constant.EqualityOperator,
-        Ast.TEqualityExpression
-    >(
-        state,
-        Ast.NodeKind.EqualityExpression,
-        () => parser.readRelationalExpression(state, parser, trace.id),
-        (currentTokenKind: TokenKind | undefined) => ConstantUtils.equalityOperatorKindFrom(currentTokenKind),
-        () => parser.readRelationalExpression(state, parser, trace.id),
-        trace.id,
-    );
+    const equalityExpression: Ast.TEqualityExpression =
+        await readLeftAssociativeBinOpExpression<Ast.EqualityExpression>(
+            state,
+            Ast.NodeKind.EqualityExpression,
+            await parser.readRelationalExpression(state, parser, trace.id),
+            ConstantUtils.equalityOperatorKindFrom,
+            (innerCorrelationId: number) => parser.readRelationalExpression(state, parser, innerCorrelationId),
+            trace.id,
+        );
 
     trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
@@ -701,19 +707,15 @@ export async function readRelationalExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const relationalExpression: Ast.TRelationalExpression = await recursiveReadBinOpExpression<
-        Ast.NodeKind.RelationalExpression,
-        Ast.TArithmeticExpression,
-        Constant.RelationalOperator,
-        Ast.TArithmeticExpression
-    >(
-        state,
-        Ast.NodeKind.RelationalExpression,
-        () => parser.readArithmeticExpression(state, parser, trace.id),
-        (currentTokenKind: TokenKind | undefined) => ConstantUtils.relationalOperatorKindFrom(currentTokenKind),
-        () => parser.readArithmeticExpression(state, parser, trace.id),
-        trace.id,
-    );
+    const relationalExpression: Ast.TRelationalExpression =
+        await readLeftAssociativeBinOpExpression<Ast.RelationalExpression>(
+            state,
+            Ast.NodeKind.RelationalExpression,
+            await parser.readArithmeticExpression(state, parser, trace.id),
+            ConstantUtils.relationalOperatorKindFrom,
+            (innerCorrelationId: number) => parser.readArithmeticExpression(state, parser, innerCorrelationId),
+            trace.id,
+        );
 
     trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
@@ -738,23 +740,35 @@ export async function readArithmeticExpression(
 
     state.cancellationToken?.throwIfCancelled();
 
-    const arithmeticExpression: Ast.TArithmeticExpression = await recursiveReadBinOpExpression<
-        Ast.NodeKind.ArithmeticExpression,
-        Ast.TMetadataExpression,
-        Constant.ArithmeticOperator,
-        Ast.TMetadataExpression
-    >(
-        state,
-        Ast.NodeKind.ArithmeticExpression,
-        () => parser.readMetadataExpression(state, parser, trace.id),
-        (currentTokenKind: TokenKind | undefined) => ConstantUtils.arithmeticOperatorKindFrom(currentTokenKind),
-        () => parser.readMetadataExpression(state, parser, trace.id),
-        trace.id,
-    );
+    const arithmeticExpression: Ast.TArithmeticExpression =
+        await readLeftAssociativeBinOpExpression<Ast.ArithmeticExpression>(
+            state,
+            Ast.NodeKind.ArithmeticExpression,
+            await readMultiplicativeExpression(state, parser, trace.id),
+            additiveOperatorKindFrom,
+            (innerCorrelationId: number) => readMultiplicativeExpression(state, parser, innerCorrelationId),
+            trace.id,
+        );
 
     trace.exit({ [NaiveTraceConstant.TokenIndex]: state.tokenIndex });
 
     return arithmeticExpression;
+}
+
+async function readMultiplicativeExpression(
+    state: ParseState,
+    parser: Parser,
+    correlationId: number | undefined,
+): Promise<Ast.TArithmeticExpression> {
+    return readLeftAssociativeBinOpExpression<Ast.ArithmeticExpression>(
+        state,
+        Ast.NodeKind.ArithmeticExpression,
+        await parser.readMetadataExpression(state, parser, correlationId),
+        multiplicativeOperatorKindFrom,
+        (innerCorrelationId: number) => parser.readMetadataExpression(state, parser, innerCorrelationId),
+        correlationId,
+        readMultiplicativeExpression.name,
+    );
 }
 
 // --------------------------------------------------
@@ -766,8 +780,6 @@ export async function readMetadataExpression(
     parser: Parser,
     correlationId: number | undefined,
 ): Promise<Ast.TMetadataExpression> {
-    const nodeKind: Ast.NodeKind.MetadataExpression = Ast.NodeKind.MetadataExpression;
-
     const trace: Trace = state.traceManager.entry(
         NaiveTraceConstant.Parse,
         readMetadataExpression.name,
@@ -776,47 +788,23 @@ export async function readMetadataExpression(
     );
 
     state.cancellationToken?.throwIfCancelled();
-    ParseStateUtils.startContext(state, nodeKind);
 
-    const left: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, trace.id);
-
-    const metaConstant: Ast.IConstant<Constant.KeywordConstant.Meta> | undefined = readTokenKindAsConstantOrUndefined(
+    const metadataExpression: Ast.TMetadataExpression = await readLeftBasedBinOpExpression<Ast.MetadataExpression>(
         state,
+        Ast.NodeKind.MetadataExpression,
+        await parser.readUnaryExpression(state, parser, trace.id),
         TokenKind.KeywordMeta,
         Constant.KeywordConstant.Meta,
+        (correlationId: number) => parser.readUnaryExpression(state, parser, correlationId),
+        trace.id,
     );
 
-    if (metaConstant !== undefined) {
-        const operatorConstant: Ast.IConstant<Constant.KeywordConstant.Meta> = metaConstant;
-        const right: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, trace.id);
+    trace.exit({
+        [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
+        [NaiveTraceConstant.IsOperatorPresent]: metadataExpression.kind === Ast.NodeKind.MetadataExpression,
+    });
 
-        const metadataExpression: Ast.MetadataExpression = {
-            ...ParseStateUtils.assertGetContextNodeMetadata(state),
-            kind: nodeKind,
-            isLeaf: false,
-            left,
-            operatorConstant,
-            right,
-        };
-
-        ParseStateUtils.endContext(state, metadataExpression);
-
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: true,
-        });
-
-        return metadataExpression;
-    } else {
-        ParseStateUtils.deleteContext(state);
-
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: false,
-        });
-
-        return left;
-    }
+    return metadataExpression;
 }
 
 // -----------------------------------------------
@@ -3065,6 +3053,7 @@ export async function readIdentifierPairedExpression(
 interface OperatorTokenKindByLeftBaseBinOpExpressionKind {
     [Ast.NodeKind.AsExpression]: TokenKind.KeywordAs;
     [Ast.NodeKind.IsExpression]: TokenKind.KeywordIs;
+    [Ast.NodeKind.MetadataExpression]: TokenKind.KeywordMeta;
     [Ast.NodeKind.NullCoalescingExpression]: TokenKind.NullCoalescingOperator;
 }
 
@@ -3076,8 +3065,8 @@ interface OperatorTokenKindByLeftBaseBinOpExpressionKind {
 //
 // This function takes the initial left value and will continually build it up the binary expression,
 // so long as the curent token matches the operator token kind.
-export async function readLeftBasedBinOpExpression<
-    Node extends Ast.AsExpression | Ast.IsExpression | Ast.NullCoalescingExpression,
+export function readLeftBasedBinOpExpression<
+    Node extends Ast.AsExpression | Ast.IsExpression | Ast.MetadataExpression | Ast.NullCoalescingExpression,
 >(
     state: ParseState,
     nodeKind: Node["kind"],
@@ -3087,22 +3076,109 @@ export async function readLeftBasedBinOpExpression<
     readRight: (correlationId: number) => Promise<Node["right"]>,
     correlationId: number | undefined,
 ): Promise<Node | Node["left"]> {
-    const trace: Trace = state.traceManager.entry(
-        NaiveTraceConstant.Parse,
-        readLeftBasedBinOpExpression.name,
+    return readLeftAssociativeBinOpExpression<Node>(
+        state,
+        nodeKind,
+        initialLeft,
+        (tokenKind: TokenKind | undefined) => (tokenKind === operatorTokenKind ? operatorConstantKind : undefined),
+        readRight,
         correlationId,
-        { [NaiveTraceConstant.TokenIndex]: state.tokenIndex },
+        readLeftBasedBinOpExpression.name,
     );
+}
+
+function additiveOperatorKindFrom(tokenKind: TokenKind | undefined): Constant.ArithmeticOperator | undefined {
+    const operator: Constant.ArithmeticOperator | undefined = ConstantUtils.arithmeticOperatorKindFrom(tokenKind);
+
+    switch (operator) {
+        case Constant.ArithmeticOperator.Addition:
+        case Constant.ArithmeticOperator.Subtraction:
+        case Constant.ArithmeticOperator.And:
+            return operator;
+
+        default:
+            return undefined;
+    }
+}
+
+function multiplicativeOperatorKindFrom(tokenKind: TokenKind | undefined): Constant.ArithmeticOperator | undefined {
+    const operator: Constant.ArithmeticOperator | undefined = ConstantUtils.arithmeticOperatorKindFrom(tokenKind);
+
+    switch (operator) {
+        case Constant.ArithmeticOperator.Multiplication:
+        case Constant.ArithmeticOperator.Division:
+            return operator;
+
+        default:
+            return undefined;
+    }
+}
+
+function readBalancedBinOpExpression<Node extends Ast.LogicalExpression | Ast.NullCoalescingExpression>(
+    state: ParseState,
+    nodeKind: Node["kind"],
+    tokenKind: TokenKind,
+    operator: Node["operatorConstant"]["constantKind"],
+    readOperand: (correlationId: number) => Promise<Node["left"]>,
+    correlationId: number,
+): Promise<Node["left"]> {
+    return readGroup(Infinity, correlationId);
+
+    async function readGroup(limit: number, groupCorrelationId: number): Promise<Node["left"]> {
+        const first: Node["left"] = await readOperand(groupCorrelationId);
+
+        if (limit === 1 || state.currentTokenKind !== tokenKind) {
+            return first;
+        }
+
+        // Match the engine's pairwise reduction by growing the left group in powers of two.
+        // Each right group can be as wide as the left, or shorter at the end of the chain.
+        let width: number = 1;
+
+        return readLeftAssociativeBinOpExpression<Node>(
+            state,
+            nodeKind,
+            first,
+            (current: TokenKind | undefined) => (current === tokenKind && width < limit ? operator : undefined),
+            (innerCorrelationId: number) => {
+                const rightLimit: number = width;
+                width *= 2;
+
+                return readGroup(rightLimit, innerCorrelationId);
+            },
+            groupCorrelationId,
+        );
+    }
+}
+
+async function readLeftAssociativeBinOpExpression<Node extends Ast.TBinOpExpression>(
+    state: ParseState,
+    nodeKind: Node["kind"],
+    initialLeft: Node["left"],
+    operatorFrom: (tokenKind: TokenKind | undefined) => Node["operatorConstant"]["constantKind"] | undefined,
+    readRight: (correlationId: number) => Promise<Node["right"]>,
+    correlationId: number | undefined,
+    traceName: string = readLeftAssociativeBinOpExpression.name,
+): Promise<Node | Node["left"]> {
+    const trace: Trace = state.traceManager.entry(NaiveTraceConstant.Parse, traceName, correlationId, {
+        [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
+    });
 
     let left: Node | Node["left"] = initialLeft;
     let leftHeight: number | undefined;
+    let operator: Node["operatorConstant"]["constantKind"] | undefined = operatorFrom(state.currentTokenKind);
 
-    while (state.currentTokenKind === operatorTokenKind) {
+    while (operator !== undefined) {
         leftHeight ??= ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, left.id);
         state.currentContextNode = ParseStateUtils.startContextAsParent(state, nodeKind, left.id, trace.id, leftHeight);
 
         const operatorConstant: Ast.IConstant<Node["operatorConstant"]["constantKind"]> =
-            NaiveParseSteps.readTokenKindAsConstant(state, operatorTokenKind, operatorConstantKind, trace.id);
+            NaiveParseSteps.readTokenKindAsConstant(
+                state,
+                Assert.asDefined(state.currentTokenKind),
+                operator,
+                trace.id,
+            );
 
         // eslint-disable-next-line no-await-in-loop
         const right: Node["right"] = await readRight(trace.id);
@@ -3118,7 +3194,9 @@ export async function readLeftBasedBinOpExpression<
 
         ParseStateUtils.endContext(state, left);
 
-        if (state.currentTokenKind === operatorTokenKind) {
+        operator = operatorFrom(state.currentTokenKind);
+
+        if (operator !== undefined) {
             // The operator is a leaf; only the new right subtree needs to be measured.
             const rightHeight: number = ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, right.id);
 
@@ -3129,152 +3207,6 @@ export async function readLeftBasedBinOpExpression<
     trace.exit();
 
     return left;
-}
-
-// Given the string `1 + 2 + 3` the function will parse the `1 +`,
-// then pass the remainder of the string `2 + 3` into recursiveReadBinOpExpressionHelper.
-// The helper function is nearly a copy except it replaces Left and leftReader with Right and rightReader.
-//
-// The reason the code is duplicated across two functions is because I can't think of a cleaner way to do it.
-async function recursiveReadBinOpExpression<
-    Kind extends Ast.TBinOpExpressionNodeKind,
-    Left,
-    Op extends Constant.TBinOpExpressionOperator,
-    Right,
->(
-    state: ParseState,
-    nodeKind: Kind,
-    leftReader: () => Promise<Left>,
-    operatorFrom: (tokenKind: TokenKind | undefined) => Op | undefined,
-    rightReader: () => Promise<Right>,
-    correlationId: number | undefined,
-): Promise<Left | Ast.IBinOpExpression<Kind, Left, Op, Right>> {
-    const trace: Trace = state.traceManager.entry(
-        NaiveTraceConstant.Parse,
-        recursiveReadBinOpExpression.name,
-        correlationId,
-        { [NaiveTraceConstant.TokenIndex]: state.tokenIndex },
-    );
-
-    ParseStateUtils.startContext(state, nodeKind);
-    const left: Left = await leftReader();
-
-    // If no operator, return Left
-    const operator: Op | undefined = operatorFrom(state.currentTokenKind);
-
-    if (operator === undefined) {
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: false,
-        });
-
-        ParseStateUtils.deleteContext(state);
-
-        return left;
-    }
-
-    const operatorConstant: Ast.TConstant & Ast.IConstant<Op> = readTokenKindAsConstant(
-        state,
-        Assert.asDefined(state.currentTokenKind),
-        operator,
-        trace.id,
-    );
-
-    const right: Right | Ast.IBinOpExpression<Kind, Right, Op, Right> = await recursiveReadBinOpExpressionHelper<
-        Kind,
-        Op,
-        Right
-    >(state, nodeKind, operatorFrom, rightReader, trace.id);
-
-    const binOpExpression: Ast.IBinOpExpression<Kind, Left, Op, Right> = {
-        ...ParseStateUtils.assertGetContextNodeMetadata(state),
-        kind: nodeKind,
-        isLeaf: false,
-        left,
-        operatorConstant,
-        right,
-    };
-
-    ParseStateUtils.endContext(state, binOpExpression as unknown as Ast.TNode);
-
-    trace.exit({
-        [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-        [NaiveTraceConstant.IsOperatorPresent]: true,
-    });
-
-    return binOpExpression;
-}
-
-// Given the string `1 + 2 + 3` the function will recursively parse 2 Ast nodes,
-// where their TokenRange's are represented by brackets:
-// 1 + [2 + [3]]
-async function recursiveReadBinOpExpressionHelper<
-    Kind extends Ast.TBinOpExpressionNodeKind,
-    OperatorKind extends Constant.TBinOpExpressionOperator,
-    Right,
->(
-    state: ParseState,
-    nodeKind: Kind,
-    operatorFrom: (tokenKind: TokenKind | undefined) => OperatorKind | undefined,
-    rightReader: () => Promise<Right>,
-    correlationId: number | undefined,
-): Promise<Right | Ast.IBinOpExpression<Kind, Right, OperatorKind, Right>> {
-    const trace: Trace = state.traceManager.entry(
-        NaiveTraceConstant.Parse,
-        recursiveReadBinOpExpressionHelper.name,
-        correlationId,
-        { [NaiveTraceConstant.TokenIndex]: state.tokenIndex },
-    );
-
-    ParseStateUtils.startContext(state, nodeKind);
-    const rightAsLeft: Right = await rightReader();
-
-    const operator: OperatorKind | undefined = operatorFrom(state.currentTokenKind);
-
-    if (operator === undefined) {
-        ParseStateUtils.deleteContext(state);
-
-        trace.exit({
-            [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-            [NaiveTraceConstant.IsOperatorPresent]: false,
-        });
-
-        return rightAsLeft;
-    }
-
-    const operatorConstant: Ast.TConstant & Ast.IConstant<OperatorKind> = readTokenKindAsConstant(
-        state,
-        Assert.asDefined(state.currentTokenKind),
-        operator,
-        trace.id,
-    );
-
-    const right: Right | Ast.IBinOpExpression<Kind, Right, OperatorKind, Right> =
-        await recursiveReadBinOpExpressionHelper<Kind, OperatorKind, Right>(
-            state,
-            nodeKind,
-            operatorFrom,
-            rightReader,
-            trace.id,
-        );
-
-    const binOpExpression: Ast.IBinOpExpression<Kind, Right, OperatorKind, Right> = {
-        ...ParseStateUtils.assertGetContextNodeMetadata(state),
-        kind: nodeKind,
-        isLeaf: false,
-        left: rightAsLeft,
-        operatorConstant,
-        right,
-    };
-
-    ParseStateUtils.endContext(state, binOpExpression as unknown as Ast.TNode);
-
-    trace.exit({
-        [NaiveTraceConstant.TokenIndex]: state.tokenIndex,
-        [NaiveTraceConstant.IsOperatorPresent]: true,
-    });
-
-    return binOpExpression;
 }
 
 async function readCsvArray<T extends Ast.TCsvType>(

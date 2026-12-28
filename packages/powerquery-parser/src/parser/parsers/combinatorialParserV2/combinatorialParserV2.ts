@@ -1,327 +1,154 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT license.
 
-import { ArrayUtils, Assert } from "../../../common";
-import { Ast, Token } from "../../../language";
-import { CombinatorialParserV2TraceConstant, OperatorsAndOperands } from "./commonTypes";
-import { Disambiguation, DisambiguationUtils } from "../../disambiguation";
-import { Parser, ParserUtils } from "../../parser";
+import * as NaiveParseSteps from "../naiveParseSteps";
+import { Ast, AstUtils } from "../../../language/ast";
+import { Constant, ConstantUtils } from "../../../language/constant";
 import { ParseState, ParseStateUtils } from "../../parseState";
-import { combineOperatorsAndOperands } from "./combineOperatorsAndOperands";
-import { NaiveParseSteps } from "..";
-import { ParseContext } from "../..";
-import { readOperatorsAndOperands } from "./readOperatorsAndOperands";
+import { CommonError } from "../../../common";
+import { Parser } from "../../parser";
+import { readUnaryExpression } from "../combinatorialParseSteps";
+import { RecursiveDescentParser } from "../recursiveDescentParser";
+import { Token } from "../../../language";
 import { Trace } from "../../../common/trace";
 
-// An optimized parser, with two key changes:
-//  1. readUnaryExpression looks at the current token and dispatches to the appropriate read function.
-//  2. Binary expressions are read using a 2 phase process:
-//      a. read all operators and operands before creating any binary expressions
-//          - this should leave us with N operators and N+1 operands (where N >= 0)
-//      b. create binary operation expressions by combining operators and operands by their precedence
-//          - this reduces the list of operators and operands by 1 each time
-//          - we should end up with 1 operand and 0 operators
 export const CombinatorialParserV2: Parser = {
-    applyState: ParseStateUtils.applyState,
-    copyState: ParseStateUtils.copyState,
-    checkpoint: ParserUtils.checkpoint,
-    restoreCheckpoint: ParserUtils.restoreCheckpoint,
-
-    readIdentifier: NaiveParseSteps.readIdentifier,
-    readGeneralizedIdentifier: NaiveParseSteps.readGeneralizedIdentifier,
-    readKeyword: NaiveParseSteps.readKeyword,
-
-    readSectionDocument: NaiveParseSteps.readSectionDocument,
-    readSectionMembers: NaiveParseSteps.readSectionMembers,
-    readSectionMember: NaiveParseSteps.readSectionMember,
-
-    readNullCoalescingExpression: NaiveParseSteps.readNullCoalescingExpression,
-    readExpression: NaiveParseSteps.readExpression,
-
-    readLogicalExpression: (state: ParseState, parser: Parser, correlationId: number | undefined) =>
-        readBinOpExpression(
-            state,
-            parser,
-            Ast.NodeKind.LogicalExpression,
-            correlationId,
-        ) as Promise<Ast.TLogicalExpression>,
-
-    readIsExpression: NaiveParseSteps.readIsExpression,
-    readNullablePrimitiveType: NaiveParseSteps.readNullablePrimitiveType,
-
-    readAsExpression: NaiveParseSteps.readAsExpression,
-
-    readEqualityExpression: (state: ParseState, parser: Parser, correlationId: number | undefined) =>
-        readBinOpExpression(
-            state,
-            parser,
-            Ast.NodeKind.EqualityExpression,
-            correlationId,
-        ) as Promise<Ast.TEqualityExpression>,
-
-    readRelationalExpression: (state: ParseState, parser: Parser, correlationId: number | undefined) =>
-        readBinOpExpression(
-            state,
-            parser,
-            Ast.NodeKind.RelationalExpression,
-            correlationId,
-        ) as Promise<Ast.TRelationalExpression>,
-
-    readArithmeticExpression: (state: ParseState, parser: Parser, correlationId: number | undefined) =>
-        readBinOpExpression(
-            state,
-            parser,
-            Ast.NodeKind.ArithmeticExpression,
-            correlationId,
-        ) as Promise<Ast.TArithmeticExpression>,
-
-    readMetadataExpression: (state: ParseState, parser: Parser, correlationId: number | undefined) =>
-        readBinOpExpression(
-            state,
-            parser,
-            Ast.NodeKind.MetadataExpression,
-            correlationId,
-        ) as Promise<Ast.TMetadataExpression>,
-
+    ...RecursiveDescentParser,
     readUnaryExpression,
-
-    readPrimaryExpression: NaiveParseSteps.readPrimaryExpression,
-    readRecursivePrimaryExpression: NaiveParseSteps.readRecursivePrimaryExpression,
-
-    readLiteralExpression: NaiveParseSteps.readLiteralExpression,
-
-    readIdentifierExpression: NaiveParseSteps.readIdentifierExpression,
-
-    readParenthesizedExpression: NaiveParseSteps.readParenthesizedExpression,
-
-    readNotImplementedExpression: NaiveParseSteps.readNotImplementedExpression,
-
-    readInvokeExpression: NaiveParseSteps.readInvokeExpression,
-
-    readListExpression: NaiveParseSteps.readListExpression,
-    readListItem: NaiveParseSteps.readListItem,
-
-    readRecordExpression: NaiveParseSteps.readRecordExpression,
-
-    readItemAccessExpression: NaiveParseSteps.readItemAccessExpression,
-
-    readFieldSelection: NaiveParseSteps.readFieldSelection,
-    readFieldProjection: NaiveParseSteps.readFieldProjection,
-    readFieldSelector: NaiveParseSteps.readFieldSelector,
-
-    readFunctionExpression: NaiveParseSteps.readFunctionExpression,
-    readParameterList: NaiveParseSteps.readParameterList,
-    readAsType: NaiveParseSteps.readAsType,
-
-    readEachExpression: NaiveParseSteps.readEachExpression,
-
-    readLetExpression: NaiveParseSteps.readLetExpression,
-
-    readIfExpression: NaiveParseSteps.readIfExpression,
-
-    readTypeExpression: NaiveParseSteps.readTypeExpression,
-    readType: NaiveParseSteps.readType,
-    readPrimaryType: NaiveParseSteps.readPrimaryType,
-    readRecordType: NaiveParseSteps.readRecordType,
-    readTableType: NaiveParseSteps.readTableType,
-    readFieldSpecificationList: NaiveParseSteps.readFieldSpecificationList,
-    readListType: NaiveParseSteps.readListType,
-    readFunctionType: NaiveParseSteps.readFunctionType,
-    readParameterSpecificationList: NaiveParseSteps.readParameterSpecificationList,
-    readNullableType: NaiveParseSteps.readNullableType,
-
-    readErrorRaisingExpression: NaiveParseSteps.readErrorRaisingExpression,
-
-    readErrorHandlingExpression: NaiveParseSteps.readErrorHandlingExpression,
-
-    readRecordLiteral: NaiveParseSteps.readRecordLiteral,
-    readFieldNamePairedAnyLiterals: NaiveParseSteps.readFieldNamePairedAnyLiterals,
-    readListLiteral: NaiveParseSteps.readListLiteral,
-    readAnyLiteral: NaiveParseSteps.readAnyLiteral,
-    readPrimitiveType: NaiveParseSteps.readPrimitiveType,
-
-    readIdentifierPairedExpressions: NaiveParseSteps.readIdentifierPairedExpressions,
-    readIdentifierPairedExpression: NaiveParseSteps.readIdentifierPairedExpression,
-    readGeneralizedIdentifierPairedExpressions: NaiveParseSteps.readGeneralizedIdentifierPairedExpressions,
-    readGeneralizedIdentifierPairedExpression: NaiveParseSteps.readGeneralizedIdentifierPairedExpression,
+    // Keep incomplete logical operands transparent to type inspection until an actual `is` is read.
+    readIsExpression: createExpressionReader(
+        Constant.KeywordConstant.Is,
+        AstUtils.isTIsExpression,
+        Ast.NodeKind.LogicalExpression,
+    ),
+    readAsExpression: createExpressionReader(Constant.KeywordConstant.As, AstUtils.isTAsExpression),
+    readEqualityExpression: createExpressionReader(Constant.EqualityOperator.EqualTo, AstUtils.isTEqualityExpression),
+    readRelationalExpression: createExpressionReader(
+        Constant.RelationalOperator.LessThan,
+        AstUtils.isTRelationalExpression,
+    ),
+    readArithmeticExpression: createExpressionReader(
+        Constant.ArithmeticOperator.Addition,
+        AstUtils.isTArithmeticExpression,
+    ),
+    readMetadataExpression: createExpressionReader(Constant.KeywordConstant.Meta, AstUtils.isTMetadataExpression),
 };
 
-// First, read all of the operators and operands.
-// Second, continually combine them until we have a single Ast node.
+function createExpressionReader<T extends Ast.TLogicalExpression>(
+    weakestOperator: Constant.TBinOpExpressionOperator,
+    isResult: (node: Ast.TNode) => node is T,
+    contextKind: Ast.TBinOpExpressionNodeKind = AstUtils.nodeKindFromTBinOpExpressionOperator(weakestOperator),
+): (state: ParseState, parser: Parser, correlationId: number | undefined) => Promise<T> {
+    const minPrecedence: number = ConstantUtils.binOpExpressionOperatorPrecedence(weakestOperator);
+
+    return async (state: ParseState, parser: Parser, correlationId: number | undefined): Promise<T> => {
+        const trace: Trace = state.traceManager.entry("CombinatorialParseV2", readBinOpExpression.name, correlationId);
+        const contextId: number = ParseStateUtils.startContext(state, contextKind).id;
+        const result: Ast.TLogicalExpression = await readBinOpExpression(state, parser, minPrecedence, trace.id);
+        ParseStateUtils.deleteContext(state, contextId);
+        trace.exit();
+
+        if (!isResult(result)) {
+            throw new CommonError.InvariantError("Unexpected binary expression kind", {
+                kind: contextKind,
+                actual: result.kind,
+            });
+        }
+
+        return result;
+    };
+}
+
 async function readBinOpExpression(
     state: ParseState,
     parser: Parser,
-    nodeKind: Ast.NodeKind,
-    correlationId: number | undefined,
-): Promise<Ast.TNode> {
-    const trace: Trace = state.traceManager.entry(
-        CombinatorialParserV2TraceConstant.CombinatorialParseV2,
-        readBinOpExpression.name,
-        correlationId,
+    minPrecedence: number,
+    correlationId: number,
+): Promise<Ast.TLogicalExpression> {
+    const first: Ast.TUnaryExpression = await parser.readUnaryExpression(state, parser, correlationId);
+
+    return readTail(first, Infinity, () =>
+        ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, first.id),
     );
 
-    const placeholderContextNode: ParseContext.TNode = ParseStateUtils.startContext(state, nodeKind);
-    const placeholderContextNodeId: number = placeholderContextNode.id;
-    const operatorsAndOperands: OperatorsAndOperands = await readOperatorsAndOperands(state, parser, trace.id);
+    async function readTail(
+        left: Ast.TLogicalExpression,
+        maxPrecedence: number,
+        getLeftHeight: () => number,
+    ): Promise<Ast.TLogicalExpression> {
+        const tokenKind: Token.TokenKind | undefined = state.currentTokenKind;
 
-    let result: Ast.TNode;
+        const operator: Constant.TBinOpExpressionOperator | undefined =
+            ConstantUtils.binOpExpressionOperatorKindFrom(tokenKind);
 
-    if (operatorsAndOperands.operands.length === 1) {
-        result = ArrayUtils.assertGet(operatorsAndOperands.operands, 0);
-    } else {
-        result = combineOperatorsAndOperands(state, parser, placeholderContextNodeId, operatorsAndOperands, trace.id);
+        if (tokenKind === undefined || operator === undefined) {
+            return left;
+        }
+
+        const precedence: number = ConstantUtils.binOpExpressionOperatorPrecedence(operator);
+
+        // Tighter operators must bind inside the right operand, never after a type such as `1 as number`.
+        if (precedence < minPrecedence || precedence > maxPrecedence) {
+            return left;
+        }
+
+        state.cancellationToken?.throwIfCancelled();
+
+        const kind: Ast.TBinOpExpressionNodeKind = AstUtils.nodeKindFromTBinOpExpressionOperator(operator);
+        const leftHeight: number = getLeftHeight();
+
+        state.currentContextNode = ParseStateUtils.startContextAsParent(
+            state,
+            kind,
+            left.id,
+            correlationId,
+            leftHeight,
+        );
+
+        const operatorConstant: Ast.TBinOpExpressionConstant = NaiveParseSteps.readTokenKindAsConstant(
+            state,
+            tokenKind,
+            operator,
+            correlationId,
+        );
+
+        const right: Ast.TLogicalExpression | Ast.TNullablePrimitiveType = await readRight(kind, precedence);
+
+        const expression: Ast.TLogicalExpression = {
+            ...ParseStateUtils.assertGetContextNodeMetadata(state),
+            kind,
+            isLeaf: false,
+            left,
+            operatorConstant,
+            right,
+        } as Ast.TLogicalExpression;
+
+        ParseStateUtils.endContext(state, expression);
+
+        return readTail(expression, precedence, () => combinedHeight(leftHeight, right.id));
     }
 
-    ParseStateUtils.deleteContext(state, placeholderContextNode.id);
+    function combinedHeight(leftHeight: number, rightId: number): number {
+        // Only measure the new subtree, not the growing left spine.
+        const rightHeight: number = ParseStateUtils.subtreeHeight(state.contextState.nodeIdMapCollection, rightId);
 
-    trace.exit();
-
-    return result;
-}
-
-// If we look at the current token we might deterministically know what we'll end up trying to parse downstream.
-// Eg. if we encounter a left brace, `{`, the only valid construct from this point is a list expression.
-// In comparison to the naive parser we would travel down the following steps to reach the same outcome:
-//  - readUnaryExpression
-//  - readTypeExpression
-//  - readPrimaryExpression
-//  - readListExpression
-async function readUnaryExpression(
-    state: ParseState,
-    parser: Parser,
-    correlationId: number | undefined,
-): Promise<Ast.TUnaryExpression> {
-    const trace: Trace = state.traceManager.entry(
-        CombinatorialParserV2TraceConstant.CombinatorialParseV2,
-        readUnaryExpression.name,
-        correlationId,
-    );
-
-    state.cancellationToken?.throwIfCancelled();
-
-    let primaryExpression: Ast.TPrimaryExpression | undefined;
-
-    switch (state.currentTokenKind) {
-        // PrimaryExpression
-        case Token.TokenKind.AtSign:
-        case Token.TokenKind.Identifier:
-            primaryExpression = NaiveParseSteps.readIdentifierExpression(state, parser, trace.id);
-            break;
-
-        case Token.TokenKind.LeftParenthesis:
-            primaryExpression = await NaiveParseSteps.readParenthesizedExpression(state, parser, trace.id);
-            break;
-
-        case Token.TokenKind.LeftBracket:
-            primaryExpression = await DisambiguationUtils.readAmbiguousBracket(
-                state,
-                parser,
-                [
-                    Disambiguation.BracketDisambiguation.RecordExpression,
-                    Disambiguation.BracketDisambiguation.FieldSelection,
-                    Disambiguation.BracketDisambiguation.FieldProjection,
-                ],
-                trace.id,
-            );
-
-            break;
-
-        case Token.TokenKind.LeftBrace:
-            primaryExpression = await NaiveParseSteps.readListExpression(state, parser, trace.id);
-            break;
-
-        case Token.TokenKind.Ellipsis:
-            primaryExpression = NaiveParseSteps.readNotImplementedExpression(state, parser, trace.id);
-            break;
-
-        // LiteralExpression
-        case Token.TokenKind.HexLiteral:
-        case Token.TokenKind.KeywordFalse:
-        case Token.TokenKind.KeywordTrue:
-        case Token.TokenKind.NumericLiteral:
-        case Token.TokenKind.NullLiteral:
-        case Token.TokenKind.TextLiteral:
-            trace.exit();
-
-            return NaiveParseSteps.readLiteralExpression(state, parser, trace.id);
-
-        // TypeExpression
-        case Token.TokenKind.KeywordType:
-            trace.exit();
-
-            return NaiveParseSteps.readTypeExpression(state, parser, trace.id);
-
-        case Token.TokenKind.KeywordHashSections:
-        case Token.TokenKind.KeywordHashShared:
-        case Token.TokenKind.KeywordHashBinary:
-        case Token.TokenKind.KeywordHashDate:
-        case Token.TokenKind.KeywordHashDateTime:
-        case Token.TokenKind.KeywordHashDateTimeZone:
-        case Token.TokenKind.KeywordHashDuration:
-        case Token.TokenKind.KeywordHashTable:
-        case Token.TokenKind.KeywordHashTime:
-            primaryExpression = parser.readKeyword(state, parser, trace.id);
-            break;
-
-        // Let NaiveParseSteps throw an error.
-        case Token.TokenKind.Ampersand:
-        case Token.TokenKind.Asterisk:
-        case Token.TokenKind.Bang:
-        case Token.TokenKind.Comma:
-        case Token.TokenKind.Division:
-        case Token.TokenKind.DotDot:
-        case Token.TokenKind.Equal:
-        case Token.TokenKind.FatArrow:
-        case Token.TokenKind.GreaterThan:
-        case Token.TokenKind.GreaterThanEqualTo:
-        case Token.TokenKind.KeywordAnd:
-        case Token.TokenKind.KeywordAs:
-        case Token.TokenKind.KeywordEach:
-        case Token.TokenKind.KeywordElse:
-        case Token.TokenKind.KeywordError:
-        case Token.TokenKind.KeywordHashInfinity:
-        case Token.TokenKind.KeywordHashNan:
-        case Token.TokenKind.KeywordIf:
-        case Token.TokenKind.KeywordIn:
-        case Token.TokenKind.KeywordIs:
-        case Token.TokenKind.KeywordLet:
-        case Token.TokenKind.KeywordMeta:
-        case Token.TokenKind.KeywordNot:
-        case Token.TokenKind.KeywordOr:
-        case Token.TokenKind.KeywordOtherwise:
-        case Token.TokenKind.KeywordSection:
-        case Token.TokenKind.KeywordShared:
-        case Token.TokenKind.KeywordThen:
-        case Token.TokenKind.KeywordTry:
-        case Token.TokenKind.LessThan:
-        case Token.TokenKind.LessThanEqualTo:
-        case Token.TokenKind.Minus:
-        case Token.TokenKind.NotEqual:
-        case Token.TokenKind.NullCoalescingOperator:
-        case Token.TokenKind.Plus:
-        case Token.TokenKind.QuestionMark:
-        case Token.TokenKind.RightBrace:
-        case Token.TokenKind.RightBracket:
-        case Token.TokenKind.RightParenthesis:
-        case Token.TokenKind.Semicolon:
-        case undefined:
-            trace.exit();
-
-            return NaiveParseSteps.readUnaryExpression(state, parser, trace.id);
-
-        default:
-            throw Assert.isNever(state.currentTokenKind);
+        return 1 + Math.max(leftHeight, rightHeight);
     }
 
-    let result: Ast.TUnaryExpression;
+    function readRight(
+        kind: Ast.TBinOpExpressionNodeKind,
+        precedence: number,
+    ): Promise<Ast.TLogicalExpression | Ast.TNullablePrimitiveType> {
+        switch (kind) {
+            case Ast.NodeKind.AsExpression:
+            case Ast.NodeKind.IsExpression:
+                return parser.readNullablePrimitiveType(state, parser, correlationId);
 
-    if (ParseStateUtils.isRecursivePrimaryExpressionNext(state, state.tokenIndex)) {
-        result = await parser.readRecursivePrimaryExpression(state, parser, primaryExpression, trace.id);
-    } else {
-        result = primaryExpression;
+            case Ast.NodeKind.MetadataExpression:
+                return parser.readUnaryExpression(state, parser, correlationId);
+
+            default:
+                return readBinOpExpression(state, parser, precedence + 1, correlationId);
+        }
     }
-
-    trace.exit();
-
-    return result;
 }

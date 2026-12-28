@@ -8,7 +8,7 @@ import { Result } from "../../common";
 
 export type TAmbiguousBracketNode = Ast.FieldProjection | Ast.FieldSelector | Ast.RecordExpression;
 
-export type TAmbiguousParenthesisNode = Ast.FunctionExpression | Ast.ParenthesizedExpression | Ast.TLogicalExpression;
+export type TAmbiguousParenthesisNode = Ast.FunctionExpression | Ast.TNullCoalescingExpression;
 
 export enum DismabiguationBehavior {
     Strict = "Strict",

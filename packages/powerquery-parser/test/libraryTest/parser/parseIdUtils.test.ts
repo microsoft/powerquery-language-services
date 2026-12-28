@@ -261,19 +261,19 @@ describe("idUtils", () => {
         const text: string = `1 + 2`;
 
         const expected: AbridgedNodeIdMapCollection = {
-            astIds: [2, 4, 5, 6],
-            childIdsById: [[6, [2, 4, 5]]],
+            astIds: [2, 3, 4, 5],
+            childIdsById: [[3, [2, 4, 5]]],
             contextIds: [],
             idsByNodeKind: [
-                [Language.Ast.NodeKind.ArithmeticExpression, [6]],
+                [Language.Ast.NodeKind.ArithmeticExpression, [3]],
                 [Language.Ast.NodeKind.Constant, [4]],
                 [Language.Ast.NodeKind.LiteralExpression, [2, 5]],
             ],
             leafIds: [2, 4, 5],
             parentIdById: [
-                [2, 6],
-                [4, 6],
-                [5, 6],
+                [2, 3],
+                [4, 3],
+                [5, 3],
             ],
         };
 

@@ -314,7 +314,7 @@ export type TMetadataExpression = MetadataExpression | TUnaryExpression;
 
 export type MetadataExpression = IBinOpExpression<
     NodeKind.MetadataExpression,
-    TUnaryExpression,
+    TMetadataExpression,
     Constant.KeywordConstant.Meta,
     TUnaryExpression
 >;
@@ -842,9 +842,9 @@ export type TNullCoalescingExpression = NullCoalescingExpression | TLogicalExpre
 
 export type NullCoalescingExpression = IBinOpExpression<
     NodeKind.NullCoalescingExpression,
-    TLogicalExpression,
+    TNullCoalescingExpression,
     Constant.MiscConstant.NullCoalescingOperator,
-    TLogicalExpression
+    TNullCoalescingExpression
 >;
 
 // ----------------------------------------
