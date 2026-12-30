@@ -34,6 +34,7 @@
   "tokenKind_comma": "komma <','>",
   "tokenKind_division": "divisionsoperator <'/'>",
   "tokenKind_dotDot": "punkt punkt <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "ellips <'...'>",
   "tokenKind_equal": "likhetsoperator <'='>",
   "tokenKind_fatArrow": "går till ('=>')",

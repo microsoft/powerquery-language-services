@@ -34,6 +34,7 @@
   "tokenKind_comma": "เครื่องหมายจุลภาค <','>",
   "tokenKind_division": "ตัวดำเนินการหาร <'/'>",
   "tokenKind_dotDot": "จุดจุด <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "จุดไข่ปลา <'...'>",
   "tokenKind_equal": "ตัวดำเนินการเท่ากับ <'='>",
   "tokenKind_fatArrow": "ไปที่ ('=>')",

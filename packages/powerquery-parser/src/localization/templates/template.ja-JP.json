@@ -34,6 +34,7 @@
   "tokenKind_comma": "コンマ <','>",
   "tokenKind_division": "除算演算子 <'/'>",
   "tokenKind_dotDot": "2 つのドット <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "省略記号 <'...'>",
   "tokenKind_equal": "等号演算子 <'='>",
   "tokenKind_fatArrow": "右向き矢印 ('=>')",

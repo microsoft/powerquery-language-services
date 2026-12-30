@@ -34,6 +34,7 @@
   "tokenKind_comma": "komats <','>",
   "tokenKind_division": "dalīšanas operators <'/'>",
   "tokenKind_dotDot": "divi punkti <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "daudzpunkte <'...'>",
   "tokenKind_equal": "vienādības operators <'='>",
   "tokenKind_fatArrow": "dodas uz ('=>')",

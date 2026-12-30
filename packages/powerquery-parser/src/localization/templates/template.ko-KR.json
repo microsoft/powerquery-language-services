@@ -34,6 +34,7 @@
   "tokenKind_comma": "쉼표 <','>",
   "tokenKind_division": "나누기 연산자 <'/'>",
   "tokenKind_dotDot": "점점 <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "줄임표 <'...'>",
   "tokenKind_equal": "같음 연산자 <'='>",
   "tokenKind_fatArrow": "이동('=>')",

@@ -455,6 +455,7 @@ export async function readExpression(
         case TokenKind.Bang:
         case TokenKind.Comma:
         case TokenKind.Division:
+        case TokenKind.Dot:
         case TokenKind.DotDot:
         case TokenKind.Ellipsis:
         case TokenKind.Equal:
@@ -957,6 +958,7 @@ export async function readPrimaryExpression(
             case TokenKind.Bang:
             case TokenKind.Comma:
             case TokenKind.Division:
+            case TokenKind.Dot:
             case TokenKind.DotDot:
             case TokenKind.Equal:
             case TokenKind.FatArrow:

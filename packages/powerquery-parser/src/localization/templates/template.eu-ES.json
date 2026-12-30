@@ -34,6 +34,7 @@
   "tokenKind_comma": "koma (<','>)",
   "tokenKind_division": "zatiketaren eragilea (<'/'>)",
   "tokenKind_dotDot": "bi puntu bata bestearen jarraian (<'..'>)",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "elipsia (<'...'>)",
   "tokenKind_equal": "berdinketaren eragilea (<'='>)",
   "tokenKind_fatArrow": "hona doa ('=>')",

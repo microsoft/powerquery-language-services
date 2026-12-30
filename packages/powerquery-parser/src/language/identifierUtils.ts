@@ -92,8 +92,29 @@ function isWritableGeneralizedIdentifier(text: string): boolean {
         return false;
     }
 
-    return text.split(/ +/).every((word: string) => {
+    const words: ReadonlyArray<string> = text.split(/ +/);
+
+    // A generalized identifier cannot start or end with a period token.
+    if (words[0] === undefined || words[0].startsWith(".") || words[words.length - 1] === ".") {
+        return false;
+    }
+
+    return words.every((word: string, wordIndex: number) => {
+        // A lone period between words is a separator, such as `a . b`.
+        if (word === ".") {
+            return wordIndex > 0 && wordIndex < words.length - 1;
+        }
+
         let index: number = 0;
+
+        // A word may continue the dotted sequence from the word before it, such as `a .b` or `a . b`.
+        if (word.startsWith(".")) {
+            if (wordIndex === 0) {
+                return false;
+            }
+
+            index = 1;
+        }
 
         while (index < word.length) {
             const identifierLength: number | undefined = getIdentifierLength(word, index, {

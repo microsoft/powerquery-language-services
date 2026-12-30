@@ -34,6 +34,7 @@
   "tokenKind_comma": "zarez <','>",
   "tokenKind_division": "operator deljenja <'/'>",
   "tokenKind_dotDot": "tačka tačka <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "tri tačke <'...'>",
   "tokenKind_equal": "operator jednakosti <'='>",
   "tokenKind_fatArrow": "prelazi u ('=>')",

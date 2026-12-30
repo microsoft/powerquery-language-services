@@ -34,6 +34,7 @@
   "tokenKind_comma": "kablelis <','>",
   "tokenKind_division": "skaidymo ženklas <'/'>",
   "tokenKind_dotDot": "taškas taškas <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "daugtaškis <'...'>",
   "tokenKind_equal": "lygybės ženklas <'='>",
   "tokenKind_fatArrow": "pereinama į ('=>')",

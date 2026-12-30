@@ -34,6 +34,7 @@
   "tokenKind_comma": "зарез <','>",
   "tokenKind_division": "оператор дељења <'/'>",
   "tokenKind_dotDot": "тачка тачка <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "три тачке <'...'>",
   "tokenKind_equal": "оператор једнакости <'='>",
   "tokenKind_fatArrow": "прелази у ('=>')",

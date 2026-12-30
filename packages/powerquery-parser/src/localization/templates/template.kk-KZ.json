@@ -34,6 +34,7 @@
   "tokenKind_comma": "үтір <','>",
   "tokenKind_division": "бөлу операторы <'/'>",
   "tokenKind_dotDot": "нүте нүкте <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "көп нүкте <'...'>",
   "tokenKind_equal": "тең операторы <'='>",
   "tokenKind_fatArrow": "өту ('=>')",

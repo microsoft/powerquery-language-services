@@ -162,6 +162,19 @@ type
         assertGetSnapshotAbridgedTokens(text, expected, false);
     });
 
+    it(`Dot`, () => {
+        // A single period is a Dot token so generalized identifiers can have spaces around their periods.
+        const text: string = `a . b`;
+
+        const expected: ReadonlyArray<[Language.Token.TokenKind, string]> = [
+            [Language.Token.TokenKind.Identifier, `a`],
+            [Language.Token.TokenKind.Dot, `.`],
+            [Language.Token.TokenKind.Identifier, `b`],
+        ];
+
+        assertGetSnapshotAbridgedTokens(text, expected, true);
+    });
+
     it(`operator-or-punctuation`, () => {
         const text: string = `
 ,

@@ -149,7 +149,7 @@ describe("Lexer.Error", () => {
         });
     }
 
-    for (const text of ["#", "#unknown", "#if", "#null", "#datex", "#date.", "#0", "#\n", ".x"]) {
+    for (const text of ["#", "#unknown", "#if", "#null", "#datex", "#date.", "#0", "#\n"]) {
         it(`reports an unexpected read for ${JSON.stringify(text)}`, () => {
             expect(assertGetLexError(text)).to.be.instanceOf(Lexer.LexError.UnexpectedReadError);
         });

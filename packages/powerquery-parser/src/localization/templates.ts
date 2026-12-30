@@ -170,6 +170,7 @@ export interface ILocalizationTemplates {
     readonly tokenKind_bang: string;
     readonly tokenKind_comma: string;
     readonly tokenKind_division: string;
+    readonly tokenKind_dot: string;
     readonly tokenKind_dotDot: string;
     readonly tokenKind_ellipsis: string;
     readonly tokenKind_equal: string;

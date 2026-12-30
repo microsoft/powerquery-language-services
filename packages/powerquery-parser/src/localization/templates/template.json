@@ -69,6 +69,8 @@
     "_tokenKind_division.comment": "The localized representation of a tokenKind enum. Expected to be user facing. {Locked=\"<'/'>\"}",
     "tokenKind_dotDot": "dot dot <'..'>",
     "_tokenKind_dotDot.comment": "The localized representation of a tokenKind enum. Expected to be user facing. {Locked=\"<'..'>\"}",
+    "tokenKind_dot": "dot <'.'>",
+    "_tokenKind_dot.comment": "The localized representation of a tokenKind enum. Expected to be user facing. {Locked=\"<'.'>\"}",
     "tokenKind_ellipsis": "ellipsis <'...'>",
     "_tokenKind_ellipsis.comment": "The localized representation of a tokenKind enum. Expected to be user facing. {Locked=\"<'...'>\"}",
     "tokenKind_equal": "equal operator <'='>",

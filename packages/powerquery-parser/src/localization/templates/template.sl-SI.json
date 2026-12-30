@@ -34,6 +34,7 @@
   "tokenKind_comma": "vejica <','>",
   "tokenKind_division": "operator za deljenje <'/'>",
   "tokenKind_dotDot": "pika pika <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "tri pike <'...'>",
   "tokenKind_equal": "operator za enako <'='>",
   "tokenKind_fatArrow": "puščica naprej ('=>')",

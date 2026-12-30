@@ -305,6 +305,7 @@ function nextOperatorAndOperandRead(tokenKind: Token.TokenKind): NextOperatorAnd
         case Token.TokenKind.AtSign:
         case Token.TokenKind.Bang:
         case Token.TokenKind.Comma:
+        case Token.TokenKind.Dot:
         case Token.TokenKind.DotDot:
         case Token.TokenKind.Ellipsis:
         case Token.TokenKind.FatArrow:
