@@ -34,6 +34,7 @@
   "tokenKind_comma": "čiarka <','>",
   "tokenKind_division": "operátor delenia <'/'>",
   "tokenKind_dotDot": "dve bodky <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "tri bodky <'...'>",
   "tokenKind_equal": "operátor rovnosti <'='>",
   "tokenKind_fatArrow": "priradenie ('=>')",

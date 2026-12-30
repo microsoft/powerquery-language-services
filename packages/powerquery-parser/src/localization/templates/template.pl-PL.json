@@ -34,6 +34,7 @@
   "tokenKind_comma": "przecinek <','>",
   "tokenKind_division": "operator dzielenia <'/'>",
   "tokenKind_dotDot": "dwie kropki <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "wielokropek <'...'>",
   "tokenKind_equal": "operator równości <'='>",
   "tokenKind_fatArrow": "operator przechodzenia ('=>')",

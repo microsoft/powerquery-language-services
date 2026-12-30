@@ -34,6 +34,7 @@
   "tokenKind_comma": "vessző <','>",
   "tokenKind_division": "osztásjel <'/'>",
   "tokenKind_dotDot": "két pont <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "három pont <'...'>",
   "tokenKind_equal": "egyenlőségjel <'='>",
   "tokenKind_fatArrow": "ugrás ('=>')",

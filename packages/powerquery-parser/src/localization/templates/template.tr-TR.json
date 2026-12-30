@@ -34,6 +34,7 @@
   "tokenKind_comma": "virgül <','>",
   "tokenKind_division": "bölme işleci <'/'>",
   "tokenKind_dotDot": "iki nokta <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "üç nokta <'...'>",
   "tokenKind_equal": "eşittir işleci <'='>",
   "tokenKind_fatArrow": "öğeye gider ('=>')",

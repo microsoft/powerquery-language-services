@@ -34,6 +34,7 @@
   "tokenKind_comma": "запетая <','>",
   "tokenKind_division": "оператор за деление <'/'>",
   "tokenKind_dotDot": "две точки <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "многоточие <'...'>",
   "tokenKind_equal": "оператор за равенство <'='>",
   "tokenKind_fatArrow": "отива към ('=>')",

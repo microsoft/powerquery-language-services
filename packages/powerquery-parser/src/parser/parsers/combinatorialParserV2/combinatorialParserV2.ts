@@ -269,6 +269,7 @@ async function readUnaryExpression(
         case Token.TokenKind.Bang:
         case Token.TokenKind.Comma:
         case Token.TokenKind.Division:
+        case Token.TokenKind.Dot:
         case Token.TokenKind.DotDot:
         case Token.TokenKind.Equal:
         case Token.TokenKind.FatArrow:

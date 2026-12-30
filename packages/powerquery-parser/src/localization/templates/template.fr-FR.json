@@ -34,6 +34,7 @@
   "tokenKind_comma": "virgule <','>",
   "tokenKind_division": "opérateur de division <'/'>",
   "tokenKind_dotDot": "point point <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "point de suspension <'...'>",
   "tokenKind_equal": "opérateur d'égalité <'='>",
   "tokenKind_fatArrow": "flèche droite ('=>')",

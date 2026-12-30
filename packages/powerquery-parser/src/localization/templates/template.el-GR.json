@@ -34,6 +34,7 @@
   "tokenKind_comma": "κόμμα <','>",
   "tokenKind_division": "τελεστής διαίρεσης <'/'>",
   "tokenKind_dotDot": "τελεία τελεία <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "αποσιωπητικά <'...'>",
   "tokenKind_equal": "τελεστής \"ισούται\" <'='>",
   "tokenKind_fatArrow": "πηγαίνει προς ('=>')",

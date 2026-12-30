@@ -34,6 +34,7 @@
   "tokenKind_comma": "кома <','>",
   "tokenKind_division": "оператор ділення <'/'>",
   "tokenKind_dotDot": "дві крапки <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "три крапки <'...'>",
   "tokenKind_equal": "оператор \"дорівнює\" <'='>",
   "tokenKind_fatArrow": "перехід до ('=>')",

@@ -34,6 +34,7 @@
   "tokenKind_comma": "dấu phẩy <','>",
   "tokenKind_division": "toán tử chia <'/'>",
   "tokenKind_dotDot": "chấm chấm <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "dấu chấm lửng <'...'>",
   "tokenKind_equal": "toán tử bằng <'='>",
   "tokenKind_fatArrow": "đi tới ('=>')",

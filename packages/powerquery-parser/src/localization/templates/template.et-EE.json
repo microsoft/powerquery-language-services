@@ -34,6 +34,7 @@
   "tokenKind_comma": "koma <','>",
   "tokenKind_division": "jagamismärk <'/'>",
   "tokenKind_dotDot": "punkt-punkt <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "kolmikpunkt <'...'>",
   "tokenKind_equal": "võrdusmärk <'='>",
   "tokenKind_fatArrow": "suunanool ('=>')",

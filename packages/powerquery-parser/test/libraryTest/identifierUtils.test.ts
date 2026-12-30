@@ -138,6 +138,24 @@ describe("IdentifierUtils", () => {
             });
         }
 
+        it("accepts spaces around periods in generalized field names", () => {
+            for (const spelling of ["a . b", "a .b", "a. . . b", "a . .b . . c", "a . 5"]) {
+                const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, {
+                    context: ParsedIdentifier.IdentifierContext.FieldName,
+                });
+
+                expect(parsed.kind, spelling).to.equal(ParsedIdentifier.ParsedIdentifierKind.Generalized);
+                expect(getNormalizedIdentifier(parsed), spelling).to.equal(spelling);
+            }
+
+            for (const spelling of [".a", "a .", "a..b", "a .. b"]) {
+                expect(
+                    parseIdentifier(spelling, { context: ParsedIdentifier.IdentifierContext.FieldName }).kind,
+                    spelling,
+                ).to.equal(ParsedIdentifier.ParsedIdentifierKind.Invalid);
+            }
+        });
+
         it("separates hash syntax, recognized intrinsics, and ordinary quoted names", () => {
             for (const spelling of ["#date", "#Date", "#unknown"]) {
                 const parsed: ParsedIdentifier.TParsedIdentifier = parseIdentifier(spelling, reference);

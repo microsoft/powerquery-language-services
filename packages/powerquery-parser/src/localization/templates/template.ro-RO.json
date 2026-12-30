@@ -34,6 +34,7 @@
   "tokenKind_comma": "virgulă <','>",
   "tokenKind_division": "operator de împărțire <'/'>",
   "tokenKind_dotDot": "două puncte orizontale <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "puncte de suspensie <'...'>",
   "tokenKind_equal": "operatorul egal <'='>",
   "tokenKind_fatArrow": "merge la ('=>')",

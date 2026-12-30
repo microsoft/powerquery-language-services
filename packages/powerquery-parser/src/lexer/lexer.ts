@@ -237,7 +237,7 @@ function tokenize(
                 token = readConstant(Token.TokenKind.DotDot, text, positionStart, 2);
             }
         } else {
-            throw unexpectedReadError(locale, text, lineNumber, positionStart);
+            token = readConstant(Token.TokenKind.Dot, text, positionStart, 1);
         }
     } else if (chr1 === ">") {
         const chr2: string | undefined = text[positionStart + 1];

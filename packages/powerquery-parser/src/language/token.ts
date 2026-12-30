@@ -8,6 +8,7 @@ export enum TokenKind {
     Bang = "Bang",
     Comma = "Comma",
     Division = "Division",
+    Dot = "Dot",
     DotDot = "DotDot",
     Ellipsis = "Ellipsis",
     Equal = "Equal",

@@ -34,6 +34,7 @@
   "tokenKind_comma": "pilkku <','>",
   "tokenKind_division": "jako-operaattori <'/'>",
   "tokenKind_dotDot": "kaksi pistettä <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "kolmepistettä <'...'>",
   "tokenKind_equal": "yhtä suuri kuin -operaattori <'='>",
   "tokenKind_fatArrow": "siirtyy kohteeseen ('=>')",

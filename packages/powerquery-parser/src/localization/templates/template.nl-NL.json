@@ -34,6 +34,7 @@
   "tokenKind_comma": "komma <','>",
   "tokenKind_division": "deelteken <'/'>",
   "tokenKind_dotDot": "punt punt <'..'>",
+  "tokenKind_dot": "dot <'.'>",
   "tokenKind_ellipsis": "beletselteken <'...'>",
   "tokenKind_equal": "gelijkteken <'='>",
   "tokenKind_fatArrow": "gaat tot ('=>')",

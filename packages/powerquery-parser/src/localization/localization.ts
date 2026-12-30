@@ -70,6 +70,8 @@ export function localizeTokenKind(localizationTemplates: ILocalizationTemplates,
             return localizationTemplates.tokenKind_comma;
         case Token.TokenKind.Division:
             return localizationTemplates.tokenKind_division;
+        case Token.TokenKind.Dot:
+            return localizationTemplates.tokenKind_dot;
         case Token.TokenKind.DotDot:
             return localizationTemplates.tokenKind_dotDot;
         case Token.TokenKind.Ellipsis:

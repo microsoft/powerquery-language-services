@@ -145,6 +145,7 @@ export function literalKindFrom(
         case TokenKind.Bang:
         case TokenKind.Comma:
         case TokenKind.Division:
+        case TokenKind.Dot:
         case TokenKind.DotDot:
         case TokenKind.Ellipsis:
         case TokenKind.Equal:
