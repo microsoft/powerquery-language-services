@@ -33,6 +33,26 @@ describe("Lexer whole-document scanning", () => {
         });
     }
 
+    it("ignores a single terminal Control-Z while retaining original source offsets", () => {
+        for (const source of ["", "1+1", "1+1 ", "1\r\n//tail"]) {
+            const text: string = `${source}\u001a`;
+            const snapshot: Lexer.LexerSnapshot = assertGetLexerSnapshot(text);
+            const expected: Lexer.LexerSnapshot = assertGetLexerSnapshot(source);
+
+            expect(snapshot.text).to.equal(text);
+            expect(snapshot.tokens).to.deep.equal(expected.tokens);
+            expect(snapshot.comments).to.deep.equal(expected.comments);
+            expect(snapshot.lineTerminators.at(-1)).to.deep.equal({ codeUnit: text.length, text: "" });
+            assertPositions(snapshot);
+        }
+    });
+
+    it("does not discard a nonterminal Control-Z", () => {
+        for (const text of ["1\u001a+1", "1\u001a ", "1\u001a\u001a"]) {
+            ResultUtils.assertIsError(Lexer.tryLex(DefaultSettings, text));
+        }
+    });
+
     for (const newline of ["\r\n", "\n", "\u2028", "\u2029"]) {
         it(`emits complete multiline tokens and preserves ${JSON.stringify(newline)} positions`, () => {
             const text: string = `/*a${newline}b*/ "c${newline}d" #"e${newline}f" //tail${newline}value`;

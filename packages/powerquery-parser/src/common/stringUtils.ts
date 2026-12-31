@@ -132,44 +132,21 @@ export function findQuotes(text: string, indexStart: number): FoundQuotes | unde
         return undefined;
     }
 
-    let continueMatching: boolean = true;
     let index: number = indexStart + 1;
 
-    while (continueMatching) {
-        const chr1: string | undefined = text[index];
+    while (index < textLength) {
+        if (text[index] !== '"') {
+            index += 1;
+        } else if (text[index + 1] === '"') {
+            index += 2;
+        } else {
+            const indexEnd: number = index + 1;
 
-        if (chr1 === '"') {
-            const chr2: string | undefined = text[index + 1];
-
-            if (chr2 !== '"') {
-                continueMatching = false;
-                index += 1;
-
-                continue;
-            } else {
-                index += 2;
-
-                continue;
-            }
-        }
-
-        index += 1;
-
-        if (index >= textLength) {
-            continueMatching = false;
+            return { indexStart, indexEnd, quoteLength: indexEnd - indexStart };
         }
     }
 
-    // If no valid end quote was found
-    if (index >= textLength && text[textLength - 1] !== `"`) {
-        return undefined;
-    }
-
-    return {
-        indexStart,
-        indexEnd: index,
-        quoteLength: index - indexStart,
-    };
+    return undefined;
 }
 
 export function newlineKindAt(text: string, index: number): NewlineKind | undefined {
