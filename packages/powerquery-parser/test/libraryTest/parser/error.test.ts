@@ -406,6 +406,16 @@ describe("Parser.Error", () => {
         });
     });
 
+    it(`catch doesn't allow an optional parameter`, async () => {
+        const text: string = `try 1 catch (optional e) => e`;
+
+        const innerError: ParseError.TInnerParseError = (
+            await AssertTestUtils.assertGetParseError(DefaultSettingsWithStrict, text)
+        ).innerError;
+
+        expect(innerError instanceof ParseError.InvalidCatchFunctionError).to.equal(true, innerError.message);
+    });
+
     it(`catch doesn't allow parameter typing`, async () => {
         const text: string = `try 1 catch (x as number) => 0`;
 
