@@ -50,7 +50,7 @@ export function assertGetFormatted(template: string, args: Map<string, string>):
 }
 
 export function ensureQuoted(text: string): string {
-    if (findQuotes(text, 0)) {
+    if (findQuotes(text, 0)?.indexEnd === text.length) {
         return text;
     }
 
