@@ -3,7 +3,7 @@
 
 import "mocha";
 import { join, resolve } from "node:path";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { Mock, mock } from "node:test";
 import { spawnSync, SpawnSyncReturns } from "node:child_process";
 import { createRequire } from "node:module";
@@ -195,7 +195,8 @@ describe("Benchmark", () => {
         let directory: string;
 
         beforeEach(async () => {
-            directory = await mkdtemp(join(tmpdir(), "powerquery-benchmark-"));
+            // Match the physical working directory reported by the CLI when the temp root is a symlink.
+            directory = await mkdtemp(join(await realpath(tmpdir()), "powerquery-benchmark-"));
             await writeFile(join(directory, "query.pq"), "let apple = 1 in apple", "utf8");
         });
 
