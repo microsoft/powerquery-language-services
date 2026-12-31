@@ -466,3 +466,32 @@ describe("Parser primary-type prediction", () => {
         });
     }
 });
+
+describe("Recursive primary expressions with literal heads", () => {
+    for (const [text, expected] of [
+        ['"abc"{0}', [NodeKind.ItemAccessExpression]],
+        ["1[a]", [NodeKind.FieldSelector]],
+        ["true{0}", [NodeKind.ItemAccessExpression]],
+        ["false[a]", [NodeKind.FieldSelector]],
+        ["null()", [NodeKind.InvokeExpression]],
+        ["0xA{0}", [NodeKind.ItemAccessExpression]],
+        ["1[a]{0}()", [NodeKind.FieldSelector, NodeKind.ItemAccessExpression, NodeKind.InvokeExpression]],
+    ] as const) {
+        for (const parser of [Parser.CombinatorialParserV2, Parser.RecursiveDescentParser]) {
+            const strategy: string = parser === Parser.CombinatorialParserV2 ? "Combinatorial" : "Recursive descent";
+
+            it(`${strategy}: ${text}`, async () => {
+                const result: ParseOk = await AssertTestUtils.assertGetLexParseOk({ ...DefaultSettings, parser }, text);
+                expect(result.ast.kind).to.equal(NodeKind.RecursivePrimaryExpression);
+                const expression: Ast.RecursivePrimaryExpression = result.ast as Ast.RecursivePrimaryExpression;
+                expect(expression.head.kind).to.equal(NodeKind.LiteralExpression);
+
+                const suffixes: Ast.NodeKind[] = expression.recursiveExpressions.elements.map(
+                    (node: Ast.TNode) => node.kind,
+                );
+
+                expect(suffixes).to.deep.equal(expected);
+            });
+        }
+    }
+});
